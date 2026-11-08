@@ -2249,7 +2249,7 @@ pub const DASH: Ability = Ability {
     stamina_cost: 2,
     requirement: None,
     roll: None,
-    possible_enhancements: &[],
+    possible_enhancements: &[&DASH_MOMENTUM],
     target: AbilityTarget::Movement {
         range: Range::f32(8.5),
     },
@@ -2260,6 +2260,19 @@ pub const DASH: Ability = Ability {
         resolve_sound: None,
         ..AudioVisuals::default()
     },
+};
+
+pub const DASH_MOMENTUM: AbilityEnhancement = AbilityEnhancement {
+    name: "Momentum",
+    description: "Your next attack this round deals increased damage.",
+    icon: IconId::LungeAttack,
+    stamina_cost: 1,
+    apply_on_self: &[ApplyEffect::Condition(ApplyCondition {
+        condition: Condition::EmpoweredAttack,
+        stacks: Some(2),
+        duration_rounds: Some(1),
+    })],
+    ..AbilityEnhancement::default()
 };
 
 pub const PIERCING_SHOT: Ability = Ability {

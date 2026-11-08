@@ -449,6 +449,14 @@ fn ability_enhancement_tooltip(enhancement: &AbilityEnhancement) -> Tooltip {
         describe_attack_enhancement_effect(&effect, &mut t);
     }
 
+    if !enhancement.apply_on_self.is_empty() {
+        t.technical_description
+            .push("|<single_target>| self:".to_string());
+        for apply_effect in enhancement.apply_on_self.iter() {
+            describe_apply_effect(*apply_effect, &mut t);
+        }
+    }
+
     if !enhancement.apply_on_self_per_area_target_hit.is_empty() {
         t.technical_description
             .push("|<single_target>| self |<faded>(per target hit)|:".to_string());

@@ -1645,6 +1645,7 @@ impl UserInterface {
                 actor,
                 target_outcome,
                 area_outcome,
+                self_applied,
                 ability,
                 extra_logs,
             }) => {
@@ -1652,6 +1653,7 @@ impl UserInterface {
                     actor,
                     target_outcome,
                     area_outcome,
+                    &self_applied,
                     ability,
                     extra_logs,
                 );
@@ -1868,12 +1870,12 @@ impl UserInterface {
                 applied_effect,
                 source,
             } => {
-                self.handle_effect_was_applied(
-                    0.0,
-                    character,
-                    applied_effect,
-                    &[format!("Source: |<keyword>{source}|")],
-                );
+                let detail_lines = if source.is_empty() {
+                    vec![]
+                } else {
+                    vec![format!("Source: |<keyword>{source}|")]
+                };
+                self.handle_effect_was_applied(0.0, character, applied_effect, &detail_lines);
             }
             GameEvent::GameOver(type_) => {
                 let text = match type_ {
@@ -2183,6 +2185,7 @@ impl UserInterface {
         actor_id: CharacterId,
         target_outcome: Option<DecoratedTargetOutcome>,
         area_outcome: Option<AbilityAreaOutcome>,
+        self_applied: &[AppliedEffect],
         ability: &'static Ability,
         extra_logs: Vec<String>,
     ) {
@@ -2270,6 +2273,15 @@ impl UserInterface {
                 *circle,
                 targets,
                 Some(ability),
+            );
+        }
+
+        for applied in self_applied {
+            self.handle_effect_was_applied(
+                0.1,
+                actor_id,
+                *applied,
+                &[format!("Source: |<keyword>{}|", ability.name)],
             );
         }
 

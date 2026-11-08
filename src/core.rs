@@ -2044,6 +2044,23 @@ impl CoreGame {
                 }
             };
 
+            let mut self_applied = vec![];
+
+            if let Some(game) = real_game {
+                for enhancement in enhancements {
+                    for apply_effect in enhancement.apply_on_self.iter() {
+                        let (applied, line) =
+                            game.do_apply_effect(*apply_effect, Some(actor), None, actor);
+
+                        if let Some(applied) = applied {
+                            println!("TODO: handle applied self effect");
+                            dbg!(applied, line);
+                            self_applied.push(applied);
+                        }
+                    }
+                }
+            }
+
             if i < cast_n_times - 1 {
                 extra_logs.push(format!("|{}| cast again!", actor.name_tag()))
             }
@@ -2052,6 +2069,7 @@ impl CoreGame {
                 actor: actor_id,
                 target_outcome,
                 area_outcome,
+                self_applied,
                 ability,
                 extra_logs,
             };
@@ -2983,10 +3001,10 @@ impl CoreGame {
                 }
             }
 
-            let ferocity = attacker.get_condition_stacks(Condition::Ferocity);
-            if ferocity > 0 {
-                dmg_str.push_str(&format!(" +{} |<faded>(Ferocity)|", ferocity));
-                dmg_calculation += ferocity as i32;
+            let dmg_bonuses = attacker.attack_dmg_bonuses();
+            for (label, bonus) in dmg_bonuses {
+                dmg_str.push_str(&format!(" +{} |<faded>({})|", bonus, label));
+                dmg_calculation += bonus as i32;
             }
 
             //  <=5: weak
@@ -3340,7 +3358,19 @@ impl CoreGame {
                     }
 
                     if defender.lose_condition(Condition::Protected) {
-                        detail_lines.push(format!("|{}| lost Protected", defender.name_tag()));
+                        detail_lines.push(format!(
+                            "|{}| lost {}",
+                            defender.name_tag(),
+                            Condition::Protected.name_with_icon()
+                        ));
+                    }
+
+                    if attacker.lose_condition(Condition::EmpoweredAttack) {
+                        detail_lines.push(format!(
+                            "|{}| lost {}",
+                            attacker.name_tag(),
+                            Condition::EmpoweredAttack.name_with_icon()
+                        ));
                     }
                 }
 
@@ -4510,6 +4540,7 @@ pub struct AbilityResolvedEvent {
     pub actor: CharacterId,
     pub target_outcome: Option<DecoratedTargetOutcome>,
     pub area_outcome: Option<AbilityAreaOutcome>,
+    pub self_applied: Vec<AppliedEffect>,
     pub ability: &'static Ability,
     pub extra_logs: Vec<String>,
 }
@@ -5181,6 +5212,7 @@ pub enum Condition {
     ArcaneSurge,
     HealthPotionRecovering,
     Ferocity,
+    EmpoweredAttack,
     Bloodlust,
     Wet,
     Poisoned,
@@ -5222,6 +5254,7 @@ impl Condition {
             ArcaneSurge => "Arcane surge",
             HealthPotionRecovering => "Recovering",
             Ferocity => "Ferocity",
+            EmpoweredAttack => "Empowered",
             Bloodlust => "Bloodlust",
             Wet => "Wet",
             Poisoned => "Poisoned",
@@ -5271,6 +5304,7 @@ impl Condition {
             ArcaneSurge => "|<value>+x| |<blue_dice>| |<stat>Spell| per remaining turn.",
             HealthPotionRecovering => "|<trigger>End of turn:| heal |<value>3| |<heart>|.",
             Ferocity => "|<value>+x| attack damage.",
+            EmpoweredAttack => "|<value>+x| attack damage on your next attack.",
             Bloodlust => "|<value>20%| more likely to score a |<keyword>critical hit| |<critical_hit>| when attacking.",
             Wet => "Resistant: |<value>-25%| |<fire>||<faded>fire dmg|.\n|Vulnerable: |<value>+50%| |<lightning>||<faded>lightning dmg|.",
             Poisoned => "|<trigger>End of turn:| lose |<value>10%| of current health |<heart>|.",
@@ -5312,6 +5346,7 @@ impl Condition {
             ArcaneSurge => true,
             HealthPotionRecovering => true,
             Ferocity => true,
+            EmpoweredAttack => true,
             Bloodlust => true,
             Wet => true,
             Poisoned => false,
@@ -5354,6 +5389,7 @@ impl Condition {
             Raging => StatusId::Rage,
             Frosty => StatusId::Frost,
             Ferocity => StatusId::Blade,
+            EmpoweredAttack => StatusId::Blade,
             Bloodlust => StatusId::Bloodlust,
             Wet => StatusId::Wet,
             Poisoned => StatusId::Poisoned,
@@ -6316,6 +6352,7 @@ pub struct AbilityEnhancement {
     pub spell_effect: Option<SpellEnhancementEffect>,
     pub attack_effect: Option<AttackEnhancementEffect>,
 
+    pub apply_on_self: &'static [ApplyEffect],
     pub apply_on_self_per_area_target_hit: &'static [ApplyEffect],
 }
 
@@ -6335,6 +6372,7 @@ impl AbilityEnhancement {
             stamina_cost: 0,
             spell_effect: None,
             attack_effect: None,
+            apply_on_self: &[],
             apply_on_self_per_area_target_hit: &[],
         }
     }
@@ -7283,9 +7321,12 @@ impl Character {
 
     pub fn weapon_damage_str(&self, hand: HandType) -> Option<String> {
         self.weapon(hand).map(|weapon| {
-            let ferocity = self.get_condition_stacks(Condition::Ferocity);
-            if ferocity > 0 {
-                format!("{} |<keyword>+{}|", weapon.damage, ferocity)
+            let mut total_bonus = 0;
+            for (_label, bonus) in self.attack_dmg_bonuses() {
+                total_bonus += bonus;
+            }
+            if total_bonus > 0 {
+                format!("{} |<keyword>+{}|", weapon.damage, total_bonus)
             } else {
                 weapon.damage.to_string()
             }
@@ -8235,6 +8276,19 @@ impl Character {
 
     pub fn get_condition_stacks(&self, condition: Condition) -> u32 {
         self.conditions.borrow().get_stacks(&condition)
+    }
+
+    pub fn attack_dmg_bonuses(&self) -> Vec<(&'static str, u32)> {
+        let mut res = vec![];
+        let ferocity = self.get_condition_stacks(Condition::Ferocity);
+        if ferocity > 0 {
+            res.push(("Ferocity", ferocity));
+        }
+        let empowered = self.get_condition_stacks(Condition::EmpoweredAttack);
+        if empowered > 0 {
+            res.push(("Empowered", empowered));
+        }
+        res
     }
 
     fn hand_exertion(&self, hand_type: HandType) -> u32 {
