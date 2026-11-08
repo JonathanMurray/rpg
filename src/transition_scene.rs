@@ -15,7 +15,7 @@ use macroquad::{
 use crate::{
     action_button::{draw_button_tooltip, ActionButton, ButtonAction, InternalUiEvent},
     base_ui::{
-        draw_text_rounded, Align, Border, Container, Drawable, Element, LayoutDirection, Style,
+        draw_text_crisp, Align, Border, Container, Drawable, Element, LayoutDirection, Style,
         TextLine,
     },
     core::{

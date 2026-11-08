@@ -13,7 +13,7 @@ use macroquad::{
 use rand::Rng;
 
 use crate::{
-    base_ui::{draw_text_rounded, Drawable},
+    base_ui::{draw_text_crisp, Drawable},
     core::{ArrowStack, Character, EquipmentEntry},
     data::{
         ADRENALIN_POTION, ARCANE_POTION, BARBED_ARROWS, CHAIN_MAIL, ENERGY_POTION, MEDIUM_SHIELD,
@@ -69,7 +69,7 @@ pub async fn run_chest_loop(
             let text = "You find:";
             let font_size = 32;
             let text_dim = measure_text(text, Some(&simple_font), font_size, 1.0);
-            draw_text_rounded(
+            draw_text_crisp(
                 text,
                 screen_w / 2.0 - text_dim.width / 2.0,
                 60.0 + (text_dim.height) / 2.0,
@@ -162,7 +162,7 @@ pub async fn run_chest_loop(
                 GRAY
             };
             draw_rectangle(rect.x, rect.y, rect.w, rect.h, rect_color);
-            draw_text_rounded(
+            draw_text_crisp(
                 text,
                 rect.x + padding,
                 rect.y + padding + text_dim.offset_y,

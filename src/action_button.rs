@@ -21,8 +21,8 @@ use macroquad::{
 
 use crate::{
     base_ui::{
-        draw_debug, draw_font_symbol, draw_text_rounded, Align, Circle, Container, Drawable,
-        Element, LayoutDirection, SimpleTooltip, Style, TextLine, FONT_SYMBOLS,
+        draw_debug, draw_font_symbol, draw_text_crisp, Align, Circle, Container, Drawable, Element,
+        LayoutDirection, SimpleTooltip, Style, TextLine, FONT_SYMBOLS,
     },
     core::{
         Ability, AbilityDamage, AbilityEnhancement, AbilityReach, AbilityRollType, AbilityTarget,
@@ -1516,7 +1516,7 @@ impl Drawable for ActionButton {
             let y0 = y - rect_h * 0.7;
             draw_rectangle(x0, y0, rect_w, rect_h, BLACK);
             draw_rectangle_lines2(x0, y0, rect_w, rect_h, 1.0, LIGHTGRAY);
-            draw_text_rounded(
+            draw_text_crisp(
                 text,
                 x0 + rect_w / 2.0 - text_dim.width / 2.0,
                 y0 + rect_h - text_dim.height + text_dim.offset_y - 2.0,

@@ -18,7 +18,7 @@ use crate::{
 };
 
 use crate::{
-    base_ui::{draw_text_rounded, Drawable, TextLine},
+    base_ui::{draw_text_crisp, Drawable, TextLine},
     core::{ArrowStack, Character, EquipmentEntry, Party},
     data::{
         ADRENALIN_POTION, ARCANE_POTION, BARBED_ARROWS, BOW, CHAIN_MAIL, COLD_ARROWS, DAGGER,
@@ -75,7 +75,7 @@ pub async fn run_shop_loop(
             let text = "Buy something?";
             let font_size = 32;
             let text_dim = measure_text(text, Some(&simple_font), font_size, 1.0);
-            draw_text_rounded(
+            draw_text_crisp(
                 text,
                 screen_w / 2.0 - text_dim.width / 2.0,
                 40.0 + (text_dim.height) / 2.0,
@@ -104,7 +104,7 @@ pub async fn run_shop_loop(
                 GRAY
             };
             draw_rectangle(rect.x, rect.y, rect.w, rect.h, rect_color);
-            draw_text_rounded(
+            draw_text_crisp(
                 text,
                 rect.x + padding,
                 rect.y + padding + text_dim.offset_y,

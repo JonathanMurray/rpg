@@ -18,7 +18,7 @@ use macroquad::{
     text::Font,
 };
 
-use crate::base_ui::{draw_text_rounded, Border, Drawable};
+use crate::base_ui::{draw_text_crisp, Border, Drawable};
 use crate::conditions_ui::ConditionsList;
 use crate::core::{
     ActionTarget, ChangedEquipmentMessage, ChangedEquipmentSignal, EquipmentEntry,
@@ -547,7 +547,7 @@ const MONEY_FONT_SIZE: u16 = 16;
 impl Drawable for MoneyText {
     fn draw(&self, x: f32, y: f32) {
         let text_dim = measure_text(&self.text(), Some(&self.font), MONEY_FONT_SIZE, 1.0);
-        draw_text_rounded(
+        draw_text_crisp(
             &self.text(),
             x,
             y + text_dim.offset_y,

@@ -7,25 +7,25 @@
     "(1, 7)": "Wall",
     "(16, 1)": "Wall",
     "(13, 1)": "Wall",
-    "(40, 25)": "High",
+    "(16, 16)": "Wall",
     "(40, 22)": "Wall",
     "(1, 4)": "Wall",
-    "(28, 25)": "High",
+    "(13, 19)": "Wall",
     "(1, 1)": "Wall",
     "(10, 1)": "Wall",
-    "(25, 25)": "High",
+    "(13, 16)": "Wall",
     "(1, 22)": "Wall",
     "(7, 1)": "Wall",
     "(4, 1)": "Wall",
-    "(31, 31)": "High",
+    "(10, 4)": "Wall",
     "(7, 7)": "Wall",
     "(19, 4)": "Wall",
-    "(31, 28)": "High",
+    "(16, 7)": "Wall",
     "(4, 37)": "Wall",
     "(1, 13)": "Wall",
-    "(25, 28)": "High",
+    "(13, 7)": "Wall",
     "(16, 4)": "Wall",
-    "(28, 34)": "High",
+    "(10, 7)": "Wall",
     "(19, 1)": "Wall",
     "(4, 7)": "Wall",
     "(40, 31)": "Wall",
@@ -34,9 +34,9 @@
     "(7, 37)": "Wall",
     "(1, 37)": "Wall",
     "(1, 34)": "Wall",
-    "(31, 25)": "High",
+    "(16, 19)": "Wall",
     "(1, 43)": "Wall",
-    "(25, 31)": "High",
+    "(7, 4)": "Wall",
     "(22, 40)": "Wall",
     "(1, 16)": "Wall",
     "(1, 40)": "Wall",
@@ -76,31 +76,19 @@
     "(4, 4)": "Wall",
     "(37, 46)": "High",
     "(1, 10)": "Wall",
-    "(31, 37)": "High",
-    "(7, 4)": "Wall",
-    "(10, 4)": "Wall",
     "(13, 4)": "Wall",
-    "(28, 28)": "High",
-    "(16, 7)": "Wall",
-    "(13, 7)": "Wall",
-    "(10, 7)": "Wall",
-    "(28, 31)": "High",
-    "(28, 37)": "High",
-    "(34, 31)": "High",
-    "(34, 28)": "High",
+    "(28, 25)": "High",
+    "(31, 25)": "High",
+    "(28, 22)": "High",
+    "(31, 22)": "High",
+    "(34, 22)": "High",
     "(34, 25)": "High",
-    "(37, 25)": "High",
-    "(37, 28)": "High",
-    "(37, 31)": "High",
-    "(34, 34)": "High",
-    "(31, 34)": "High",
-    "(37, 34)": "High",
-    "(37, 37)": "High",
-    "(34, 37)": "High",
-    "(16, 16)": "Wall",
-    "(16, 19)": "Wall",
-    "(13, 19)": "Wall",
-    "(13, 16)": "Wall"
+    "(34, 28)": "High",
+    "(31, 28)": "High",
+    "(28, 28)": "High",
+    "(25, 28)": "High",
+    "(25, 25)": "High",
+    "(25, 22)": "High"
   },
   "terrain_objects": {},
   "background": {
@@ -381,7 +369,8 @@
     "(40, 16)": "Floor9"
   },
   "decorations": {
-    "(16, 7)": "StaircaseTall"
+    "(16, 7)": "StaircaseTall",
+    "(28, 28)": "Staircase"
   },
   "surfaces": {
     "(19, 19)": "FireSurfaceSingleCell",
@@ -490,6 +479,61 @@
       "type_": "Ghoul2",
       "pos": [
         13,
+        31
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "SkeletonLeader",
+      "pos": [
+        10,
+        31
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "SkeletonLeader",
+      "pos": [
+        13,
+        28
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "SkeletonLeader",
+      "pos": [
+        10,
+        28
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Clara",
+      "pos": [
+        19,
+        37
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Bob",
+      "pos": [
+        25,
         31
       ],
       "health": null,

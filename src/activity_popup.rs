@@ -17,7 +17,7 @@ use crate::{
         draw_button_tooltip, ActionTooltip, ButtonAction, ButtonHovered, ButtonSelected,
         EventSender, InternalUiEvent, REGULAR_ACTION_BUTTON_SIZE,
     },
-    base_ui::{draw_text_rounded, draw_text_with_font_tags, measure_text_with_font_tags, Drawable},
+    base_ui::{draw_text_crisp, draw_text_with_font_tags, measure_text_with_font_tags, Drawable},
     core::{Character, CharacterId, Characters, HandType},
     drawing::{draw_dashed_line, draw_rounded_rectangle_lines},
     game_ui::{draw_rectangle_lines2, ConfiguredAction, UiState, UsabilityProblem},
@@ -260,7 +260,7 @@ impl ActivityPopup {
 
         if !measured_lines.is_empty() {
             let header_y = y - height + tooltip_pad + header_offset_y;
-            draw_text_rounded(&measured_lines[0].0, x0, header_y, header_params.clone());
+            draw_text_crisp(&measured_lines[0].0, x0, header_y, header_params.clone());
         }
 
         if measured_lines.len() > 1 {

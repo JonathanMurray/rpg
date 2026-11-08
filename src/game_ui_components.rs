@@ -15,7 +15,7 @@ use macroquad::{
 
 use crate::{
     base_ui::{
-        draw_text_rounded, Align, Border, Container, ContainerScroll, Drawable, Element,
+        draw_text_crisp, Align, Border, Container, ContainerScroll, Drawable, Element,
         LayoutDirection, Rectangle, SimpleTooltip, Style, TextLine,
     },
     core::{
@@ -263,7 +263,7 @@ impl Drawable for TopCharacterPortrait {
                 font_size,
                 font_scale,
             );
-            draw_text_rounded(
+            draw_text_crisp(
                 &self.character.name,
                 x + w / 2.0 - dim.width / 2.0,
                 y + h + 24.0,
@@ -805,7 +805,7 @@ impl Drawable for PlayerCharacterPortrait {
             let text = "?";
             let font_size = 24;
             let text_dim = measure_text(text, Some(&self.font), font_size, 1.0);
-            draw_text_rounded(
+            draw_text_crisp(
                 text,
                 x + w / 2.0 - text_dim.width / 2.0,
                 y - 7.0,

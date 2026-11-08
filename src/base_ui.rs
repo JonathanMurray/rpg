@@ -683,12 +683,12 @@ pub fn draw_text_with_font_tags(
                 eprintln!("WARN: Unexpected empty tag in line: {:?}", line);
             }
 
-            let part_dimensions = draw_text_rounded(part, x0, y, params.clone());
+            let part_dimensions = draw_text_crisp(part, x0, y, params.clone());
 
             h = h.max(part_dimensions.height);
 
             if depth {
-                draw_text_rounded(part, x0 + 1.0, y, params);
+                draw_text_crisp(part, x0 + 1.0, y, params);
             }
 
             if strikethrough && render_tags {
@@ -721,7 +721,8 @@ fn consume_prefix_tag(tag: &str, part: &mut &str) -> bool {
     }
 }
 
-pub fn draw_text_rounded(text: &str, x: f32, y: f32, params: TextParams) -> TextDimensions {
+pub fn draw_text_crisp(text: &str, x: f32, y: f32, params: TextParams) -> TextDimensions {
+    // Drawing at non-integer coordinates cause blurry text
     draw_text_ex(text, x.floor(), y.floor(), params)
     //draw_text_ex(text, x, y, params)
 }

@@ -21,7 +21,7 @@ use crate::{
         InternalUiEvent,
     },
     base_ui::{
-        draw_text_rounded, Align, Container, Drawable, Element, LayoutDirection, Style, TextLine,
+        draw_text_crisp, Align, Container, Drawable, Element, LayoutDirection, Style, TextLine,
     },
     core::{
         Ability, AbilityEnhancement, AttackEnhancement, BaseAction, ChangedEquipmentSignal,
@@ -307,7 +307,7 @@ impl RewardSelectionUi {
                 let text = format!("({})", context);
                 let font_size = 16;
                 let text_dim = measure_text(&text, Some(&self.font), font_size, 1.0);
-                draw_text_rounded(
+                draw_text_crisp(
                     &text,
                     btn_x + btn.action_button.size.0 / 2.0 - text_dim.width / 2.0,
                     btn_y - 30.0,
@@ -323,7 +323,7 @@ impl RewardSelectionUi {
             let text = btn.action_button.action_tooltip.action.name();
             let font_size = 18;
             let text_dim = measure_text(text, Some(&self.font), font_size, 1.0);
-            draw_text_rounded(
+            draw_text_crisp(
                 text,
                 btn_x + btn.action_button.size.0 / 2.0 - text_dim.width / 2.0,
                 btn_y - 10.0,
@@ -528,7 +528,7 @@ pub async fn run_victory_loop(
             let text = "Rewards!";
             let font_size = 32;
             let text_dim = measure_text(text, Some(&simple_font), font_size, 1.0);
-            draw_text_rounded(
+            draw_text_crisp(
                 text,
                 screen_w / 2.0 - text_dim.width / 2.0,
                 50.0 + (text_dim.height) / 2.0,
@@ -549,7 +549,7 @@ pub async fn run_victory_loop(
             let font_size = 28;
             let text_dim = measure_text(text, Some(&simple_font), font_size, 1.0);
             y += 25.0;
-            draw_text_rounded(
+            draw_text_crisp(
                 text,
                 screen_w / 2.0 - text_dim.width / 2.0,
                 y + (text_dim.height) / 2.0,
@@ -585,7 +585,7 @@ pub async fn run_victory_loop(
                 GRAY
             };
             draw_rectangle(rect.x, rect.y, rect.w, rect.h, rect_color);
-            draw_text_rounded(
+            draw_text_crisp(
                 text,
                 rect.x + padding,
                 rect.y + padding + text_dim.offset_y,

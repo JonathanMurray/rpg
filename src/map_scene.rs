@@ -11,7 +11,7 @@ use macroquad::{
 };
 
 use crate::{
-    base_ui::draw_text_rounded,
+    base_ui::draw_text_crisp,
     chest_scene::{generate_chest_content, ChestEntry},
     core::{Character, EquipmentEntry},
     data::{CHAIN_MAIL, DAGGER, LEATHER_ARMOR, RAPIER, SMALL_SHIELD, SWORD},
@@ -299,7 +299,7 @@ impl MapScene {
                         }
                     }
 
-                    draw_text_rounded(
+                    draw_text_crisp(
                         node.text,
                         node.screen_pos.0 - text_dim.width / 2.0,
                         node.screen_pos.1 + (text_dim.height) / 2.0,

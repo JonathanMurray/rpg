@@ -8,7 +8,7 @@ use macroquad::{
     window::{clear_background, next_frame, screen_height, screen_width},
 };
 
-use crate::{base_ui::draw_text_rounded, resources::GameResources, util::rgb};
+use crate::{base_ui::draw_text_crisp, resources::GameResources, util::rgb};
 
 pub async fn run_game_over_scene(resources: &GameResources, header: &'static str) {
     let simple_font = &resources.simple_font;
@@ -40,7 +40,7 @@ pub async fn run_game_over_scene(resources: &GameResources, header: &'static str
 
         let text_dim = measure_text(header, header_font, header_font_size, font_scale);
 
-        draw_text_rounded(
+        draw_text_crisp(
             header,
             x_mid - text_dim.width / 2.0,
             y_mid + y_offset,
@@ -71,7 +71,7 @@ pub async fn run_game_over_scene(resources: &GameResources, header: &'static str
             GRAY
         };
         draw_rectangle(rect.x, rect.y, rect.w, rect.h, rect_color);
-        draw_text_rounded(
+        draw_text_crisp(
             btn_text,
             rect.x + padding,
             rect.y + padding + text_dim.offset_y,

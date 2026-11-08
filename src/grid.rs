@@ -44,7 +44,7 @@ use macroquad::{
 
 use crate::{
     base_ui::{
-        draw_text_rounded, draw_text_with_font_tags, measure_text_with_font_tags, Drawable, Style,
+        draw_text_crisp, draw_text_with_font_tags, measure_text_with_font_tags, Drawable, Style,
     },
     core::{
         can_opportunity_attack_mover, distance_between, effective_push_amount,
@@ -77,8 +77,9 @@ use crate::{
     sounds::{SoundId, SoundPlayer},
     util::{
         are_entities_within_melee, extend_to_range, line_visitor, oscillate, oscillate_loop,
-        oscillate_square, plus_minus, rgb, COL_BLUE, COL_BRIGHT, COL_ERROR, COL_GOLD, COL_GREEN_0,
-        COL_GREEN_1, COL_GREEN_2, COL_GREEN_3, COL_LIGHT_BLUE, COL_RED, COL_RED_BRIGHT,
+        oscillate_plateau, oscillate_square, plus_minus, rgb, COL_BLUE, COL_BRIGHT, COL_ERROR,
+        COL_GOLD, COL_GREEN_0, COL_GREEN_1, COL_GREEN_2, COL_GREEN_3, COL_LIGHT_BLUE, COL_RED,
+        COL_RED_BRIGHT,
     },
 };
 use crate::{
@@ -101,20 +102,19 @@ const HOVER_MOVEMENT_ARROW_COLOR: Color = Color::new(0.9, 0.9, 0.9, 0.8);
 const HOVER_TERRAIN_NEED_CHAR_TARGET_COLOR: Color = LIGHTGRAY;
 
 const ABILITY_MOVEMENT_DST_COLOR: Color = Color::new(0.8, 0.8, 0.8, 0.6);
-const HOVER_NEUTRAL_COLOR: Color = Color::new(1.0, 1.0, 1.0, 0.8);
+const HOVER_NEUTRAL_COLOR: Color = Color::new(0.9, 0.9, 0.9, 0.8);
 const HOVER_ENEMY_COLOR: Color = Color::new(0.8, 0.2, 0.2, 1.0);
 //const TARGET_ENEMY_COLOR: Color = Color::new(1.0, 0.0, 0.3, 1.0);
 const HOVER_ALLY_COLOR: Color = Color::new(0.2, 0.8, 0.2, 1.0);
 //const INSPECTING_TARGET_COLOR: Color = LIGHTGRAY;
 
 const ACTIVE_CHARACTER_COLOR: Color = Color::new(1.0, 0.8, 0.0, 0.25);
-const CHARACTER_DAMAGE_PREVIEW_COLOR: Color = Color::new(0.9, 0.1, 0.1, 0.4);
-//const SELECTED_CHARACTER_COLOR: Color = Color::new(1.0, 1.0, 1.0, 0.8);
-//const SELECTED_CHARACTER_COLOR: Color = rgb(251, 184, 255);
+const CHARACTER_DAMAGE_PREVIEW_COLOR: Color = WHITE.with_alpha(0.7); // Color::new(0.9, 0.1, 0.1, 0.7);
+                                                                     //const SELECTED_CHARACTER_COLOR: Color = Color::new(1.0, 1.0, 1.0, 0.8);
+                                                                     //const SELECTED_CHARACTER_COLOR: Color = rgb(251, 184, 255);
 const SELECTED_CHARACTER_COLOR: Color = rgb(117, 217, 242);
 const MOVE_RANGE_COLOR: Color = Color::new(0.2, 0.8, 0.2, 0.8);
 const MOVE_RANGE_EXTENDED_COLOR: Color = rgb(117, 217, 242); //Color::new(0.8, 0.2, 0.2, 0.8);
-const MOVEMENT_PREVIEW_GRID_COLOR: Color = Color::new(0.7, 0.9, 0.7, 0.15);
 
 const ACTION_RANGE_INDICATOR_BACKGROUND: Color = Color::new(0.7, 0.7, 0.7, 0.1);
 //const RANGE_INDICATOR_GOOD_COLOR: Color = GREEN;
@@ -3009,7 +3009,7 @@ impl GameGrid {
                         self.grid_pos_to_screen(*dst),
                         color,
                         1.0,
-                        3.0,
+                        0.1,
                         false,
                     );
                     let path: Vec<MovementPathNode> = positions
@@ -3289,7 +3289,11 @@ impl GameGrid {
 
         if show_sprite {
             let highlight = if self.target_effect_previews.contains_key(&character.id()) {
-                SpriteHighlight::RedOutline
+                if character.player_controlled() {
+                    SpriteHighlight::WhiteOutline
+                } else {
+                    SpriteHighlight::WhiteOutline
+                }
             } else if self.hovered_character.or(self.hovered_character_portrait)
                 == Some(character.id())
             {
@@ -3837,15 +3841,16 @@ impl GameGrid {
 
         // First draw character background layer
         for character in self.characters.values() {
-            if character.id() == self.active_character_id || should_highlight_character_occupations
-            {
-                self.draw_character_highlight(character);
+            if character.id() == self.active_character_id {
+                self.draw_active_character_highlight(character);
+            } else if should_highlight_character_occupations {
+                self.draw_character_occupation_highlight(character);
             }
             if self.target_effect_previews.contains_key(&character.id()) {
                 self.draw_circular_character_highlight(
                     character.id(),
                     CHARACTER_DAMAGE_PREVIEW_COLOR,
-                    cell_w * 0.25,
+                    //cell_w * 0.25,
                 );
             }
         }
@@ -4039,7 +4044,7 @@ impl GameGrid {
                                     self.grid_pos_to_screen(destination),
                                     ABILITY_MOVEMENT_DST_COLOR,
                                     5.0,
-                                    3.0,
+                                    0.1,
                                     false,
                                 );
                             } else {
@@ -4071,13 +4076,7 @@ impl GameGrid {
                 let path = movement.into_iter().map(|pos| MovementPathNode::new(*pos));
 
                 self.draw_movement_path_with_arrow(path, RED);
-                self.draw_cornered_outline(
-                    self.character_screen_pos(reactor),
-                    ACTIVE_CHARACTER_COLOR,
-                    5.0,
-                    2.0,
-                    true,
-                );
+                self.draw_reactor_cornered_outline(reactor);
 
                 if *selected {
                     self.draw_target_crosshair(
@@ -4113,13 +4112,7 @@ impl GameGrid {
                 let attacker = &self.characters[attacker];
                 let victim = &self.characters[victim];
 
-                self.draw_cornered_outline(
-                    self.character_screen_pos(reactor),
-                    ACTIVE_CHARACTER_COLOR,
-                    5.0,
-                    2.0,
-                    true,
-                );
+                self.draw_reactor_cornered_outline(reactor);
 
                 self.draw_target_crosshair(
                     attacker.pos(),
@@ -4162,13 +4155,7 @@ impl GameGrid {
                 let defender = &self.characters[defender];
                 let reactor = &self.characters[reactor];
 
-                self.draw_cornered_outline(
-                    self.character_screen_pos(reactor),
-                    ACTIVE_CHARACTER_COLOR,
-                    5.0,
-                    2.0,
-                    true,
-                );
+                self.draw_reactor_cornered_outline(reactor);
                 self.draw_target_crosshair(
                     attacker.pos(),
                     defender.pos(),
@@ -4193,13 +4180,7 @@ impl GameGrid {
             } => {
                 reactor_id = Some(*victim);
                 let reactor = &self.characters[victim];
-                self.draw_cornered_outline(
-                    self.character_screen_pos(reactor),
-                    ACTIVE_CHARACTER_COLOR,
-                    5.0,
-                    2.0,
-                    true,
-                );
+                self.draw_reactor_cornered_outline(reactor);
 
                 detail_labelled_char_ids.insert(*victim);
                 character_with_overhead_question_mark = reactor_id;
@@ -4313,7 +4294,7 @@ impl GameGrid {
                                 self.grid_pos_to_screen(mouse_grid_pos),
                                 HOVER_TERRAIN_NEED_CHAR_TARGET_COLOR,
                                 5.0,
-                                2.0,
+                                0.1,
                                 true,
                             );
                         }
@@ -4494,7 +4475,7 @@ impl GameGrid {
                                 let target = match kind {
                                     PointTargetKind::Projectile { .. } => {
                                         let target_line = target_line.as_ref().unwrap();
-                                        dbg!(target_line);
+                                        //dbg!(target_line);
                                         ActionTarget::Projectile(target_line.clone())
                                     }
                                     PointTargetKind::Line => {
@@ -4577,7 +4558,7 @@ impl GameGrid {
                             self.grid_pos_to_screen(hovered_char.pos()),
                             HOVER_ALLY_COLOR,
                             5.0,
-                            4.0,
+                            0.1,
                             true,
                         );
                         let can_reach = !matches!(
@@ -4639,7 +4620,7 @@ impl GameGrid {
                             self.grid_pos_to_screen(hovered_char_pos),
                             HOVER_ENEMY_COLOR,
                             5.0,
-                            3.0,
+                            0.1,
                             true,
                         );
                         if let Some(move_range) = maybe_move_to_target {
@@ -4780,9 +4761,9 @@ impl GameGrid {
 
         if let Some(id) = self.selected_player_character_id {
             if !matches!(ui_state, UiState::Idle { .. }) {
-                let pos = self.character_screen_pos(&self.characters[&id]);
+                let char_pos = self.character_screen_pos(&self.characters[&id]);
                 let animated = self.active_character_id == id && mouse_state == MouseState::None;
-                self.draw_cornered_outline(pos, SELECTED_CHARACTER_COLOR, -1.0, 3.0, animated);
+                self.draw_cornered_outline(char_pos, SELECTED_CHARACTER_COLOR, -1.0, 0.1, animated);
             }
         }
 
@@ -4944,6 +4925,10 @@ impl GameGrid {
         self.debug_draw_high_ground();
 
         outcome
+    }
+
+    fn draw_reactor_cornered_outline(&self, character: &Rc<Character>) {
+        self.draw_cornered_outline(self.character_screen_pos(character), WHITE, 5.0, 0.1, true);
     }
 
     fn draw_particle_group(&self, group: &ParticleGroup) {
@@ -5363,9 +5348,9 @@ impl GameGrid {
                     target_screen_pos.1 + self.cell_w() * vector.1 as f32,
                 ),
                 8.0,
-                RED,
+                WHITE,
                 5.0,
-                Some((Color::new(0.0, 0.0, 0.0, 0.5), 1.0)),
+                Some((Color::new(0.0, 0.0, 0.0, 0.7), 2.0)),
                 true,
             );
         }
@@ -5673,7 +5658,7 @@ impl GameGrid {
             rect.y,
             rect.w,
             rect.h,
-            2.0,
+            3.0,
             BLACK.with_alpha(0.7),
             3.0,
             None,
@@ -5713,7 +5698,7 @@ impl GameGrid {
                 self.grid_pos_to_screen(movement_to_target[movement_to_target.len() - 1]),
                 ABILITY_MOVEMENT_DST_COLOR,
                 5.0,
-                3.0,
+                0.1,
                 false,
             );
 
@@ -6085,7 +6070,7 @@ impl GameGrid {
         {
             draw_rectangle(box_x, box_y, box_w, box_h, Color::new(0.0, 0.0, 0.0, 0.7));
 
-            draw_text_rounded(
+            draw_text_crisp(
                 &header,
                 box_x + text_pad,
                 box_y + text_pad + text_dimensions.offset_y,
@@ -6291,7 +6276,7 @@ impl GameGrid {
             let text_dim = measure_text(&health_text, health_text_font, health_text_font_size, 1.0);
             let text_x = health_x + health_w / 2.0 - text_dim.width / 2.0;
             let text_y = health_y + health_h / 2.0 - text_dim.height / 2.0 + text_dim.offset_y;
-            draw_text_rounded(
+            draw_text_crisp(
                 &health_text,
                 text_x + 1.0,
                 text_y + 1.0,
@@ -6302,7 +6287,7 @@ impl GameGrid {
                     ..Default::default()
                 },
             );
-            draw_text_rounded(
+            draw_text_crisp(
                 &health_text,
                 text_x,
                 text_y,
@@ -6355,80 +6340,111 @@ impl GameGrid {
         }
     }
 
-    fn draw_character_highlight(&self, character: &Character) {
+    fn draw_active_character_highlight(&self, character: &Character) {
         let (x, y) = self.character_screen_pos(character);
-        let is_active_char = self.active_character_id == character.id();
+        let margin = 3.0;
+        let cell_w = self.cell_w();
+        let rect = Rect::new(
+            x - cell_w + margin,
+            y - cell_w + margin,
+            self.rect_w as f32 - margin * 2.0,
+            self.rect_w as f32 - margin * 2.0,
+        );
+        draw_rectangle(rect.x, rect.y, rect.w, rect.h, ACTIVE_CHARACTER_COLOR);
+        let thickness = (cell_w * 0.07).ceil();
+        self.draw_rounded_rect_highlight(rect, thickness, WHITE.with_alpha(0.6));
+    }
+
+    fn draw_character_occupation_highlight(&self, character: &Character) {
+        let (x, y) = self.character_screen_pos(character);
         let bg_color;
         let border_color;
         let margin;
 
-        if is_active_char {
-            bg_color = ACTIVE_CHARACTER_COLOR;
-            border_color = WHITE;
-            margin = 3.0;
+        if character.player_controlled() {
+            bg_color = COL_GREEN_0.with_alpha(0.2);
+            border_color = COL_GREEN_2.with_alpha(0.8);
         } else {
-            if character.player_controlled() {
-                bg_color = COL_GREEN_0.with_alpha(0.2);
-                border_color = COL_GREEN_2.with_alpha(0.8);
-            } else {
-                bg_color = CELL_OCCUPIED_COLOR;
-                border_color = BORDER_OCCUPIED_COLOR;
-            }
-            margin = self.cell_w() * 0.1;
+            bg_color = CELL_OCCUPIED_COLOR;
+            border_color = BORDER_OCCUPIED_COLOR;
         }
+        margin = self.cell_w() * 0.1;
 
-        let rect = (
+        let rect = Rect::new(
             x - self.cell_w() + margin,
             y - self.cell_w() + margin,
             self.rect_w as f32 - margin * 2.0,
             self.rect_w as f32 - margin * 2.0,
         );
-        draw_rectangle(rect.0, rect.1, rect.2, rect.3, bg_color);
+        draw_rectangle(rect.x, rect.y, rect.w, rect.h, bg_color);
 
         // Draw diagonals
-        if !is_active_char {
-            let margin = margin + self.cell_w() * 0.06;
-            let x0 = x - self.cell_w() + margin;
-            let y0 = y - self.cell_w() + margin;
-            let n = 4;
-            let w = (self.rect_w as f32) - margin * 2.0;
-            let thickness = self.cell_w() / 7.0;
-            let draw_diagonal = |from: (i32, i32), to: (i32, i32)| {
-                draw_line(
-                    (x0 + w * (from.0 as f32 / n as f32)).round(),
-                    (y0 + w * (from.1 as f32 / n as f32)).round(),
-                    (x0 + w * (to.0 as f32 / n as f32)).round(),
-                    (y0 + w * (to.1 as f32 / n as f32)).round(),
-                    thickness,
-                    Color::new(1.0, 1.0, 1.0, 0.3),
-                );
-            };
-            for i in 0..n {
-                let from = (i, 0);
-                let to = (0, i);
-                draw_diagonal(from, to);
-            }
-            for i in 0..n {
-                let from = (n, i);
-                let to = (i, n);
-                draw_diagonal(from, to);
-            }
-            let thickness = (self.cell_w() / 8.0).ceil();
-            draw_rectangle_lines2(rect.0, rect.1, rect.2, rect.3, thickness, border_color);
-        } else {
-            draw_rectangle_lines2(rect.0, rect.1, rect.2, rect.3, 1.0, border_color);
+        let margin = margin + self.cell_w() * 0.06;
+        let x0 = x - self.cell_w() + margin;
+        let y0 = y - self.cell_w() + margin;
+        let n = 4;
+        let w = (self.rect_w as f32) - margin * 2.0;
+        let thickness = self.cell_w() / 7.0;
+        let draw_diagonal = |from: (i32, i32), to: (i32, i32)| {
+            draw_line(
+                (x0 + w * (from.0 as f32 / n as f32)).round(),
+                (y0 + w * (from.1 as f32 / n as f32)).round(),
+                (x0 + w * (to.0 as f32 / n as f32)).round(),
+                (y0 + w * (to.1 as f32 / n as f32)).round(),
+                thickness,
+                Color::new(1.0, 1.0, 1.0, 0.3),
+            );
+        };
+        for i in 0..n {
+            let from = (i, 0);
+            let to = (0, i);
+            draw_diagonal(from, to);
         }
+        for i in 0..n {
+            let from = (n, i);
+            let to = (i, n);
+            draw_diagonal(from, to);
+        }
+        let thickness = (self.cell_w() * 0.07).ceil();
+        self.draw_rounded_rect_highlight(rect, thickness, border_color);
+    }
+
+    fn draw_rounded_rect_highlight(&self, rect: Rect, thickness: f32, color: Color) {
+        let corner = self.cell_w() * 0.15;
+        let draw = |x0, y0, x1, y1| {
+            draw_line(x0, y0, x1, y1, thickness, color);
+        };
+        let left = rect.left();
+        let right = rect.right();
+        let top = rect.top();
+        let bot = rect.bottom();
+
+        draw(left + corner, top, right - corner, top);
+        draw(right - corner, top, right, top + corner);
+        draw(right, top + corner, right, bot - corner);
+        draw(right - corner, bot, right, bot - corner);
+        draw(left + corner, bot, right - corner, bot);
+        draw(left, bot - corner, left + corner, bot);
+        draw(left, top + corner, left, bot - corner);
+        draw(left, top + corner, left + corner, top);
     }
 
     fn draw_circular_character_highlight(
         &self,
         character_id: CharacterId,
-        color: Color,
-        margin: f32,
+        mut color: Color,
+        //margin: f32,
     ) {
         let (x, y) = self.character_screen_pos(&self.characters[&character_id]);
-        let r = oscillate(0.7, self.cell_w() * 1.4, self.cell_w() * 1.5) - margin;
-        draw_circle(x + self.cell_w() / 2.0, y + self.cell_w() / 2.0, r, color);
+        //let r = oscillate(0.7, self.cell_w() * 1.3, self.cell_w() * 1.5) - margin;
+        let r = self.cell_w() * oscillate_plateau(0.4, 0.0, 0.2, 0.6, 0.8);
+        let alpha_factor = oscillate(1.0, 0.5, 1.0);
+        color.a *= alpha_factor;
+        let x = x + self.cell_w() / 2.0;
+        let y = y + self.cell_w() / 2.0;
+        //draw_circle(x,y, r, color);
+        let thickness = self.cell_w() * 0.2;
+        draw_circle_lines(x, y, r, thickness, color);
     }
 
     fn draw_hovered_neutral_outline(&self, hovered_char: &Character) {
@@ -6436,7 +6452,7 @@ impl GameGrid {
             self.grid_pos_to_screen(hovered_char.pos()),
             HOVER_NEUTRAL_COLOR,
             2.0,
-            1.0,
+            0.1,
             false,
         );
     }
@@ -6445,28 +6461,28 @@ impl GameGrid {
         &self,
         screen_pos: (f32, f32),
         color: Color,
-        margin: f32,
-        thickness: f32,
+        mut margin: f32,
+        thickness_cell_w: f32,
         animated: bool,
     ) {
-        let len = self.cell_w() * 0.7;
+        let cell_w = self.cell_w();
+        let len = cell_w * 0.7;
 
         let game_time = get_time();
 
-        let pad = if animated && game_time - game_time.floor() < 0.5 {
-            2.0
-        } else {
-            0.0
+        if animated && game_time - game_time.floor() < 0.5 {
+            margin -= 2.0
         };
 
+        let thickness = cell_w * thickness_cell_w;
+
         draw_cornered_rectangle_lines(
-            screen_pos.0 - self.cell_w() - pad,
-            screen_pos.1 - self.cell_w() - pad,
-            self.rect_w as f32 + pad * 2.0,
-            self.rect_w as f32 + pad * 2.0,
+            screen_pos.0 - cell_w + margin,
+            screen_pos.1 - cell_w + margin,
+            self.rect_w as f32 - margin * 2.0,
+            self.rect_w as f32 - margin * 2.0,
             thickness,
             color,
-            margin,
             len,
         );
     }
@@ -6797,17 +6813,97 @@ impl GameGrid {
                 ..Default::default()
             },
         );
-
-        /*
-        let cross_hair_r = self.cell_w * 0.4;
-        draw_crosshair((target_x + depth, target_y + depth), cross_hair_r, BLACK);
-        draw_crosshair((target_x, target_y), cross_hair_r, crosshair_color);
-         */
     }
 
     fn draw_movement_path_background(&self, character_id: CharacterId) {
         let character = &self.characters[&character_id];
-        self.draw_move_range_indicator(character);
+        let animated_limit = (get_time() - self.movement_path_time_before_draw) as f32 * 300.0;
+
+        let range = character.remaining_movement.get().min(animated_limit);
+        let extended_range = character.movement_range().min(animated_limit);
+
+        let range_ceil = extended_range.ceil() as i32;
+        let origin = character.pos();
+
+        let within = |x: i32, y: i32, range| {
+            for x0 in x - 1..=x + 1 {
+                for y0 in y - 1..=y + 1 {
+                    if let Some(route) = self.routes(character.id()).get(&(x0, y0)) {
+                        if route.distance_from_start <= range {
+                            return true;
+                        }
+                    }
+                }
+            }
+            false
+        };
+
+        let within_inner = |x: i32, y: i32| within(x, y, range);
+        let within_outer = |x: i32, y: i32| within(x, y, extended_range);
+        for x in (origin.0 - range_ceil).max(0)
+            ..=(origin.0 + range_ceil).min(self.grid_dimensions.0 as i32 - 1)
+        {
+            for y in (origin.1 - range_ceil).max(0)
+                ..=(origin.1 + range_ceil).min(self.grid_dimensions.1 as i32 - 1)
+            {
+                let is_within_inner = within_inner(x, y);
+
+                if within_outer(x, y) {
+                    if !is_within_inner {
+                        self.fill_cell((x, y), Color::new(0.6, 0.6, 0.9, 0.1), 0.0);
+                    }
+                    // Hack: since high-ground can have low-ground as a direct north neighbor,
+                    // if both positions are reachable (via completely different routes), clarify with
+                    // a border that they are not adjacement, movement-wise.
+                    let lower_ground_to_north = self.pathfind_grid.elevation((x, y)).is_some()
+                        && self.pathfind_grid.elevation((x, y - 1)).is_none();
+
+                    let left = !within_outer(x - 1, y);
+                    let right = !within_outer(x + 1, y);
+                    let top = !within_outer(x, y - 1) || lower_ground_to_north;
+                    let bot = !within_outer(x, y + 1);
+                    self.draw_borders(
+                        (x, y),
+                        left,
+                        right,
+                        top,
+                        bot,
+                        0.06,
+                        MOVE_RANGE_EXTENDED_COLOR,
+                        DrawBorder::Line,
+                        0.0,
+                    );
+
+                    self.draw_borders(
+                        (x, y),
+                        left,
+                        right,
+                        top,
+                        bot,
+                        0.12,
+                        MOVE_RANGE_EXTENDED_COLOR.with_alpha(0.3),
+                        DrawBorder::Line,
+                        0.0,
+                    );
+                }
+
+                if is_within_inner {
+                    self.fill_cell((x, y), Color::new(0.2, 0.7, 0.3, 0.3), 0.0);
+
+                    self.draw_borders(
+                        (x, y),
+                        !within_inner(x - 1, y),
+                        !within_inner(x + 1, y),
+                        !within_inner(x, y - 1),
+                        !within_inner(x, y + 1),
+                        0.06,
+                        MOVE_RANGE_COLOR,
+                        DrawBorder::Line,
+                        3.0,
+                    );
+                }
+            }
+        }
     }
 
     fn debug_draw_high_ground(&self) {
@@ -6829,6 +6925,11 @@ impl GameGrid {
     fn draw_occupation(&self, filter: OccupationFilter) {
         let matching = |x, y| {
             let occupation = self.pathfind_grid.occupation(&(x, y));
+            let elevation = self.pathfind_grid.elevation((x, y));
+            if elevation.is_some() {
+                // TODO
+                return true;
+            }
             match filter {
                 OccupationFilter::TallTerrain => {
                     matches!(
@@ -6836,27 +6937,45 @@ impl GameGrid {
                         Some(Occupation::Terrain(TerrainId::StoneWall(..)))
                     )
                 }
+                OccupationFilter::Terrain => matches!(occupation, Some(Occupation::Terrain(..))),
+                /*
                 OccupationFilter::CharactersExcept(ch_id) => {
                     matches!(occupation, Some(Occupation::Character(other_id)) if ch_id != other_id)
                 }
                 OccupationFilter::Any => occupation.is_some(),
-                OccupationFilter::Terrain => matches!(occupation, Some(Occupation::Terrain(..))),
+                 */
             }
         };
 
         let (w, h) = self.pathfind_grid.dimensions();
         for y in 0..(h - 1) as i32 {
             for x in 0..(w - 1) as i32 {
+                if matching(x, y) {
+                    self.draw_borders(
+                        (x, y),
+                        !matching(x - 1, y),
+                        !matching(x + 1, y),
+                        !matching(x, y - 1),
+                        !matching(x, y + 1),
+                        0.05,
+                        BORDER_OCCUPIED_COLOR,
+                        DrawBorder::Line,
+                        0.0,
+                    );
+                }
+                /*
                 self.draw_borders(
                     (x, y),
                     false,
                     matching(x, y) != matching(x + 1, y),
                     false,
                     matching(x, y) != matching(x, y + 1),
-                    2.0,
+                    0.05,
                     BORDER_OCCUPIED_COLOR,
                     DrawBorder::Line,
+                    0.0,
                 );
+                 */
             }
         }
     }
@@ -6921,15 +7040,7 @@ impl GameGrid {
             self.grid_y_to_screen(destination.1),
         );
 
-        self.draw_cornered_outline((x, y), Color::new(1.0, 1.0, 1.0, 0.5), 2.0, 2.0, true);
-
-        /*
-        let mut text = if distance.round() == distance {
-            distance.to_string()
-        } else {
-            format!("{distance:.1}")
-        };
-         */
+        self.draw_cornered_outline((x, y), Color::new(0.9, 0.9, 0.9, 0.9), 2.0, 0.1, true);
 
         let mut text = "|<confirm>| Move".to_string();
 
@@ -7012,98 +7123,6 @@ impl GameGrid {
         );
     }
 
-    fn draw_move_range_indicator(&self, character: &Character) {
-        let animated_limit = (get_time() - self.movement_path_time_before_draw) as f32 * 300.0;
-
-        let range = character.remaining_movement.get().min(animated_limit);
-        let extended_range = character.movement_range().min(animated_limit);
-
-        let range_ceil = extended_range.ceil() as i32;
-        let origin = character.pos();
-
-        let cell_w = self.cell_w();
-
-        let within = |x: i32, y: i32, range| {
-            for x0 in x - 1..=x + 1 {
-                for y0 in y - 1..=y + 1 {
-                    if let Some(route) = self.routes(character.id()).get(&(x0, y0)) {
-                        if route.distance_from_start <= range {
-                            return true;
-                        }
-                    }
-                }
-            }
-            false
-        };
-
-        let within_inner = |x: i32, y: i32| within(x, y, range);
-        let within_outer = |x: i32, y: i32| within(x, y, extended_range);
-        for x in (origin.0 - range_ceil).max(0)
-            ..=(origin.0 + range_ceil).min(self.grid_dimensions.0 as i32 - 1)
-        {
-            for y in (origin.1 - range_ceil).max(0)
-                ..=(origin.1 + range_ceil).min(self.grid_dimensions.1 as i32 - 1)
-            {
-                let is_within_inner = within_inner(x, y);
-
-                if within_outer(x, y) {
-                    if !is_within_inner {
-                        self.fill_cell((x, y), Color::new(0.6, 0.6, 0.9, 0.1), 0.0);
-                    }
-                    // Hack: since high-ground can have low-ground as a direct north neighbor,
-                    // if both positions are reachable (via completely different routes), clarify with
-                    // a border that they are not adjacement, movement-wise.
-                    let lower_ground_to_north = self.pathfind_grid.elevation((x, y)).is_some()
-                        && self.pathfind_grid.elevation((x, y - 1)).is_none();
-
-                    let thickness = (cell_w / 15.0).ceil();
-
-                    let left = !within_outer(x - 1, y);
-                    let right = !within_outer(x + 1, y);
-                    let top = !within_outer(x, y - 1) || lower_ground_to_north;
-                    let bot = !within_outer(x, y + 1);
-                    self.draw_borders(
-                        (x, y),
-                        left,
-                        right,
-                        top,
-                        bot,
-                        thickness,
-                        MOVE_RANGE_EXTENDED_COLOR,
-                        DrawBorder::Line,
-                    );
-
-                    self.draw_borders(
-                        (x, y),
-                        left,
-                        right,
-                        top,
-                        bot,
-                        thickness * 2.0,
-                        MOVE_RANGE_EXTENDED_COLOR.with_alpha(0.3),
-                        DrawBorder::Line,
-                    );
-                }
-
-                if is_within_inner {
-                    self.fill_cell((x, y), Color::new(0.2, 0.7, 0.3, 0.3), 0.0);
-
-                    let thickness = (cell_w / 30.0).ceil();
-                    self.draw_borders(
-                        (x, y),
-                        !within_inner(x - 1, y),
-                        !within_inner(x + 1, y),
-                        !within_inner(x, y - 1),
-                        !within_inner(x, y + 1),
-                        thickness,
-                        MOVE_RANGE_COLOR,
-                        DrawBorder::Line,
-                    );
-                }
-            }
-        }
-    }
-
     fn draw_range_indicator(&self, origin: Position, range: Range, indicator: RangeIndicatorType) {
         let range_ceil = (f32::from(range)).ceil() as i32;
         let range_squared = range.squared() as i32;
@@ -7124,13 +7143,15 @@ impl GameGrid {
                 ..=(origin.1 + range_ceil).min(self.grid_dimensions.1 as i32 - 1)
             {
                 if is_cell_within(x, y) {
-                    let mut thickness = 2.0;
+                    let mut thickness_cell_w = 0.07;
                     if draw_background {
                         self.fill_cell((x, y), ACTION_RANGE_INDICATOR_BACKGROUND, 0.0);
-                        thickness = 1.0;
+                        thickness_cell_w = 0.05;
                     } else if matches!(indicator, RangeIndicatorType::TargetAreaEffect(true)) {
-                        thickness = 3.0;
+                        thickness_cell_w = 0.07;
                     }
+
+                    let margin = self.cell_w() * 0.1;
 
                     self.draw_borders(
                         (x, y),
@@ -7138,9 +7159,10 @@ impl GameGrid {
                         !is_cell_within(x + 1, y),
                         !is_cell_within(x, y - 1),
                         !is_cell_within(x, y + 1),
-                        thickness,
+                        thickness_cell_w,
                         color,
-                        DrawBorder::Dashed,
+                        DrawBorder::Line,
+                        margin,
                     );
                 }
             }
@@ -7154,12 +7176,18 @@ impl GameGrid {
         right: bool,
         top: bool,
         bottom: bool,
-        thickness: f32,
+        thickness_cell_w: f32,
         color: Color,
         border_type: DrawBorder,
+        margin: f32,
     ) {
-        let (x, y) = self.grid_pos_to_screen(pos);
-        let (w, h) = (self.cell_w(), self.cell_w());
+        let cell_w = self.cell_w();
+        let thickness = (cell_w * thickness_cell_w).ceil();
+        let (mut x, mut y) = self.grid_pos_to_screen(pos);
+        x += margin;
+        y += margin;
+        let w = cell_w - margin * 2.0;
+        let h = w;
         let rect = Rect::new(x, y, w, h);
 
         match border_type {
@@ -7227,9 +7255,9 @@ impl MovementPathNode {
 
 enum OccupationFilter {
     TallTerrain,
-    Any,
+    //Any,
     Terrain,
-    CharactersExcept(CharacterId),
+    //CharactersExcept(CharacterId),
 }
 
 enum DrawBorder {
@@ -7796,9 +7824,9 @@ pub fn draw_prediction(
 
         let (text_x, text_y) = (x0 + detail_pad, y0 + detail_pad + details_max_offset);
         params.color = BLACK;
-        draw_text_rounded(line, text_x + 1.0, text_y + 1.0, params.clone());
+        draw_text_crisp(line, text_x + 1.0, text_y + 1.0, params.clone());
         params.color = Color::new(0.9, 0.9, 0.9, 1.0);
-        draw_text_rounded(line, text_x, text_y, params);
+        draw_text_crisp(line, text_x, text_y, params);
 
         x0 += dim.width + detail_pad * 2.0 + detail_hor_margin;
     }

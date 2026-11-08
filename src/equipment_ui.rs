@@ -24,7 +24,7 @@ use macroquad::{
 use crate::{
     action_button::{ability_tooltip, describe_apply_effect, describe_area_effect, Tooltip},
     base_ui::{
-        draw_text_rounded, table, Align, Border, Container, Drawable, Element, LayoutDirection,
+        draw_text_crisp, table, Align, Border, Container, Drawable, Element, LayoutDirection,
         Style, TableCell, TableStyle, TextLine,
     },
     character_sheet::MoneyText,
@@ -991,7 +991,7 @@ impl Drawable for EquipmentSlot {
                     text_dim.height + padding * 2.0,
                     Color::new(0.0, 0.0, 0.0, 0.4),
                 );
-                draw_text_rounded(
+                draw_text_crisp(
                     &text,
                     x0 + padding,
                     y0 + padding + text_dim.offset_y,

@@ -10,7 +10,7 @@ use macroquad::{
 
 use crate::{
     base_ui::{
-        draw_debug, draw_text_rounded, draw_text_with_font_tags, measure_text_with_font_tags,
+        draw_debug, draw_text_crisp, draw_text_with_font_tags, measure_text_with_font_tags,
         Drawable,
     },
     core::ConditionInfo,

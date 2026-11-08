@@ -841,7 +841,9 @@ const fn grenade_ability(
         name,
         description,
         icon: IconId::UseConsumable,
-        action_point_cost: 2,
+        // Extremely low AP cost to incentivize usage
+        // The real gameplay cost is the consumable itself
+        action_point_cost: 1,
         mana_cost: 0,
         stamina_cost: 0,
         requirement: None,
@@ -2229,7 +2231,7 @@ pub const DASH: Ability = Ability {
     roll: None,
     possible_enhancements: &[],
     target: AbilityTarget::Movement {
-        range: Range::f32(8.0),
+        range: Range::f32(8.5),
     },
     audio_visuals: AudioVisuals {
         animation_color: RED,
@@ -2846,7 +2848,7 @@ impl PassiveSkill {
             WeaponProficiency => "|<trigger>On strong / critical hit:| Attacks penetrate |<value>2| |<shield>| armor.".into(),
             CriticalCharge => "|<value>+3| |<blue_dice>| |<stat>Spell|, while at/below |<value>50%| |<mana>| mana.".into(),
             Reaper => "|<trigger>On kill:| gain |<value>2| |<stamina>| stamina and |<value>2| |<ap>| AP |<faded>(once per turn)|.".into(),
-            BloodRage => "|<value>+3| |<red_dice>| Attack, while at/below |<value>50%| |<heart>| health. Immune to |<keyword>Near-death|.".into(),
+            BloodRage => "|<value>+25%| attack damage, while at/below |<value>50%| |<heart>| health. Immune to |<keyword>Near-death|.".into(),
             ThrillOfBattle => "|<value>+3| |<mixed_dice>||<stat>Attack/Spell|, while adjacent to more than one enemy. Immune to |<keyword>Flanked|.".into(),
             Honorless => "Attacks deal |<value>+1| damage against |<keyword>Flanked| targets.".into(),
             Vigilant => "Can |<reaction>| opportunity attack an enemy, even while engaging with another enemy.".into(),

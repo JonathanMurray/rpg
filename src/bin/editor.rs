@@ -18,7 +18,7 @@ use macroquad::window::{next_frame, request_new_screen_size, screen_height, set_
 use macroquad::window::{screen_width, Conf};
 
 use rpg::base_ui::{
-    draw_text_rounded, Align, Checkbox, Container, Element, LayoutDirection, Style, TextLine,
+    draw_text_crisp, Align, Checkbox, Container, Element, LayoutDirection, Style, TextLine,
 };
 use rpg::core::{Character, CharacterId, HandType, Party, SpriteVariant};
 
@@ -998,7 +998,7 @@ impl Sidebar {
     fn draw_icon_text(&self, text: &str, icon_pos: (f32, f32)) {
         let font_size = 16;
         let text_dim = measure_text(&text, None, font_size, 1.0);
-        draw_text_rounded(
+        draw_text_crisp(
             text,
             icon_pos.0 + ICON_W / 2.0 - text_dim.width / 2.0,
             icon_pos.1 + ICON_W / 2.0 + 4.0,

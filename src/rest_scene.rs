@@ -12,7 +12,7 @@ use macroquad::{
 };
 
 use crate::{
-    base_ui::draw_text_rounded,
+    base_ui::draw_text_crisp,
     core::Character,
     non_combat_ui::NonCombatPartyUi,
     resources::{EquipmentIconId, PortraitId},
@@ -60,7 +60,7 @@ pub async fn run_rest_loop(
             let text = "You regained 50% health and 100% mana";
             let font_size = 32;
             let text_dim = measure_text(text, Some(&simple_font), font_size, 1.0);
-            draw_text_rounded(
+            draw_text_crisp(
                 text,
                 screen_w / 2.0 - text_dim.width / 2.0,
                 150.0 + (text_dim.height) / 2.0,
@@ -89,7 +89,7 @@ pub async fn run_rest_loop(
                 GRAY
             };
             draw_rectangle(rect.x, rect.y, rect.w, rect.h, rect_color);
-            draw_text_rounded(
+            draw_text_crisp(
                 text,
                 rect.x + padding,
                 rect.y + padding + text_dim.offset_y,

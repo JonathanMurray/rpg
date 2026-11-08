@@ -220,22 +220,38 @@ pub fn draw_cornered_rectangle_lines(
     h: f32,
     thickness: f32,
     color: Color,
-    margin: f32,
-    len: f32,
+    corner_len: f32,
 ) {
-    let left = (x + margin).floor();
-    let top = (y + margin).floor();
-    let right = (x + w - margin).floor();
-    let bot = (y + h - margin).floor();
+    let left = (x).floor();
+    let top = (y).floor();
+    let right = (x + w).floor();
+    let bot = (y + h).floor();
 
-    draw_line(left, top, left, top + len, thickness, color);
-    draw_line(left, top, left + len, top, thickness, color);
-    draw_line(right - len, top, right, top, thickness, color);
-    draw_line(right, top, right, top + len, thickness, color);
-    draw_line(right, bot - len, right, bot, thickness, color);
-    draw_line(right - len, bot, right, bot, thickness, color);
-    draw_line(left, bot, left + len, bot, thickness, color);
-    draw_line(left, bot, left, bot - len, thickness, color);
+    let rounding = corner_len * 0.15;
+
+    let draw = |x0, y0, x1, y1| {
+        draw_line(x0, y0, x1, y1, thickness, color);
+    };
+
+    // top-left
+    draw(left + rounding, top, left + corner_len, top);
+    draw(left, top + rounding, left + rounding, top);
+    draw(left, top + rounding, left, top + corner_len);
+
+    // top-right
+    draw(right - corner_len, top, right - rounding, top);
+    draw(right - rounding, top, right, top + rounding);
+    draw(right, top + rounding, right, top + corner_len);
+
+    // bottom-right
+    draw(right, bot - corner_len, right, bot - rounding);
+    draw(right - rounding, bot, right, bot - rounding);
+    draw(right - corner_len, bot, right - rounding, bot);
+
+    // bottom-left
+    draw(left, bot - rounding, left, bot - corner_len);
+    draw(left, bot - rounding, left + rounding, bot);
+    draw(left + rounding, bot, left + corner_len, bot);
 }
 
 pub fn draw_dashed_rectangle_sides(
@@ -298,47 +314,75 @@ pub fn draw_rectangle_sides(
     rect: Rect,
     thickness: f32,
     color: Color,
-    left: bool,
-    right: bool,
-    top: bool,
-    bottom: bool,
+    draw_left: bool,
+    draw_right: bool,
+    draw_top: bool,
+    draw_bottom: bool,
 ) {
-    if left {
+    let mut corner_nw = false;
+    let mut corner_ne = false;
+    let mut corner_se = false;
+    let mut corner_sw = false;
+
+    let left = rect.left();
+    let right = rect.right();
+    let top = rect.top();
+    let bot = rect.bottom();
+
+    let margin = rect.w * 0.2;
+    if draw_left && draw_top {
+        draw_line(left, top + margin, left + margin, top, thickness, color);
+        corner_nw = true;
+    }
+    if draw_right && draw_top {
+        draw_line(right - margin, top, right, top + margin, thickness, color);
+        corner_ne = true;
+    }
+    if draw_right && draw_bottom {
+        draw_line(right - margin, bot, right, bot - margin, thickness, color);
+        corner_se = true;
+    }
+    if draw_left && draw_bottom {
+        draw_line(left, bot - margin, left + margin, bot, thickness, color);
+        corner_sw = true;
+    }
+
+    if draw_left {
         draw_line(
-            rect.left(),
-            rect.top(),
-            rect.left(),
-            rect.bottom(),
+            left,
+            if corner_nw { top + margin } else { top },
+            left,
+            if corner_sw { bot - margin } else { bot },
             thickness,
             color,
         );
     }
-    if right {
+    if draw_right {
         draw_line(
-            rect.right(),
-            rect.top(),
-            rect.right(),
-            rect.bottom(),
+            right,
+            if corner_ne { top + margin } else { top },
+            right,
+            if corner_se { bot - margin } else { bot },
             thickness,
             color,
         );
     }
-    if top {
+    if draw_top {
         draw_line(
-            rect.left(),
-            rect.top(),
-            rect.right(),
-            rect.top(),
+            if corner_nw { left + margin } else { left },
+            top,
+            if corner_ne { right - margin } else { right },
+            top,
             thickness,
             color,
         );
     }
-    if bottom {
+    if draw_bottom {
         draw_line(
-            rect.left(),
-            rect.bottom(),
-            rect.right(),
-            rect.bottom(),
+            if corner_sw { left + margin } else { left },
+            bot,
+            if corner_se { right - margin } else { right },
+            bot,
             thickness,
             color,
         );
