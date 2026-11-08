@@ -148,7 +148,7 @@ fn describe_equip_effect(equip: EquipEffect, t: &mut Tooltip) {
     }
     if equip.heal_on_kill > 0 {
         t.technical_description.push(format!(
-            "|<trigger>On kill:| |<heart>| |<value>{}| healing",
+            "|<trigger>On kill:| |<heart>| |<value>{}|",
             equip.heal_on_kill
         ));
     }
@@ -160,7 +160,7 @@ fn describe_equip_effect(equip: EquipEffect, t: &mut Tooltip) {
     }
     if equip.bonus_stamina_regen > 0 {
         t.technical_description.push(format!(
-            "|<value>+{}| |<stamina>|<stat>Stamina| restored per turn",
+            "|<value>+{}| |<stamina>| per turn",
             equip.bonus_stamina_regen
         ));
     }

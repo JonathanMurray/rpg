@@ -86,6 +86,8 @@ impl Tooltip {
             }
         }
         if show_details {
+            //TODO: hacky - should be rendered properly
+            lines.push("|<faded>- - - - - - - - - - - - - - - - - - - - - -|".into());
             lines.extend_from_slice(&self.technical_description);
         } else if !self.technical_description.is_empty() {
             if has_description {
@@ -507,22 +509,22 @@ pub fn describe_apply_effect(effect: ApplyEffect, t: &mut Tooltip) {
     match effect {
         ApplyEffect::LoseActionPoints(n) => t
             .technical_description
-            .push(format!("  Lose |<value>{}| |<ap>| AP", n)),
+            .push(format!("  |<value>- {}| |<ap>|", n)),
         ApplyEffect::GainActionPoints(n) => t
             .technical_description
-            .push(format!("  Gain |<value>{}| |<ap>| AP", n)),
+            .push(format!("  |<value>{}| |<ap>|", n)),
         ApplyEffect::GainStamina(n) => t
             .technical_description
-            .push(format!("  Restore |<value>{}| |<stamina>| stamina", n)),
+            .push(format!("  |<value>{}| |<stamina>|", n)),
         ApplyEffect::GainMana(n) => t
             .technical_description
-            .push(format!("  Restore |<value>{}| |<mana>| mana", n)),
+            .push(format!("  |<value>{}| |<mana>|", n)),
         ApplyEffect::LoseHealth(n, source, dmg_type) => t
             .technical_description
-            .push(format!("  Lose |<value>{}| |<heart>| health", n)),
+            .push(format!("  |<value>- {}| |<heart>|", n)),
         ApplyEffect::GainHealth(n) => t
             .technical_description
-            .push(format!("  |<value>{}| |<heart>| healing", n)),
+            .push(format!("  |<value>{}| |<heart>|", n)),
         ApplyEffect::Condition(apply_condition) => {
             let mut line = format!("  {}", apply_condition.condition.name_with_icon());
 
@@ -554,7 +556,7 @@ pub fn describe_apply_effect(effect: ApplyEffect, t: &mut Tooltip) {
         }
         ApplyEffect::Pushed(amount) => {
             t.technical_description
-                .push(format!("  |<keyword>Pushed| ({})", amount));
+                .push(format!("  |<keyword>Pushed| |<value>{}|", amount));
             t.keywords.push(Keyword::Pushed);
         }
         ApplyEffect::Escape => {
@@ -757,7 +759,7 @@ fn describe_environment_effect(env_effect: &EnvironmentEffect, t: &mut Tooltip) 
 
 fn describe_create_surface(surface: Surface, t: &mut Tooltip) {
     t.technical_description
-        .push(format!("  Creates surface: |<keyword>{}|", surface.name()));
+        .push(format!("  Surface: |<keyword>{}|", surface.name()));
     match surface {
         Surface::Water => t.keywords.push(Keyword::Cond(Condition::Wet, None)),
         Surface::Poison => t.keywords.push(Keyword::Cond(Condition::Poisoned, None)),
@@ -816,7 +818,7 @@ fn describe_ability_target_effect(effect: &AbilityTargetEffect, t: &mut Tooltip)
                     AbilityDamage::Fixed(n, dmg_type) => (n, dmg_type),
                     AbilityDamage::Dynamic(n, dmg_type) => (n, dmg_type),
                 };
-                let line = format!("  |<value>{}| {}", value, dmg_type.dmg_str());
+                let line = format!("  |<value>{}| |{}|", value, dmg_type.font_icon());
                 t.technical_description.push(line);
             }
 
@@ -989,10 +991,7 @@ impl ActionTooltip {
                         range,
                         def_suffix(Some(DefenseType::Evasion))
                     ));
-                    technical_description.push(format!(
-                        "  |<sword>| |<value>{}| |<faded>damage|",
-                        weapon.damage
-                    ));
+                    technical_description.push(format!("  |<value>{}| |<sword>|", weapon.damage));
 
                     let mut t = Tooltip {
                         header: format!("{} attack", attack_type /*weapon.action_point_cost*/,),

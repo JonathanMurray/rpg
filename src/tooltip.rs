@@ -97,16 +97,6 @@ impl Keyword {
         }
     }
 
-    fn name_with_symbol(&self) -> String {
-        let suffix = match self {
-            Keyword::Cond(condition, _) => format!(" |<status>{:?}|", condition.status_id()),
-            Keyword::StrongWeak => " |<strong_hit>| |<weak_hit>|".to_string(),
-            Keyword::Crit => " |<critical_hit>|".to_string(),
-            _ => "".to_string(),
-        };
-        format!("|<keyword>{}|{}", self.name(), suffix,)
-    }
-
     fn icon(&self) -> Option<IconId> {
         let icon = match self {
             Keyword::AttackEnhancement(attack_enhancement) => attack_enhancement.icon,

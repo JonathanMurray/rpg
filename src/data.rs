@@ -673,7 +673,7 @@ pub const EXPLODING_ARROWS: Arrow = Arrow {
         Range::Tenths(35),
         TargetAcquisition::Any,
         AbilityTargetEffect::Spell(SpellTargetEffect {
-            damage: Some(AbilityDamage::Fixed(2, DamageType::Fire)),
+            damage: Some(AbilityDamage::Fixed(3, DamageType::Fire)),
             defense_type: Some(DefenseType::Toughness),
             on_hit: &[ApplyEffect::Pushed(2)],
             ..SpellTargetEffect::default()
@@ -1282,7 +1282,7 @@ pub const SWEEP_ATTACK: Ability = Ability {
     possible_enhancements: &[&SWEEP_ATTACK_PRECISE, &SWEEP_ATTACK_PUSH],
     target: AbilityTarget::None {
         self_circle: Some(CircleEffect::new(
-            Range::f32(2.5),
+            Range::Melee,
             TargetAcquisition::Enemies,
             AbilityTargetEffect::PerformAttack(AbilityAttackEffect {
                 damage_delta: -1,
