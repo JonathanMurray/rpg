@@ -313,10 +313,8 @@ impl CoreGame {
                     for (label, apply_effect) in
                         ch.deferred_on_kill_self_effects.borrow_mut().drain(..)
                     {
-                        dbg!(&label);
                         let (applied, line) =
                             self.do_apply_effect(apply_effect, Some(ch), None, ch);
-                        dbg!(line);
                         if let Some(applied) = applied {
                             self.ui_handle_event(GameEvent::CharacterEffectWasApplied {
                                 character: ch.id(),
@@ -5363,6 +5361,7 @@ impl Condition {
             HungeringBladeSouls => StatusId::HungeringBladeSouls,
             ArcaneBlessing => StatusId::Advantage,
             SpellFinesse => StatusId::Mana,
+            ArcaneSurge => StatusId::Advantage,
             _ => {
                 if self.is_positive() {
                     StatusId::PlaceholderPositive

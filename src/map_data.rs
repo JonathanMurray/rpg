@@ -532,13 +532,13 @@ fn bot(behaviour: BotBehaviour, move_speed: f32) -> CharacterKind {
     }))
 }
 
-pub fn make_low_level_party() -> (Rc<Party>, Vec<Character>) {
+pub fn make_starting_party() -> (Rc<Party>, Vec<Character>) {
     let party = Rc::new(Party {
         money: Cell::new(8),
         stash: Default::default(),
     });
 
-    let mut alice = Character::new(
+    let alice = Character::new(
         CharacterKind::Player(Rc::clone(&party), PlayerId::Alice),
         "Ylva",
         SoundId::DamageFemale,
@@ -550,40 +550,14 @@ pub fn make_low_level_party() -> (Rc<Party>, Vec<Character>) {
     alice.set_weapon(HandType::MainHand, BOW);
     alice.try_gain_equipment(EquipmentEntry::Weapon(DAGGER));
 
-    // TODO
     alice.try_gain_equipment(EquipmentEntry::Arrows(ArrowStack {
         arrow: &FIRE_ARROWS,
-        quantity: 2,
+        quantity: 3,
     }));
-
-    //alice.set_weapon(HandType::MainHand, ARCANE_BOW);
-    // TODO:
-    //alice.set_weapon(HandType::MainHand, ZERO_BOW);
-
-    // TODO
-    /*
-    alice.mana.change_max_value_to(20);
-
-    alice.set_weapon(HandType::MainHand, CHEAT_BOW);
-    alice.learn_ability(&KILL);
-     */
 
     alice.armor_piece.set(Some(SHIRT));
     alice.learn_ability(&DASH);
     alice.learn_ability(inspire());
-
-    //TODO
-    //alice.learn_ability(&SPIKES);
-    //alice.learn_ability(&SPIKETEST);
-    //alice.learn_ability(&PIERCING_SHOT);
-    //alice.learn_ability_enhancement(&INSPIRE_RUTHLESS);
-
-    // TODO
-    //alice.set_weapon(HandType::MainHand, MAGIC_SWORD);
-    //alice.learn_ability(&ENEMY_EXPLODING_ARROW);
-    //alice.learn_ability(&SHACKLED_MIND);
-    //alice.learn_ability(&FIREBALL);
-    //alice.learn_ability(&LIGHTNING_BOLT);
 
     let bob = Character::new(
         CharacterKind::Player(Rc::clone(&party), PlayerId::Bob),
@@ -596,22 +570,14 @@ pub fn make_low_level_party() -> (Rc<Party>, Vec<Character>) {
     );
     bob.set_weapon(HandType::MainHand, *SWORD);
     bob.set_shield(SMALL_SHIELD);
-    bob.armor_piece.set(Some(DRUID_COAT));
+    bob.armor_piece.set(Some(SHIRT));
     bob.learn_ability(&DASH);
     bob.learn_ability(shield_bash());
     bob.learn_ability_enhancement(&SHIELD_BASH_KNOCKBACK);
-
-    bob.learn_ability(&KILL);
-    //    bob.learn_ability(&KILL_SELF);
+    bob.try_gain_equipment(EquipmentEntry::Consumable(HEALTH_POTION));
 
     // TODO
-
-    //bob.learn_ability(&EXECUTE);
-    //bob.learn_ability_enhancement(&EXECUTE_BLOODLUST);
-    //bob.learn_passive(PassiveSkill::HardenedSkin);
-    ////bob.learn_passive(PassiveSkill::Reaper);
-    //bob.set_weapon(HandType::MainHand, ZERO_SWORD);
-    //bob.learn_ability(&SWEEP_ATTACK);
+    bob.learn_ability(&KILL);
 
     let player_characters = vec![alice, bob];
 
@@ -629,7 +595,6 @@ pub fn make_medium_clara(party: &Rc<Party>) -> Character {
         (3, 10),
     );
     clara.set_weapon(HandType::MainHand, STAFF);
-    // TODO:
     clara.armor_piece.set(Some(SHIRT));
     clara.learn_ability(&DASH);
     clara.learn_ability(&FIRE_BOLT);
@@ -637,6 +602,7 @@ pub fn make_medium_clara(party: &Rc<Party>) -> Character {
     clara.learn_ability(&LIGHTNING_BOLT);
     clara.learn_ability_enhancement(&LIGHTNING_BOLT_REACH);
     clara.learn_ability(&SHACKLED_MIND);
+    clara.learn_ability_enhancement(&SHACKLED_MIND_EXPOSE);
 
     clara
 }

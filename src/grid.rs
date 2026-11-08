@@ -6315,7 +6315,6 @@ impl GameGrid {
                 let pad = 2.0;
                 let armor_x = health_x + health_w + 2.0 + pad;
                 let tiny_font_size = (5.0, 7.0);
-                let rect_w = armor_str.len() as f32 * tiny_font_size.0 + pad * 2.0;
 
                 let shield_text = "|<shield>|";
                 let dim = measure_text_with_font_tags(
@@ -6326,8 +6325,8 @@ impl GameGrid {
                 );
                 draw_text_with_font_tags(
                     shield_text,
-                    armor_x + rect_w / 2.0 - dim.width / 2.0 - 1.0,
-                    text_y + 2.0,
+                    armor_x + tiny_font_size.0 / 2.0 - dim.width / 2.0,
+                    text_y + 1.0,
                     TextParams {
                         font: health_text_font,
                         font_size: health_text_font_size,

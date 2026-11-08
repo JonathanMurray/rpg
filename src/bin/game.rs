@@ -27,13 +27,13 @@ use rpg::core::{ArrowStack, BaseAction, Character, EquipmentEntry, Party, Player
 use rpg::data::{
     natures_blessing, PassiveSkill, ARCANE_BOW, ARCANE_POTION, BARBED_ARROWS, BATTLEMAGE_SIGIL,
     CRIPPLING_SHOT, DRAUG_NECKLACE, ENERGY_POTION, EXPLODING_ARROWS, HEALTH_POTION, HEAL_ENERGIZE,
-    HUNGERING_BLADE, INSPIRE_BLOODLUST, LEATHER_ARMOR, MANA_POTION, MASSIVE_RADIUS, NECROTIC_BAND,
-    PIERCING_SHOT, SPIKE_TRAP, SWEEP_ATTACK, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
+    HUNGERING_BLADE, INSPIRE_BLOODLUST, LEATHER_ARMOR, LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS,
+    NECROTIC_BAND, PIERCING_SHOT, SPIKE_TRAP, SWEEP_ATTACK, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
 };
 use rpg::drawing::{draw_loading_text, draw_loading_text_progress};
 use rpg::game_over_scene::run_game_over_scene;
 use rpg::init_fight_map::{init_fight_map, FightId};
-use rpg::map_data::{make_low_level_party, make_medium_clara, make_test_archer, make_test_fighter};
+use rpg::map_data::{make_medium_clara, make_starting_party, make_test_archer, make_test_fighter};
 use rpg::resources::load_and_init_static_resources;
 use rpg::resources::{init_core_game, GameResources};
 use rpg::sounds::{self, SoundPlayer};
@@ -123,7 +123,7 @@ async fn main() {
 
 async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id: Option<FightId>) {
     loop {
-        let (party, player_characters) = make_low_level_party();
+        let (party, player_characters) = make_starting_party();
         let mut player_characters: Vec<Rc<Character>> =
             player_characters.into_iter().map(Rc::new).collect();
 
@@ -168,7 +168,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                         PlayerId::Bob,
                         CharacterGrowth::of(
                             vec![ButtonAction::Action(BaseAction::UseAbility(&SWEEP_ATTACK))],
-                            vec![EquipmentEntry::Consumable(HEALTH_POTION)],
+                            vec![EquipmentEntry::Armor(LEATHER_ARMOR)],
                         ),
                     ),
                     (
@@ -180,7 +180,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                             ],
                             vec![EquipmentEntry::Arrows(ArrowStack::new(
                                 &EXPLODING_ARROWS,
-                                2,
+                                1,
                             ))],
                         ),
                     ),
@@ -191,7 +191,10 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                 vec![
                     (
                         PlayerId::Bob,
-                        CharacterGrowth::of(vec![], vec![EquipmentEntry::Trinket(NECROTIC_BAND)]),
+                        CharacterGrowth::of(
+                            vec![ButtonAction::AbilityEnhancement(&SWEEP_ATTACK_PUSH)],
+                            vec![EquipmentEntry::Trinket(NECROTIC_BAND)],
+                        ),
                     ),
                     (
                         PlayerId::Alice,
@@ -243,7 +246,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                         PlayerId::Alice,
                         CharacterGrowth::of(
                             vec![ButtonAction::AbilityEnhancement(&HEAL_ENERGIZE)],
-                            vec![EquipmentEntry::Arrows(ArrowStack::new(&BARBED_ARROWS, 2))],
+                            vec![EquipmentEntry::Arrows(ArrowStack::new(&BARBED_ARROWS, 1))],
                         ),
                     ),
                     (
@@ -259,11 +262,8 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                     (
                         PlayerId::Bob,
                         CharacterGrowth::of(
-                            vec![
-                                ButtonAction::Passive(PassiveSkill::Reaper),
-                                ButtonAction::AbilityEnhancement(&SWEEP_ATTACK_PUSH),
-                            ],
-                            vec![],
+                            vec![ButtonAction::Passive(PassiveSkill::Reaper)],
+                            vec![EquipmentEntry::Consumable(LIQUID_FIRE)],
                         ),
                     ),
                 ],

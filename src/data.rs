@@ -645,7 +645,8 @@ pub const COLD_ARROWS: Arrow = Arrow {
 
 pub const FIRE_ARROWS: Arrow = Arrow {
     name: "Fire arrows",
-    description: "Deals |<value>2| |<fire>|fire damage in an area and sets the ground on fire.",
+    description:
+        "Deals |<value>2| |<fire>|fire damage in a small area and sets the ground on fire.",
     icon: EquipmentIconId::FireArrow,
     bonus_penetration: 0,
     on_damage_apply: None,
@@ -662,13 +663,14 @@ pub const FIRE_ARROWS: Arrow = Arrow {
 
 pub const EXPLODING_ARROWS: Arrow = Arrow {
     name: "Exploding arrows",
-    description: "Deals |<value>2| |<fire>|fire damage in an area and pushes affected targets.",
+    description:
+        "Deals |<value>3| |<fire>|fire damage in an area and |<keyword>Pushes| targets back.",
     icon: EquipmentIconId::ExplodingArrow,
     bonus_penetration: 0,
     on_damage_apply: None,
 
     circle_effect: Some(CircleEffect::new(
-        Range::Melee,
+        Range::Tenths(35),
         TargetAcquisition::Any,
         AbilityTargetEffect::Spell(SpellTargetEffect {
             damage: Some(AbilityDamage::Fixed(2, DamageType::Fire)),
@@ -813,7 +815,24 @@ pub const TOXIC_GRENADE: Consumable = Consumable {
 const TOXIC_GRENADE_ABILITY: Ability = grenade_ability(
     AbilityId::Grenade,
     "Toxic grenade",
-    "Deal |<value>3| damage to a target and inflict |<keyword>Poisoned|.",
+    "Deal |<value>3| damage and inflict |<keyword>Poisoned| in a small area.",
+    AbilityTarget::PositionCircle {
+        range: Range::Tenths(135),
+        circle_effect: CircleEffect {
+            radius: Range::Melee,
+            area_effect: AreaEffect {
+                acquisition: TargetAcquisition::Any,
+                target_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
+                    defense_type: Some(DefenseType::Evasion),
+                    damage: Some(AbilityDamage::Fixed(3, DamageType::Regular)),
+                    on_hit: &[apply_condition_rounds(Condition::Poisoned, 2)],
+                    ..SpellTargetEffect::default()
+                }),
+                create_surface: None,
+            },
+        },
+    },
+    /*
     AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
         reach: AbilityReach::Range(Range::f32(13.5)),
@@ -826,6 +845,7 @@ const TOXIC_GRENADE_ABILITY: Ability = grenade_ability(
         circle_effect: None,
         environment_effect: None,
     },
+     */
     COL_GREEN_3,
 );
 
@@ -1235,7 +1255,7 @@ pub const SWEEP_ATTACK_PRECISE: AbilityEnhancement = AbilityEnhancement {
 pub const SWEEP_ATTACK_PUSH: AbilityEnhancement = AbilityEnhancement {
     name: "Push",
     description: "|<keyword>Push| targets away from you.",
-    icon: IconId::Extend,
+    icon: IconId::Knockback,
     stamina_cost: 1,
     attack_effect: Some(AttackEnhancementEffect {
         on_damage_effect: Some(AttackEnhancementOnHitEffect::Target(
@@ -2680,8 +2700,8 @@ pub const HEALTH_POTION: Consumable = Consumable {
     ability: &potion_ability(
         AbilityId::HealthPotion,
         "Health potion",
-        "Heal |<value>12| health |<heart>| over |<value>4| rounds.",
-        &[apply_condition_stacks(Condition::HealthPotionRecovering, 4)],
+        "Heal |<value>9| health |<heart>| over |<value>3| rounds.",
+        &[apply_condition_stacks(Condition::HealthPotionRecovering, 3)],
         COL_RED,
     ),
 };

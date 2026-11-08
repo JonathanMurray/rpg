@@ -58,7 +58,7 @@ pub fn equipment_tooltip(entry: &EquipmentEntry) -> Tooltip {
 }
 
 fn arrow_tooltip(stack: &ArrowStack) -> Tooltip {
-    let mut t = Tooltip::new(stack.arrow.name);
+    let mut t = Tooltip::new(format!("{} x{}", stack.arrow.name, stack.quantity));
     t.description = Some(
         format!(
             "|<enhancement>| |<keyword>Enhancement| |<faded>(attack)|:\n{}",
