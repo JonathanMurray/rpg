@@ -53,7 +53,9 @@ use crate::{
     },
     init_fight_map::GameInitState,
     pathfind::{Elevation, Occupation, PathfindGrid, Surface, TerrainType},
-    resources::{EffectId, GameResources, StatusId, TerrainId, UI_BG_TEXTURE},
+    resources::{
+        EffectId, GameResources, StatusId, TerrainId, BIG_FONT, SIMPLE_FONT, UI_BG_TEXTURE,
+    },
     settings::build_settings,
     sounds::{
         SoundId::{self, React},
@@ -615,13 +617,8 @@ impl UserInterface {
 
         let event_queue = Rc::new(RefCell::new(vec![]));
 
-        let character_uis = build_character_uis(
-            &event_queue,
-            &resources.simple_font,
-            &resources.big_font,
-            characters.iter(),
-            sound_player.clone(),
-        );
+        let character_uis =
+            build_character_uis(&event_queue, characters.iter(), sound_player.clone());
 
         let ui_state = Rc::new(RefCell::new(UiState::Idle {
             recently_committed_action: None,
@@ -633,13 +630,13 @@ impl UserInterface {
             .unwrap()
             .id();
 
+        let simple_font = SIMPLE_FONT.get().unwrap();
+        let big_font = BIG_FONT.get().unwrap();
+
         let mut game_grid = GameGrid::new(
             first_player_character_id,
             characters.as_map(),
             resources.sprites,
-            resources.big_font.clone(),
-            resources.simple_font.clone(),
-            resources.tiny_font.clone(),
             resources.terrain_atlas.clone(),
             Rc::clone(&init_state.pathfind_grid),
             init_state.background,
@@ -656,26 +653,26 @@ impl UserInterface {
             &characters,
             first_player_character_id,
             active_character_id,
-            resources.simple_font.clone(),
-            resources.big_font.clone(),
+            simple_font.clone(),
+            big_font.clone(),
             sound_player.clone(),
         );
 
         let character_sheet_toggle =
-            CharacterSheetToggle::new(resources.big_font.clone(), 12, sound_player.clone());
+            CharacterSheetToggle::new(big_font.clone(), 12, sound_player.clone());
 
         let character_portraits = TopCharacterPortraits::new(
             &game.characters,
             game.active_character_id,
-            resources.big_font.clone(),
+            big_font.clone(),
             //decorative_font.clone(),
         );
 
-        let target_ui = TargetUi::new(resources.big_font.clone(), resources.simple_font.clone());
+        let target_ui = TargetUi::new(big_font.clone(), simple_font.clone());
 
         let activity_popup = ActivityPopup::new(
-            resources.big_font.clone(),
-            resources.simple_font.clone(),
+            big_font.clone(),
+            simple_font.clone(),
             ui_state.clone(),
             characters.clone(),
             active_character_id,
@@ -693,8 +690,8 @@ impl UserInterface {
         let slow_motion = Rc::new(Cell::new(false));
 
         let settings = build_settings(
-            &resources.big_font,
-            &resources.simple_font,
+            big_font,
+            &simple_font,
             sound_player.clone(),
             faster_movement.clone(),
             slow_motion.clone(),
@@ -711,7 +708,7 @@ impl UserInterface {
             animation_stopwatch: StopWatch::default(),
             banner,
             hovered_button: None,
-            log: Log::new(resources.simple_font.clone(), resources.big_font.clone()),
+            log: Log::new(simple_font.clone(), big_font.clone()),
             character_uis,
             event_queue: Rc::clone(&event_queue),
             activity_popup,
@@ -2900,8 +2897,6 @@ impl UserInterface {
 
 fn build_character_uis<'a>(
     event_queue: &Rc<RefCell<Vec<InternalUiEvent>>>,
-    simple_font: &Font,
-    big_font: &Font,
     characters: impl Iterator<Item = &'a Rc<Character>>,
     sound_player: SoundPlayer,
 ) -> HashMap<u32, CharacterUi> {
@@ -2911,6 +2906,9 @@ fn build_character_uis<'a>(
 
     // Will be overridden by the character sheets when they are constructed and know their own dimensions
     let character_sheet_screen_pos = Rc::new(RefCell::new((0.0, 0.0)));
+
+    let simple_font = SIMPLE_FONT.get().unwrap();
+    let big_font = BIG_FONT.get().unwrap();
 
     for character in characters {
         if !character.player_controlled() {

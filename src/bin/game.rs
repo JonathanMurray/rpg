@@ -26,9 +26,10 @@ use rpg::core::{ArrowStack, BaseAction, Character, EquipmentEntry, Party, Player
 
 use rpg::data::{
     natures_blessing, PassiveSkill, ARCANE_BOW, ARCANE_POTION, BARBED_ARROWS, BATTLEMAGE_SIGIL,
-    CRIPPLING_SHOT, DRAUG_NECKLACE, ENERGY_POTION, EXPLODING_ARROWS, HEALTH_POTION, HEAL_ENERGIZE,
+    CRIPPLING_SHOT, DRAUG_NECKLACE, ENERGY_POTION, EXPLODING_ARROWS, HEALTH_POTION,
     HUNGERING_BLADE, INSPIRE_BLOODLUST, LEATHER_ARMOR, LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS,
-    NECROTIC_BAND, PIERCING_SHOT, SPIKE_TRAP, SWEEP_ATTACK, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
+    NATURES_BLESSING_ENERGIZE, NECROTIC_BAND, PIERCING_SHOT, SPIKE_TRAP, STAFF_OF_PRESERVATION,
+    SWEEP_ATTACK, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
 };
 use rpg::drawing::{draw_loading_text, draw_loading_text_progress};
 use rpg::game_over_scene::run_game_over_scene;
@@ -245,7 +246,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                     (
                         PlayerId::Alice,
                         CharacterGrowth::of(
-                            vec![ButtonAction::AbilityEnhancement(&HEAL_ENERGIZE)],
+                            vec![ButtonAction::AbilityEnhancement(&NATURES_BLESSING_ENERGIZE)],
                             vec![EquipmentEntry::Arrows(ArrowStack::new(&BARBED_ARROWS, 1))],
                         ),
                     ),
@@ -256,6 +257,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                             vec![
                                 EquipmentEntry::Consumable(MANA_POTION),
                                 EquipmentEntry::Trinket(BATTLEMAGE_SIGIL),
+                                EquipmentEntry::Weapon(STAFF_OF_PRESERVATION),
                             ],
                         ),
                     ),

@@ -30,7 +30,7 @@ use rpg::init_fight_map::{FightId, GameInitState};
 use rpg::map_data::{create_character, create_game_grid, CharacterData, CharacterType, MapData};
 use rpg::pathfind::{Elevation, Occupation};
 use rpg::resources::{
-    draw_character_sprite, init_core_game, EquipmentSpriteId, GameResources, SpriteHighlight,
+    self, draw_character_sprite, init_core_game, EquipmentSpriteId, GameResources, SpriteHighlight,
 };
 use rpg::resources::{
     load_and_init_static_resources, terrain_atlas_area, CharacterSpriteId, LiquidType, Sprite,
@@ -56,6 +56,14 @@ struct Args {
     /// Disable ability costs
     #[arg(short, long)]
     cheat: bool,
+
+    /// Immediately start the fight
+    #[arg(long)]
+    start: bool,
+
+    /// Start with smaller window size
+    #[arg(long)]
+    small: bool,
 }
 
 #[macroquad::main(window_conf)]
@@ -74,7 +82,12 @@ async fn main() {
     }
     let monitor_size = screen_size();
     set_fullscreen(false);
-    request_new_screen_size(monitor_size.0 - 50.0, monitor_size.1 - 100.0);
+    let desired_screen_size = if args.small {
+        (monitor_size.0 * 0.7, monitor_size.1 - 100.0)
+    } else {
+        (monitor_size.0 - 50.0, monitor_size.1 - 100.0)
+    };
+    request_new_screen_size(desired_screen_size.0, desired_screen_size.1);
 
     draw_loading_text_progress("Loading resources", Some((0, 2))).await;
     let resources = GameResources::load().await;
@@ -119,6 +132,18 @@ async fn main() {
     let mut inspect_target = None;
 
     let mut character_editor: Option<Container> = None;
+
+    if args.start {
+        run_fight(
+            &mut game_grid,
+            args.cheat,
+            resources.clone(),
+            sound_player.clone(),
+            &map_data,
+            &party,
+        )
+        .await;
+    }
 
     loop {
         next_frame().await;
@@ -563,45 +588,15 @@ async fn main() {
         }
 
         if is_key_pressed(KeyCode::Space) {
-            println!("Running game ...");
-            QUIT_WITH_ESCAPE.store(true, Ordering::SeqCst);
-
-            let active_character_id = game_grid
-                .characters
-                .values()
-                .filter(|ch| ch.player_controlled())
-                .next()
-                .unwrap()
-                .id();
-
-            if args.cheat {
-                for ch in game_grid.characters.values() {
-                    if ch.player_controlled() {
-                        ch.cheat_ignore_costs.set(true);
-                    }
-                }
-            }
-
-            let init_state = GameInitState {
-                characters: game_grid.characters.values().cloned().collect(),
-                active_character_id,
-                pathfind_grid: game_grid.pathfind_grid.clone(),
-                background: game_grid.background.clone(),
-                terrain_objects: game_grid.terrain_objects.clone(),
-                decorations: game_grid.decorations.clone(),
-                surfaces: game_grid.surfaces.clone(),
-                control_points: game_grid.control_points.clone(),
-            };
-
-            let core_game = init_core_game(resources.clone(), sound_player.clone(), init_state);
-
-            match core_game.run().await {
-                Ok(_chars) => println!("Game ended naturally"),
-                Err(QuitEvent) => println!("User quit from game"),
-            }
-
-            // Restore the original map state, so that we can keep editing
-            game_grid = create_game_grid(&map_data, sound_player.clone(), &resources, &party);
+            run_fight(
+                &mut game_grid,
+                args.cheat,
+                resources.clone(),
+                sound_player.clone(),
+                &map_data,
+                &party,
+            )
+            .await;
         }
 
         if is_key_down(KeyCode::LeftControl) && is_key_pressed(KeyCode::S) {
@@ -609,6 +604,55 @@ async fn main() {
             has_unsaved_changes = false;
         }
     }
+}
+
+async fn run_fight(
+    game_grid: &mut GameGrid,
+    cheat: bool,
+    resources: GameResources,
+    sound_player: SoundPlayer,
+    map_data: &MapData,
+    party: &Rc<Party>,
+) {
+    println!("Running game ...");
+    QUIT_WITH_ESCAPE.store(true, Ordering::SeqCst);
+
+    let active_character_id = game_grid
+        .characters
+        .values()
+        .filter(|ch| ch.player_controlled())
+        .next()
+        .unwrap()
+        .id();
+
+    if cheat {
+        for ch in game_grid.characters.values() {
+            if ch.player_controlled() {
+                ch.cheat_ignore_costs.set(true);
+            }
+        }
+    }
+
+    let init_state = GameInitState {
+        characters: game_grid.characters.values().cloned().collect(),
+        active_character_id,
+        pathfind_grid: game_grid.pathfind_grid.clone(),
+        background: game_grid.background.clone(),
+        terrain_objects: game_grid.terrain_objects.clone(),
+        decorations: game_grid.decorations.clone(),
+        surfaces: game_grid.surfaces.clone(),
+        control_points: game_grid.control_points.clone(),
+    };
+
+    let core_game = init_core_game(resources.clone(), sound_player.clone(), init_state);
+
+    match core_game.run().await {
+        Ok(_chars) => println!("Game ended naturally"),
+        Err(QuitEvent) => println!("User quit from game"),
+    }
+
+    // Restore the original map state, so that we can keep editing
+    *game_grid = create_game_grid(&map_data, sound_player, &resources, party);
 }
 
 fn draw_debug_text(file_text: &str, font: &Font, y: f32, font_size: u16) {

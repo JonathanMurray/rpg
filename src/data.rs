@@ -119,14 +119,10 @@ pub const BAD_DAGGER: Weapon = Weapon {
     damage: 3,
     grip: WeaponGrip::Light,
     attack_attribute: AttackAttribute::Finesse,
-    attack_enhancement: None,
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 0,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Dagger),
     icon: EquipmentIconId::Dagger,
     weight: 1,
+    ..Weapon::default()
 };
 
 pub const DAGGER: Weapon = Weapon {
@@ -136,14 +132,10 @@ pub const DAGGER: Weapon = Weapon {
     damage: 5,
     grip: WeaponGrip::Light,
     attack_attribute: AttackAttribute::Finesse,
-    attack_enhancement: None, //Some(STABBING),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 0,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Dagger),
     icon: EquipmentIconId::Dagger,
     weight: 1,
+    ..Weapon::default()
 };
 
 pub const SLASHING: LazyLock<AttackEnhancement> = LazyLock::new(|| AttackEnhancement {
@@ -189,13 +181,14 @@ pub const BAD_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
     grip: WeaponGrip::Versatile,
     attack_attribute: AttackAttribute::Finesse,
     attack_enhancement: Some(*SLASHING),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Sword),
     icon: EquipmentIconId::Sword,
     weight: 2,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 });
 
 pub const ENSLAVED_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
@@ -206,13 +199,14 @@ pub const ENSLAVED_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
     grip: WeaponGrip::Versatile,
     attack_attribute: AttackAttribute::Finesse,
     attack_enhancement: Some(*SLASHING),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Sword),
     icon: EquipmentIconId::Sword,
     weight: 2,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 });
 
 pub const ENSLAVED_RAPIER: LazyLock<Weapon> = LazyLock::new(|| Weapon {
@@ -223,13 +217,14 @@ pub const ENSLAVED_RAPIER: LazyLock<Weapon> = LazyLock::new(|| Weapon {
     grip: WeaponGrip::Versatile,
     attack_attribute: AttackAttribute::Finesse,
     attack_enhancement: Some(*SLASHING),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Rapier),
     icon: EquipmentIconId::Rapier,
     weight: 2,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 });
 
 pub const SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
@@ -240,13 +235,14 @@ pub const SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
     grip: WeaponGrip::Versatile,
     attack_attribute: AttackAttribute::Finesse,
     attack_enhancement: Some(*SLASHING),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Sword),
     icon: EquipmentIconId::Sword,
     weight: 2,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 });
 
 pub const MAGIC_SWORD: Weapon = Weapon {
@@ -256,14 +252,15 @@ pub const MAGIC_SWORD: Weapon = Weapon {
     damage: 6,
     grip: WeaponGrip::Versatile,
     attack_attribute: AttackAttribute::Finesse,
-    attack_enhancement: None,
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
     on_damage: Some(AttackHitEffect::ApplySelf(ApplyEffect::GainMana(1))),
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::MagicSword),
     icon: EquipmentIconId::MagicSword,
     weight: 2,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 };
 
 pub const HUNGERING_BLADE: Weapon = Weapon {
@@ -287,8 +284,6 @@ pub const HUNGERING_BLADE: Weapon = Weapon {
             ..AttackEnhancementEffect::default()
         },
     }),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
     on_damage: Some(AttackHitEffect::ApplySelf(ApplyEffect::Condition(
         ApplyCondition {
             condition: Condition::HungeringBladeSouls,
@@ -296,10 +291,14 @@ pub const HUNGERING_BLADE: Weapon = Weapon {
             duration_rounds: None,
         },
     ))),
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::HungeringBlade),
     icon: EquipmentIconId::HungeringBlade,
     weight: 2,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 };
 
 pub const ZERO_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
@@ -310,13 +309,14 @@ pub const ZERO_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
     grip: WeaponGrip::Versatile,
     attack_attribute: AttackAttribute::Finesse,
     attack_enhancement: Some(*SLASHING),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Sword),
     icon: EquipmentIconId::Sword,
     weight: 2,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 });
 
 pub const ZERO_BOW: Weapon = Weapon {
@@ -327,13 +327,11 @@ pub const ZERO_BOW: Weapon = Weapon {
     grip: WeaponGrip::TwoHanded,
     attack_attribute: AttackAttribute::Agility,
     attack_enhancement: Some(CAREFUL_AIM),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 0,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Bow),
     icon: EquipmentIconId::Bow,
     weight: 2,
+
+    ..Weapon::default()
 };
 
 const FEINT: AttackEnhancement = AttackEnhancement {
@@ -356,13 +354,14 @@ pub const BAD_RAPIER: Weapon = Weapon {
     grip: WeaponGrip::MainHand,
     attack_attribute: AttackAttribute::Finesse,
     attack_enhancement: Some(FEINT),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Rapier),
     icon: EquipmentIconId::Rapier,
     weight: 2,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 };
 
 pub const SLASHING_RAPIER: Weapon = Weapon {
@@ -373,8 +372,6 @@ pub const SLASHING_RAPIER: Weapon = Weapon {
     grip: WeaponGrip::MainHand,
     attack_attribute: AttackAttribute::Finesse,
     attack_enhancement: Some(FEINT),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
     on_damage: Some(AttackHitEffect::ApplyTarget(ApplyEffect::Condition(
         ApplyCondition {
             condition: Condition::Bleeding,
@@ -382,10 +379,14 @@ pub const SLASHING_RAPIER: Weapon = Weapon {
             duration_rounds: None,
         },
     ))),
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Rapier),
     icon: EquipmentIconId::Rapier,
     weight: 2,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 };
 
 pub const RAPIER: Weapon = Weapon {
@@ -396,13 +397,14 @@ pub const RAPIER: Weapon = Weapon {
     grip: WeaponGrip::MainHand,
     attack_attribute: AttackAttribute::Finesse,
     attack_enhancement: Some(FEINT),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Rapier),
     icon: EquipmentIconId::Rapier,
     weight: 2,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 };
 
 const BONK: AttackEnhancement = AttackEnhancement {
@@ -430,13 +432,14 @@ pub const BAD_WAR_HAMMER: Weapon = Weapon {
     grip: WeaponGrip::TwoHanded,
     attack_attribute: AttackAttribute::Strength,
     attack_enhancement: Some(BONK),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Warhammer),
     icon: EquipmentIconId::Warhammer,
     weight: 5,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 };
 
 pub const BOSS_AXE: Weapon = Weapon {
@@ -446,14 +449,14 @@ pub const BOSS_AXE: Weapon = Weapon {
     damage: 7,
     grip: WeaponGrip::TwoHanded,
     attack_attribute: AttackAttribute::Strength,
-    attack_enhancement: None,
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Bossaxe),
     icon: EquipmentIconId::Undefined,
     weight: 5,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 };
 
 pub const WAR_AXE: Weapon = Weapon {
@@ -463,14 +466,15 @@ pub const WAR_AXE: Weapon = Weapon {
     damage: 7,
     grip: WeaponGrip::TwoHanded,
     attack_attribute: AttackAttribute::Strength,
-    attack_enhancement: None,
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
-    on_damage: None,
     on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Waraxe),
     icon: EquipmentIconId::Waraxe,
     weight: 5,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 };
 
 pub const WAR_HAMMER: Weapon = Weapon {
@@ -481,37 +485,14 @@ pub const WAR_HAMMER: Weapon = Weapon {
     grip: WeaponGrip::TwoHanded,
     attack_attribute: AttackAttribute::Strength,
     attack_enhancement: Some(BONK),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Warhammer),
     icon: EquipmentIconId::Warhammer,
     weight: 5,
-};
-
-pub const BONE_CRUSHER: Weapon = Weapon {
-    name: "Bone crusher",
-    range: WeaponRange::Melee,
-    action_point_cost: 3,
-    // Note: sword held in 2h deals the same as this
-    damage: 8,
-    grip: WeaponGrip::TwoHanded,
-    attack_attribute: AttackAttribute::Strength,
-    attack_enhancement: Some(BONK),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 3,
-    on_damage: Some(AttackHitEffect::ApplyTarget(ApplyEffect::Condition(
-        ApplyCondition {
-            condition: Condition::Dazed,
-            stacks: None,
-            duration_rounds: Some(1),
-        },
-    ))),
-    on_kill_apply_self: None,
-    sprite: Some(EquipmentSpriteId::Warhammer),
-    icon: EquipmentIconId::Warhammer,
-    weight: 7,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 };
 
 pub const STAFF: Weapon = Weapon {
@@ -521,14 +502,32 @@ pub const STAFF: Weapon = Weapon {
     damage: 4,
     grip: WeaponGrip::TwoHanded,
     attack_attribute: AttackAttribute::Agility,
-    attack_enhancement: None,
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 2,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Staff),
     icon: EquipmentIconId::Staff,
     weight: 2,
+    equip: EquipEffect {
+        bonus_melee_evasion: 2,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
+};
+
+pub const STAFF_OF_PRESERVATION: Weapon = Weapon {
+    name: "Staff of Preservation",
+    range: WeaponRange::Melee,
+    action_point_cost: 3,
+    damage: 4,
+    grip: WeaponGrip::TwoHanded,
+    attack_attribute: AttackAttribute::Agility,
+    sprite: Some(EquipmentSpriteId::Staff),
+    icon: EquipmentIconId::StaffOfPreservation,
+    weight: 2,
+    equip: EquipEffect {
+        bonus_melee_evasion: 2,
+        start_of_turn_apply_self: Some(apply_condition_stacks(Condition::SpellFinesse, 1)),
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
 };
 
 pub const BAD_BOW: Weapon = Weapon {
@@ -539,13 +538,11 @@ pub const BAD_BOW: Weapon = Weapon {
     grip: WeaponGrip::TwoHanded,
     attack_attribute: AttackAttribute::Agility,
     attack_enhancement: Some(CAREFUL_AIM),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 0,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Bow),
     icon: EquipmentIconId::Bow,
     weight: 2,
+
+    ..Weapon::default()
 };
 
 pub const CHEAT_BOW: Weapon = Weapon {
@@ -556,13 +553,11 @@ pub const CHEAT_BOW: Weapon = Weapon {
     grip: WeaponGrip::TwoHanded,
     attack_attribute: AttackAttribute::Agility,
     attack_enhancement: Some(CAREFUL_AIM),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 0,
-    on_damage: None,
     on_kill_apply_self: Some(ApplyEffect::GainMana(1)),
     sprite: Some(EquipmentSpriteId::Bow),
     icon: EquipmentIconId::Bow,
     weight: 2,
+    ..Weapon::default()
 };
 
 pub const BOW: Weapon = Weapon {
@@ -573,13 +568,10 @@ pub const BOW: Weapon = Weapon {
     grip: WeaponGrip::TwoHanded,
     attack_attribute: AttackAttribute::Agility,
     attack_enhancement: Some(CAREFUL_AIM),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 0,
-    on_damage: None,
-    on_kill_apply_self: None,
     sprite: Some(EquipmentSpriteId::Bow),
     icon: EquipmentIconId::Bow,
     weight: 2,
+    ..Weapon::default()
 };
 
 pub const ARCANE_BOW: Weapon = Weapon {
@@ -590,30 +582,11 @@ pub const ARCANE_BOW: Weapon = Weapon {
     grip: WeaponGrip::TwoHanded,
     attack_attribute: AttackAttribute::Agility,
     attack_enhancement: Some(CAREFUL_AIM),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 0,
-    on_damage: None,
     on_kill_apply_self: Some(ApplyEffect::GainMana(1)),
     sprite: Some(EquipmentSpriteId::Bow),
     icon: EquipmentIconId::ArcaneBow,
     weight: 2,
-};
-
-pub const ELUSIVE_BOW: Weapon = Weapon {
-    name: "Elusive bow",
-    range: WeaponRange::Ranged(18.5),
-    action_point_cost: 3,
-    damage: 7,
-    grip: WeaponGrip::TwoHanded,
-    attack_attribute: AttackAttribute::Agility,
-    attack_enhancement: Some(CAREFUL_AIM),
-    on_attacked_reaction: None,
-    bonus_melee_evasion: 0,
-    on_damage: None,
-    on_kill_apply_self: None,
-    sprite: Some(EquipmentSpriteId::Bow),
-    icon: EquipmentIconId::Bow,
-    weight: 2,
+    ..Weapon::default()
 };
 
 pub const PENETRATING_ARROWS: Arrow = Arrow {
@@ -825,7 +798,7 @@ const TOXIC_GRENADE_ABILITY: Ability = grenade_ability(
                 target_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
                     defense_type: Some(DefenseType::Evasion),
                     damage: Some(AbilityDamage::Fixed(3, DamageType::Regular)),
-                    on_hit: &[apply_condition_rounds(Condition::Poisoned, 2)],
+                    on_hit: &[apply_condition_rounds(Condition::Poisoned, 3)],
                     ..SpellTargetEffect::default()
                 }),
                 create_surface: None,
@@ -1953,7 +1926,7 @@ const fn ally_spell_target(range: Range, apply: &'static [ApplyEffect]) -> Abili
     }
 }
 
-pub const HEAL_ENERGIZE: AbilityEnhancement = AbilityEnhancement {
+pub const NATURES_BLESSING_ENERGIZE: AbilityEnhancement = AbilityEnhancement {
     name: "Energize",
     description: "Also restore |<value>4| |<stamina>| stamina.",
     icon: IconId::Energize,
@@ -1978,7 +1951,7 @@ pub fn natures_blessing() -> &'static Ability {
             )
             .leak(),
             icon: IconId::Bless,
-            action_point_cost: 2,
+            action_point_cost: 1,
             mana_cost: 1,
             stamina_cost: 0,
             requirement: None,
@@ -2001,7 +1974,7 @@ pub fn natures_blessing() -> &'static Ability {
                 ],
             ),
             // TODO add enhancement that heals over time (1 per round for 3 turns?)
-            possible_enhancements: &[&BLESS_REACH, &HEAL_ENERGIZE],
+            possible_enhancements: &[&BLESS_REACH, &NATURES_BLESSING_ENERGIZE],
 
             audio_visuals: AudioVisuals {
                 animation_color: DARKGRAY,
@@ -2251,7 +2224,7 @@ pub const DASH: Ability = Ability {
     roll: None,
     possible_enhancements: &[&DASH_MOMENTUM],
     target: AbilityTarget::Movement {
-        range: Range::f32(8.5),
+        range: Range::f32(7.5),
     },
     audio_visuals: AudioVisuals {
         animation_color: RED,

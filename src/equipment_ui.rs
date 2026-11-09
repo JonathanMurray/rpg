@@ -164,6 +164,10 @@ fn describe_equip_effect(equip: EquipEffect, t: &mut Tooltip) {
             equip.bonus_stamina_regen
         ));
     }
+    if equip.bonus_melee_evasion > 0 {
+        t.technical_description
+            .push(bonus_melee_evasion_str(equip.bonus_melee_evasion));
+    }
     if equip.attack_advantage_against_bleeding_target {
         t.technical_description.push(format!(
             "Gain |<keyword>Advantage| on attacks against |<keyword>Bleeding| targets."
@@ -217,10 +221,8 @@ fn weapon_tooltip(weapon: &Weapon) -> Tooltip {
         t.technical_description
             .push(format!("|<range>| |<value>{}|", weapon.range));
     }
-    if weapon.bonus_melee_evasion > 0 {
-        t.technical_description
-            .push(bonus_melee_evasion_str(weapon.bonus_melee_evasion));
-    }
+    describe_equip_effect(weapon.equip, &mut t);
+
     if let Some(effect) = weapon.on_damage {
         let mut line = "|<trigger>On damage:| ".to_string();
         match effect {

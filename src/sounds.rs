@@ -106,7 +106,7 @@ impl SoundPlayer {
             ),
             (SoundId::OpenBottle, 0.6, vec!["fl_bottle_open.ogg"]),
             (SoundId::MetalTool, 0.4, vec!["fl_metal_tool.ogg"]),
-            (SoundId::MetalEquipment, 0.4, vec!["fl_metal_equipment.ogg"]),
+            (SoundId::MetalEquipment, 0.2, vec!["fl_metal_equipment.ogg"]),
             //(SoundId::Death, 1.0, vec!["fl_death.ogg"]),
             (SoundId::Death, 1.0, vec!["fl_death_2.ogg"]),
             (SoundId::Ding, 1.0, vec!["fl_ding.ogg"]),

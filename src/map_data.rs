@@ -21,8 +21,8 @@ use crate::{
         HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL, KILL_SELF, LIGHTNING_BOLT,
         LIGHTNING_BOLT_REACH, LIQUID_FIRE, LUNGE_ATTACK, MANA_POTION, NECROTIC_BAND,
         PENETRATING_ARROWS, RUBY, SAPHIRE, SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD,
-        SPIKE_SHIELD, SPIKE_TRAP, STAFF, SWEEP_ATTACK_PUSH, TOXIC_GRENADE, WAR_AXE, WAR_HAMMER,
-        ZERO_BOW, ZERO_SWORD,
+        SPIKE_SHIELD, SPIKE_TRAP, STAFF, STAFF_OF_PRESERVATION, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
+        WAR_AXE, WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
     },
     grid::{ControlPoint, GameGrid},
     pathfind::{Elevation, Occupation, PathfindGrid, Surface},
@@ -32,10 +32,10 @@ use crate::{
 
 use crate::data::{
     inspire, natures_blessing, shield_bash, PassiveSkill, ARCANE_POTION, BOW, CRIPPLING_SHOT,
-    DAGGER, EXPLODING_ARROWS, FIREBALL, FIREBALL_INFERNO, HEALTH_POTION, HEAL_ENERGIZE,
-    INFLICT_WOUNDS, INFLICT_WOUNDS_NECROTIC_INFLUENCE, LEATHER_ARMOR, MASSIVE_RADIUS,
-    MEDIUM_SHIELD, PIERCING_SHOT, REACH, SHACKLED_MIND, SHIELD_BASH_KNOCKBACK, SHIRT, SMITE,
-    SWEEP_ATTACK, SWORD,
+    DAGGER, EXPLODING_ARROWS, FIREBALL, FIREBALL_INFERNO, HEALTH_POTION, INFLICT_WOUNDS,
+    INFLICT_WOUNDS_NECROTIC_INFLUENCE, LEATHER_ARMOR, MASSIVE_RADIUS, MEDIUM_SHIELD,
+    NATURES_BLESSING_ENERGIZE, PIERCING_SHOT, REACH, SHACKLED_MIND, SHIELD_BASH_KNOCKBACK, SHIRT,
+    SMITE, SWEEP_ATTACK, SWORD,
 };
 
 pub fn create_game_grid(
@@ -81,9 +81,6 @@ pub fn create_game_grid(
         0,
         characters_map,
         resources.sprites.clone(),
-        resources.big_font.clone(),
-        resources.simple_font.clone(),
-        resources.tiny_font.clone(),
         resources.terrain_atlas.clone(),
         pathfind_grid.clone(),
         map_data.background.clone(),
@@ -673,7 +670,7 @@ pub fn make_test_archer(party: &Rc<Party>) -> Character {
 
     test_archer.trinket.set(Some(NECROTIC_BAND));
     test_archer.learn_ability(natures_blessing());
-    test_archer.learn_ability_enhancement(&HEAL_ENERGIZE);
+    test_archer.learn_ability_enhancement(&NATURES_BLESSING_ENERGIZE);
     test_archer.learn_attack_enhancement(CRIPPLING_SHOT);
     test_archer.learn_ability(&PIERCING_SHOT);
     test_archer.learn_ability(inspire());
@@ -709,7 +706,7 @@ fn make_test_mage(party: &Rc<Party>) -> Character {
         Attributes::new(2, 2, 3, 7),
         (3, 10),
     );
-    clara.set_weapon(HandType::MainHand, STAFF);
+    clara.set_weapon(HandType::MainHand, STAFF_OF_PRESERVATION);
     // TODO:
     clara.armor_piece.set(Some(SHIRT));
     clara.learn_passive(PassiveSkill::CriticalCharge);

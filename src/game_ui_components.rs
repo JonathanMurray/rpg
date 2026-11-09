@@ -771,7 +771,7 @@ impl Drawable for PlayerCharacterPortrait {
                     btn_rect.h + vert_pad * 2.0,
                 );
                 let mut color = COL_GOLD;
-                color.a = oscillate(1.3, 0.2, 0.9);
+                color.3 = oscillate(1.3, 0.2, 0.9);
                 draw_rectangle_lines2(btn_rect.x, btn_rect.y, btn_rect.w, btn_rect.h, 3.0, color);
             } else {
                 draw_rectangle_lines2(

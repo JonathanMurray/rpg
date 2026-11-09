@@ -121,14 +121,14 @@ pub async fn run_transition_loop(
                 .health
                 .gain(((char.health.max() - char.health.current()) as f32 * 0.25).ceil() as u32);
             if health_gain > 0 {
-                recovered.push(format!("{} |<heart>|", health_gain));
+                recovered.push(format!("|<value>{}| |<heart>|", health_gain));
             }
 
             let mana_gain = char
                 .mana
                 .gain((char.mana.max() as f32 * 0.25).ceil() as u32);
             if mana_gain > 0 {
-                recovered.push(format!("{} |<mana>|", mana_gain));
+                recovered.push(format!("|<value>{}| |<mana>|", mana_gain));
             }
 
             char.stamina.set_to_max();

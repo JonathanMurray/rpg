@@ -8,7 +8,11 @@ use macroquad::{
     window::{clear_background, next_frame, screen_height, screen_width},
 };
 
-use crate::{base_ui::draw_text_crisp, resources::GameResources, util::rgb};
+use crate::{
+    base_ui::draw_text_crisp,
+    resources::{GameResources, BIG_FONT},
+    util::rgb,
+};
 
 pub async fn run_game_over_scene(resources: &GameResources, header: &'static str) {
     let simple_font = &resources.simple_font;
@@ -21,10 +25,12 @@ pub async fn run_game_over_scene(resources: &GameResources, header: &'static str
     //let bg = rgb(34, 39, 52);
     let bg = rgb(12, 64, 59);
 
+    let big_font = BIG_FONT.get().unwrap();
+
     loop {
         clear_background(bg);
 
-        let header_font = Some(&resources.big_font);
+        let header_font = Some(big_font);
         let header_font_size = 24;
 
         let t = get_time() * 0.5;

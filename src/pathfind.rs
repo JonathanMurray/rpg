@@ -629,13 +629,13 @@ impl PathfindGrid {
         traversal_type: TraversalType,
     ) -> Ref<'_, IndexMap<Position, ChartNode>> {
         /*
-        println!(
-            "explore_outward(char={}, start={:?}, range={}, target={:?} ...",
-            character_id, start, range, target
-        );
-        println!("cache key: {:?}", self.cache_key);
-        println!("cached unexplored: {:?}", self.cached_unexplored);
-         */
+               println!(
+                   "explore_outward(char={}, start={:?}, range={}, target={:?} ...",
+                   character_id, start, range, target
+               );
+               println!("cache key: {:?}", self.cache_key);
+        */
+        //println!("cached unexplored: {:?}", self.cached_unexplored);
 
         if self.cache_key.get().from == start
             && self.cache_key.get().range >= range
@@ -649,6 +649,13 @@ impl PathfindGrid {
 
             return self.cached_exploration_chart.borrow();
         }
+
+        println!(
+            "explore_outward(char={}, start={:?}, range={}, target={:?} ...",
+            character_id, start, range, target
+        );
+        println!("cache key: {:?}", self.cache_key);
+        println!("NOT FOUND IN CACHE => will run expensive pathfind...");
 
         // If we're exploring from a new starting point than previous exploration, we must clear the cached results
         if self.cache_key.get().from != start {

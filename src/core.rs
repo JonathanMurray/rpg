@@ -30,10 +30,10 @@ use crate::util::{are_entities_within_melee, line_visitor, plus_minus, CustomShu
 
 pub type Position = (i32, i32);
 
-pub const MAX_ACTION_POINTS: u32 = 6;
+pub const MAX_ACTION_POINTS: u32 = 5;
 pub const ACTION_POINTS_PER_TURN: u32 = 4;
 
-pub const MOVE_DISTANCE_PER_RESOURCE: u32 = 6;
+pub const MOVE_DISTANCE_PER_RESOURCE: u32 = 5;
 
 pub const MOVE_COST_FACTOR_IN_LIQUID: f32 = 2.0;
 
@@ -2838,14 +2838,16 @@ impl CoreGame {
 
         let attacker_weapon = attacker.weapon(hand_type).unwrap();
 
-        if let Some(weapon) = defender.weapon(HandType::MainHand) {
-            if attacker_weapon.is_melee() && weapon.bonus_melee_evasion > 0 {
-                total_bonus_evasion += weapon.bonus_melee_evasion;
-                evasion_str.push_str(&format!(
-                    "+{} |<faded>({})|",
-                    weapon.bonus_melee_evasion, weapon.name
-                ));
-            }
+        if attacker_weapon.is_melee() {
+            defender.for_equip_effects(|label, effect| {
+                if effect.bonus_melee_evasion > 0 {
+                    total_bonus_evasion += effect.bonus_melee_evasion;
+                    evasion_str.push_str(&format!(
+                        "+{} |<faded>({})|",
+                        effect.bonus_melee_evasion, label
+                    ));
+                }
+            });
         }
 
         let unmodified_roll: u32 = mode
@@ -8086,6 +8088,9 @@ impl Character {
         if let Some(trinket) = self.trinket.get() {
             f(trinket.name, trinket.equip);
         }
+        if let Some(weapon) = self.weapon(HandType::MainHand) {
+            f(weapon.name, weapon.equip);
+        }
     }
 
     pub fn spell_modifier(&self) -> u32 {
@@ -8944,9 +8949,11 @@ pub struct ArmorPiece {
 pub struct EquipEffect {
     pub bonus_spell_modifier: u32,
     pub thorns: u32,
+    // TODO: Handle as on_kill_apply_self instead of being specifically healing
     pub heal_on_kill: u32,
     pub bonus_move_speed: u32,
     pub bonus_stamina_regen: u32,
+    pub bonus_melee_evasion: u32,
     pub attack_advantage_against_bleeding_target: bool,
     pub on_attack_damage_apply_self: Option<ApplyEffect>,
     pub on_attack_damage_apply: Option<ApplyEffect>,
@@ -8962,6 +8969,7 @@ impl EquipEffect {
             heal_on_kill: 0,
             bonus_move_speed: 0,
             bonus_stamina_regen: 0,
+            bonus_melee_evasion: 0,
             attack_advantage_against_bleeding_target: false,
             on_attack_damage_apply_self: None,
             on_attack_damage_apply: None,
@@ -8988,7 +8996,9 @@ pub struct Weapon {
     pub attack_attribute: AttackAttribute,
     pub attack_enhancement: Option<AttackEnhancement>,
     pub on_attacked_reaction: Option<OnAttackedReaction>,
-    pub bonus_melee_evasion: u32,
+
+    pub equip: EquipEffect,
+    // TODO: Move these into EquipEffect instead of defining them on Weapon
     pub on_damage: Option<AttackHitEffect>,
     pub on_kill_apply_self: Option<ApplyEffect>,
     pub weight: u32,
@@ -9003,6 +9013,25 @@ impl Weapon {
         match self.range {
             WeaponRange::Melee => WeaponType::Melee,
             WeaponRange::Ranged(_) => WeaponType::Ranged,
+        }
+    }
+
+    pub const fn default() -> Self {
+        Self {
+            name: "",
+            sprite: None,
+            icon: EquipmentIconId::Undefined,
+            range: WeaponRange::Melee,
+            action_point_cost: 3,
+            damage: 0,
+            grip: WeaponGrip::MainHand,
+            attack_attribute: AttackAttribute::Strength,
+            attack_enhancement: None,
+            on_attacked_reaction: None,
+            equip: EquipEffect::default(),
+            on_damage: None,
+            on_kill_apply_self: None,
+            weight: 0,
         }
     }
 }

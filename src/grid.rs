@@ -72,7 +72,8 @@ use crate::{
         character_sprite_height, draw_beam_fx, draw_character_sprite, draw_icon, draw_status_icon,
         draw_terrain, draw_tiny_font, measure_tiny_font, BeamFxId, CharacterSpriteId, EffectId,
         EquipmentSpriteId, FlipbookAnimation, IconId, LiquidType, Sprite, SpriteHighlight,
-        StatusId, TerrainId, TinyFontColor, WallOrientation, WaterOrientation,
+        StatusId, TerrainId, TinyFontColor, WallOrientation, WaterOrientation, BIG_FONT,
+        SIMPLE_FONT,
     },
     sounds::{SoundId, SoundPlayer},
     util::{
@@ -499,8 +500,6 @@ pub enum ControlPoint {
 
 pub struct GameGrid {
     big_font: Font,
-    simple_font: Font,
-    tiny_font: Font,
     pub rect_w: u32,
     terrain_atlas: Texture2D,
     pub background: IndexMap<Position, TerrainId>,
@@ -544,9 +543,6 @@ impl GameGrid {
         selected_character_id: CharacterId,
         characters: HashMap<CharacterId, Rc<Character>>,
         sprites: HashMap<EquipmentSpriteId, Sprite>,
-        big_font: Font,
-        simple_font: Font,
-        tiny_font: Font,
         terrain_atlas: Texture2D,
         pathfind_grid: Rc<PathfindGrid>,
         // TODO take init state instead of all these separately
@@ -557,6 +553,8 @@ impl GameGrid {
         control_points: IndexMap<Position, ControlPoint>,
         sound_player: SoundPlayer,
     ) -> Self {
+        let big_font = BIG_FONT.get().unwrap();
+
         let zoom_index = 1;
         let rect_w = ZOOM_LEVELS[zoom_index];
 
@@ -592,9 +590,7 @@ impl GameGrid {
             ability_cast_particle_group: Default::default(),
             target_effect_previews: Default::default(),
             character_animations: Default::default(),
-            big_font,
-            simple_font,
-            tiny_font,
+            big_font: big_font.clone(),
             terrain_atlas,
             background,
             terrain_objects,
@@ -2928,7 +2924,7 @@ impl GameGrid {
     pub fn draw_debug_cells(&self) {
         let weak_color = Color::new(0.5, 1.0, 0.5, 0.2);
         let mut strong_color = weak_color;
-        strong_color.a = 0.7;
+        strong_color.3 = 0.7;
         for col in 0..self.grid_dimensions.0 as i32 + 1 {
             let x = self.grid_x_to_screen(col);
             let y1 = self.grid_y_to_screen(0);
@@ -4936,7 +4932,7 @@ impl GameGrid {
             let x = self.grid_x_f32_to_screen(particle.grid_x);
             let y = self.grid_y_f32_to_screen(particle.grid_y);
             let mut color = group.color;
-            color.a = particle.alpha;
+            color.3 = particle.alpha;
             let r = particle.radius;
             let line_color = Color::new(0.8, 0.8, 0.8, 0.3 + particle.alpha);
             match group.shape {
@@ -5149,7 +5145,7 @@ impl GameGrid {
                         let w = cell_w * 0.3;
                         let h = cell_w * 0.3;
                         let mut color = *color;
-                        color.a = 1.2 - 2.0 * (1.0 - remaining_ratio) + 0.02 * i as f32;
+                        color.3 = 1.2 - 2.0 * (1.0 - remaining_ratio) + 0.02 * i as f32;
                         draw_rectangle(
                             pos.0 + p.0 * cell_w - w / 2.0,
                             pos.1 + p.1 * cell_w - h / 2.0,
@@ -6121,7 +6117,7 @@ impl GameGrid {
         }
 
         let mut healthbar_bg = BLACK;
-        healthbar_bg.a = 0.5;
+        healthbar_bg.3 = 0.5;
 
         draw_rectangle(health_x, health_y, health_w, health_h, healthbar_bg);
 
@@ -6185,7 +6181,7 @@ impl GameGrid {
             let potential_damage_w =
                 (health_w) * (effective_max - effective_min) as f32 / character.health.max() as f32;
             let mut potential_color = ORANGE;
-            potential_color.a = oscillate(1.3, 0.5, 1.0);
+            potential_color.3 = oscillate(1.3, 0.5, 1.0);
             draw_rectangle(
                 health_x + current_health_w - guaranteed_damage_w - potential_damage_w,
                 health_y - extra_h / 2.0,
@@ -6438,7 +6434,7 @@ impl GameGrid {
         //let r = oscillate(0.7, self.cell_w() * 1.3, self.cell_w() * 1.5) - margin;
         let r = self.cell_w() * oscillate_plateau(0.4, 0.0, 0.2, 0.6, 0.8);
         let alpha_factor = oscillate(1.0, 0.5, 1.0);
-        color.a *= alpha_factor;
+        color.3 *= alpha_factor;
         let x = x + self.cell_w() / 2.0;
         let y = y + self.cell_w() / 2.0;
         //draw_circle(x,y, r, color);
@@ -6824,10 +6820,12 @@ impl GameGrid {
         let range_ceil = extended_range.ceil() as i32;
         let origin = character.pos();
 
+        let routes = self.routes(character.id());
+
         let within = |x: i32, y: i32, range| {
             for x0 in x - 1..=x + 1 {
                 for y0 in y - 1..=y + 1 {
-                    if let Some(route) = self.routes(character.id()).get(&(x0, y0)) {
+                    if let Some(route) = routes.get(&(x0, y0)) {
                         if route.distance_from_start <= range {
                             return true;
                         }
@@ -6837,17 +6835,51 @@ impl GameGrid {
             false
         };
 
-        let within_inner = |x: i32, y: i32| within(x, y, range);
-        let within_outer = |x: i32, y: i32| within(x, y, extended_range);
-        for x in (origin.0 - range_ceil).max(0)
-            ..=(origin.0 + range_ceil).min(self.grid_dimensions.0 as i32 - 1)
-        {
-            for y in (origin.1 - range_ceil).max(0)
-                ..=(origin.1 + range_ceil).min(self.grid_dimensions.1 as i32 - 1)
-            {
-                let is_within_inner = within_inner(x, y);
+        let mut inner: HashSet<Position> = Default::default();
+        let mut outer: HashSet<Position> = Default::default();
 
-                if within_outer(x, y) {
+        let x_range = (origin.0 - range_ceil).max(0)
+            ..=(origin.0 + range_ceil).min(self.grid_dimensions.0 as i32 - 1);
+        let y_range = (origin.1 - range_ceil).max(0)
+            ..=(origin.1 + range_ceil).min(self.grid_dimensions.1 as i32 - 1);
+
+        let before = get_time();
+        for x in x_range.clone() {
+            for y in y_range.clone() {
+                if let Some(route) = routes.get(&(x, y)) {
+                    if route.distance_from_start < extended_range {
+                        for x0 in x - 1..=x + 1 {
+                            for y0 in y - 1..=y + 1 {
+                                outer.insert((x0, y0));
+                            }
+                        }
+                    }
+                    if route.distance_from_start < range {
+                        for x0 in x - 1..=x + 1 {
+                            for y0 in y - 1..=y + 1 {
+                                inner.insert((x0, y0));
+                            }
+                        }
+                    }
+                }
+                /*
+                if within(x, y, extended_range) {
+                    outer.insert((x, y));
+                } else if within(x, y, range) {
+                    inner.insert((x, y));
+                }
+                 */
+            }
+        }
+        //dbg!(get_time() - before, range_ceil);
+
+        //let within_inner = |x: i32, y: i32| within(x, y, range);
+        //let within_outer = |x: i32, y: i32| within(x, y, extended_range);
+        for x in x_range.clone() {
+            for y in y_range.clone() {
+                let is_within_inner = inner.contains(&(x, y));
+
+                if outer.contains(&(x, y)) {
                     if !is_within_inner {
                         self.fill_cell((x, y), Color::new(0.6, 0.6, 0.9, 0.1), 0.0);
                     }
@@ -6857,10 +6889,10 @@ impl GameGrid {
                     let lower_ground_to_north = self.pathfind_grid.elevation((x, y)).is_some()
                         && self.pathfind_grid.elevation((x, y - 1)).is_none();
 
-                    let left = !within_outer(x - 1, y);
-                    let right = !within_outer(x + 1, y);
-                    let top = !within_outer(x, y - 1) || lower_ground_to_north;
-                    let bot = !within_outer(x, y + 1);
+                    let left = !outer.contains(&(x - 1, y));
+                    let right = !outer.contains(&(x + 1, y));
+                    let top = !outer.contains(&(x, y - 1)) || lower_ground_to_north;
+                    let bot = !outer.contains(&(x, y + 1));
                     self.draw_borders(
                         (x, y),
                         left,
@@ -6891,10 +6923,10 @@ impl GameGrid {
 
                     self.draw_borders(
                         (x, y),
-                        !within_inner(x - 1, y),
-                        !within_inner(x + 1, y),
-                        !within_inner(x, y - 1),
-                        !within_inner(x, y + 1),
+                        !inner.contains(&(x - 1, y)),
+                        !inner.contains(&(x + 1, y)),
+                        !inner.contains(&(x, y - 1)),
+                        !inner.contains(&(x, y + 1)),
                         0.06,
                         MOVE_RANGE_COLOR,
                         DrawBorder::Line,
@@ -7476,7 +7508,7 @@ impl EffectGraphics {
 
                 if let Some(mut color) = fill {
                     if t > expand && *fade {
-                        color.a *= 1.0 - (t - expand) / (1.0 - expand);
+                        color.3 *= 1.0 - (t - expand) / (1.0 - expand);
                     }
                     draw_circle(x, y, r, color);
                 }
@@ -7650,12 +7682,12 @@ fn draw_text_graphics(
     let flash_duration = 0.3;
     if alive_age < flash_duration {
         let flash_amount = (flash_duration - alive_age) / flash_duration;
-        text_params.color.r += flash_amount;
-        text_params.color.g += flash_amount;
-        text_params.color.b += flash_amount;
+        text_params.color.0 += flash_amount;
+        text_params.color.1 += flash_amount;
+        text_params.color.2 += flash_amount;
     }
 
-    text_params.color.a = alpha;
+    text_params.color.3 = alpha;
     draw_text_with_font_tags(text, x0, y0, text_params, true);
 }
 

@@ -412,20 +412,9 @@
       "name": "Wretch"
     },
     {
-      "type_": "Ghoul2",
-      "pos": [
-        8,
-        4
-      ],
-      "health": 8,
-      "main_hand": "BadDagger",
-      "shield": null,
-      "name": "Wretch"
-    },
-    {
       "type_": "Scoundrel",
       "pos": [
-        21,
+        14,
         43
       ],
       "health": null,
@@ -447,8 +436,8 @@
     {
       "type_": "Ghoul1",
       "pos": [
-        14,
-        42
+        10,
+        40
       ],
       "health": null,
       "main_hand": null,
