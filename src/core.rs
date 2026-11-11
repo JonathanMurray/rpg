@@ -3,7 +3,7 @@ use std::cell::{Cell, RefCell};
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
-use std::fmt::Display;
+use std::fmt::{self, Display};
 use std::rc::{Rc, Weak};
 use std::sync::OnceLock;
 
@@ -21,8 +21,8 @@ use crate::grid::{ControlPoint, ParticleShape};
 use crate::init_fight_map::GameInitState;
 use crate::pathfind::{Collision, Occupation, PathfindGrid, Surface, SurfaceBrushSize};
 use crate::resources::{
-    BeamFxId, CharacterSpriteId, EffectId, EquipmentIconId, EquipmentSpriteId, IconId, PortraitId,
-    StatusId,
+    BeamFxId, CharacterSpriteId, EquipmentIconId, EquipmentSpriteId, FlipbookId, IconId,
+    PortraitId, StatusId,
 };
 use crate::sounds::SoundId;
 use crate::tooltip::Keyword;
@@ -4663,7 +4663,7 @@ pub struct AttackOutcome {
     pub hit_type: HitType,
     pub applied_to_target: Vec<AppliedEffect>,
     pub applied_to_self: Vec<AppliedEffect>,
-    pub visual_effect: Option<EffectId>,
+    pub visual_effect: Option<FlipbookId>,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -5704,7 +5704,7 @@ impl ActionTarget {
     }
 }
 
-#[derive(Debug, Copy, Clone, PartialEq)]
+#[derive(Copy, Clone, PartialEq)]
 
 pub enum BaseAction {
     Attack(AttackAction),
@@ -5712,7 +5712,18 @@ pub enum BaseAction {
     Move,
     ChangeEquipment,
     UseConsumable,
-    //ToggleQuickActions,
+}
+
+impl fmt::Debug for BaseAction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Attack(_) => write!(f, "Attack"),
+            Self::UseAbility(ability) => f.write_fmt(format_args!("UseAbility({:?})", ability.id)),
+            Self::Move => write!(f, "Move"),
+            Self::ChangeEquipment => write!(f, "ChangeEquipment"),
+            Self::UseConsumable => write!(f, "UseConsumable"),
+        }
+    }
 }
 
 #[derive(Debug, Copy, Clone, PartialEq)]
@@ -5789,10 +5800,14 @@ pub enum AbilityAnimation {
 
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum SpellTravelAnimation {
-    StraightProjectile,
+    StraightProjectile {
+        trailing_particles: Option<FlipbookId>,
+    },
     GravitationalProjectile,
 
-    Line { impact_time_ratio: f32 },
+    Line {
+        impact_time_ratio: f32,
+    },
     Beam(BeamFxId),
     None,
 }
@@ -5810,8 +5825,8 @@ pub struct AudioVisuals {
     pub speech: &'static str,
     pub initiate_sound: Option<SoundId>,
     pub resolve_sound: Option<SoundId>,
-    pub character_target_effect: Option<(EffectId, f32)>,
-    pub circle_center_target_effect: Option<(EffectId, f32)>,
+    pub character_target_effect: Option<(FlipbookId, f32)>,
+    pub circle_center_target_effect: Option<(FlipbookId, f32)>,
     pub target_magic_sparks: Option<Color>,
     pub target_reaction: AbilityVisualReaction,
 }
@@ -6419,7 +6434,7 @@ pub struct AttackEnhancementEffect {
     pub improved_graze: bool,
     pub improved_crit: bool,
 
-    pub visual_effect: Option<EffectId>,
+    pub visual_effect: Option<FlipbookId>,
 }
 
 impl AttackEnhancementEffect {
@@ -7291,6 +7306,11 @@ impl Character {
 
     pub fn pos(&self) -> Position {
         self.position.get()
+    }
+
+    pub fn pos_f32(&self) -> (f32, f32) {
+        let p = self.pos();
+        (p.0 as f32, p.1 as f32)
     }
 
     pub fn occupies_cell(&self, pos: Position) -> bool {

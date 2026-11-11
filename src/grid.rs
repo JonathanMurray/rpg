@@ -26,7 +26,7 @@ use macroquad::{
     time::get_time,
     window::{screen_height, screen_width},
 };
-use rand::{random, random_range, Rng};
+use rand::{random, random_range, rngs::ThreadRng, Rng};
 use serde::{Deserialize, Serialize};
 
 use std::cell::Cell;
@@ -70,17 +70,17 @@ use crate::{
     },
     resources::{
         character_sprite_height, draw_beam_fx, draw_character_sprite, draw_icon, draw_status_icon,
-        draw_terrain, draw_tiny_font, measure_tiny_font, BeamFxId, CharacterSpriteId, EffectId,
-        EquipmentSpriteId, FlipbookAnimation, IconId, LiquidType, Sprite, SpriteHighlight,
-        StatusId, TerrainId, TinyFontColor, WallOrientation, WaterOrientation, BIG_FONT,
-        SIMPLE_FONT,
+        draw_terrain, draw_tiny_font, measure_tiny_font, BeamFxId, CharacterSpriteId,
+        EquipmentSpriteId, FlipbookAnimation, FlipbookId, IconId, LiquidType, Sprite,
+        SpriteHighlight, StatusId, TerrainId, TinyFontColor, WallOrientation, WaterOrientation,
+        BIG_FONT, SIMPLE_FONT,
     },
     sounds::{SoundId, SoundPlayer},
     util::{
         are_entities_within_melee, extend_to_range, line_visitor, oscillate, oscillate_loop,
-        oscillate_plateau, oscillate_square, plus_minus, rgb, COL_BLUE, COL_BRIGHT, COL_ERROR,
-        COL_GOLD, COL_GREEN_0, COL_GREEN_1, COL_GREEN_2, COL_GREEN_3, COL_LIGHT_BLUE, COL_RED,
-        COL_RED_BRIGHT,
+        oscillate_plateau, oscillate_square, plus_minus, pos_f32, rgb, COL_BLUE, COL_BRIGHT,
+        COL_ERROR, COL_GOLD, COL_GREEN_0, COL_GREEN_1, COL_GREEN_2, COL_GREEN_3, COL_LIGHT_BLUE,
+        COL_RED, COL_RED_BRIGHT, COL_RED_BRIGHTER,
     },
 };
 use crate::{
@@ -175,7 +175,7 @@ struct CharacterAnimation {
     character_id: CharacterId,
     duration: f32,
     remaining_duration: f32,
-    kind: AnimationDetails,
+    kind: CharacterAnimationKind,
 }
 
 impl CharacterAnimation {
@@ -183,7 +183,7 @@ impl CharacterAnimation {
         character_id: CharacterId,
         start_after_delay: f32,
         duration: f32,
-        kind: AnimationDetails,
+        kind: CharacterAnimationKind,
     ) -> CharacterAnimation {
         Self {
             character_id,
@@ -195,7 +195,7 @@ impl CharacterAnimation {
 
     fn update(&mut self, char_pos: Position, elapsed: f32) {
         self.remaining_duration -= elapsed;
-        if let AnimationDetails::ParticleGroup(particle_group) = &mut self.kind {
+        if let CharacterAnimationKind::ParticleGroup(particle_group) = &mut self.kind {
             particle_group.update(char_pos, elapsed);
         }
     }
@@ -219,13 +219,15 @@ impl CharacterAnimation {
 }
 
 #[derive(Debug)]
-enum AnimationDetails {
+enum CharacterAnimationKind {
     Text(TextGraphics),
     Motion {
         from: Position,
         to: Position,
     },
+    // TODO: replace with generic "particle emitter"?
     ParticleGroup(ParticleGroup),
+    // TODO: replace with generic "particle emitter"?
     MagicSparks {
         particles: RefCell<Vec<(f32, f32)>>,
         color: Color,
@@ -255,7 +257,7 @@ enum AnimationDetails {
     HideLabel,
 }
 
-impl AnimationDetails {
+impl CharacterAnimationKind {
     fn speech(text: &'static str) -> Self {
         Self::SpeechBubble { text }
     }
@@ -498,6 +500,69 @@ pub enum ControlPoint {
     Spawn,
 }
 
+struct NewParticle {
+    grid_pos: (f32, f32),
+    duration: f32,
+    age: f32,
+    velocity: (f32, f32),
+    kind: ParticleKind,
+}
+
+impl NewParticle {
+    fn update(&mut self, elapsed: f32) {
+        self.age += elapsed;
+        self.grid_pos.0 += self.velocity.0 * elapsed;
+        self.grid_pos.1 += self.velocity.1 * elapsed;
+        match &mut self.kind {
+            ParticleKind::Circle {
+                color,
+                alpha_change,
+                luma_change,
+                radius,
+                radius_change,
+            } => {
+                color.0 += *luma_change * elapsed;
+                color.1 += *luma_change * elapsed;
+                color.2 += *luma_change * elapsed;
+                color.3 += *alpha_change * elapsed;
+                *radius = (*radius + *radius_change * elapsed).max(0.0);
+            }
+            ParticleKind::FlipBook { .. } => {}
+        }
+    }
+
+    fn draw(&self, screen_pos: (f32, f32), cell_w: f32) {
+        match &self.kind {
+            ParticleKind::Circle { color, radius, .. } => {
+                draw_circle(screen_pos.0, screen_pos.1, *radius, *color);
+            }
+            ParticleKind::FlipBook {
+                frame_duration,
+                animation,
+                texture_alpha,
+            } => {
+                let frame_idx = (self.age as f32 / frame_duration).floor() as u32;
+                animation.draw(screen_pos, frame_idx, cell_w, *texture_alpha);
+            }
+        }
+    }
+}
+
+enum ParticleKind {
+    Circle {
+        color: Color,
+        alpha_change: f32,
+        luma_change: f32,
+        radius: f32,
+        radius_change: f32,
+    },
+    FlipBook {
+        frame_duration: f32,
+        texture_alpha: f32,
+        animation: FlipbookAnimation,
+    },
+}
+
 pub struct GameGrid {
     big_font: Font,
     pub rect_w: u32,
@@ -511,10 +576,12 @@ pub struct GameGrid {
     pub pathfind_grid: Rc<PathfindGrid>,
     pub characters: HashMap<CharacterId, Rc<Character>>,
 
+    // TODO: replace with generic "particle emitter"?
     ability_cast_particle_group: Option<(AbilityId, ParticleGroup)>,
     target_effect_previews: HashMap<CharacterId, TargetEffectPreview>,
     character_animations: Vec<CharacterAnimation>,
     effects: Vec<ConcreteEffect>,
+    particles: RefCell<Vec<NewParticle>>,
 
     pub grid_dimensions: (u32, u32),
     pub position_on_screen: (f32, f32),
@@ -536,6 +603,7 @@ pub struct GameGrid {
     sound_player: SoundPlayer,
 
     movement_path_time_before_draw: f64,
+    rng: RefCell<ThreadRng>,
 }
 
 impl GameGrid {
@@ -575,6 +643,7 @@ impl GameGrid {
             camera_position: (Cell::new(camera_x), Cell::new(camera_y)),
             characters,
             effects: vec![],
+            particles: Default::default(),
             selected_player_character_id: Some(selected_character_id),
             active_character_id: 0,
             hovered_character: None,
@@ -599,6 +668,7 @@ impl GameGrid {
             control_points,
             sound_player,
             movement_path_time_before_draw: 0.0,
+            rng: RefCell::new(rand::rng()),
         };
 
         // Adjust the camera position, based on the map dimensions
@@ -900,7 +970,7 @@ impl GameGrid {
             character_id,
             0.0,
             duration,
-            AnimationDetails::MotionPreview { positions },
+            CharacterAnimationKind::MotionPreview { positions },
         ));
     }
 
@@ -918,7 +988,7 @@ impl GameGrid {
             character_id,
             0.0,
             duration,
-            AnimationDetails::Motion { from, to },
+            CharacterAnimationKind::Motion { from, to },
         ));
 
         match movement_type {
@@ -934,7 +1004,7 @@ impl GameGrid {
                     character_id,
                     0.0,
                     duration,
-                    AnimationDetails::TransformSprite {
+                    CharacterAnimationKind::TransformSprite {
                         timelines: vec![(
                             SpriteProperty::CharacterRotateForward,
                             PropertyTimeline(vec![PropertyUpdate::linear(
@@ -951,7 +1021,7 @@ impl GameGrid {
                     character_id,
                     0.0,
                     duration,
-                    AnimationDetails::TransformSprite {
+                    CharacterAnimationKind::TransformSprite {
                         timelines: vec![
                             (
                                 SpriteProperty::CharacterRotateForward,
@@ -983,7 +1053,7 @@ impl GameGrid {
                     character_id,
                     0.0,
                     duration,
-                    AnimationDetails::TransformSprite {
+                    CharacterAnimationKind::TransformSprite {
                         timelines: vec![
                             (
                                 SpriteProperty::CharacterRotateForward,
@@ -1008,7 +1078,7 @@ impl GameGrid {
                     character_id,
                     0.0,
                     duration,
-                    AnimationDetails::HideLabel,
+                    CharacterAnimationKind::HideLabel,
                 ));
             }
             MovementType::AbilityEngage | MovementType::Regular => {
@@ -1038,7 +1108,7 @@ impl GameGrid {
                         character_id,
                         0.0,
                         duration * 2.0,
-                        AnimationDetails::TransformSprite { timelines },
+                        CharacterAnimationKind::TransformSprite { timelines },
                     ));
                 }
             }
@@ -1055,20 +1125,19 @@ impl GameGrid {
         let standing_on_surface = self.pathfind_grid.surface(character.pos());
         let is_in_liquid = standing_on_surface.map(|s| s.is_liquid()).unwrap_or(false);
 
-        self.add_effect(
-            character.pos(),
-            character.pos(),
-            EffectData {
-                start_time,
-                end_time: 6.0,
-                variant: EffectVariant::Corpse {
+        self.add_effect(EffectData {
+            start_time,
+            end_time: 6.0,
+            kind: EffectKind::Graphics(
+                EffectPosition::At(character.pos_f32()),
+                EffectGraphics::Corpse {
                     sprite: character.sprite,
                     weapon: character.weapon(HandType::MainHand).and_then(|w| w.sprite),
                     shield: character.shield().and_then(|s| s.sprite),
                     is_in_liquid,
                 },
-            },
-        );
+            ),
+        });
     }
 
     pub fn animate_magic_sparks(&mut self, char: CharacterId, color: Color) {
@@ -1076,7 +1145,7 @@ impl GameGrid {
             char,
             0.0,
             0.5,
-            AnimationDetails::MagicSparks {
+            CharacterAnimationKind::MagicSparks {
                 particles: Default::default(),
                 color,
             },
@@ -1097,7 +1166,7 @@ impl GameGrid {
                     actor_id,
                     0.0,
                     duration,
-                    AnimationDetails::TransformSprite {
+                    CharacterAnimationKind::TransformSprite {
                         timelines: vec![(
                             SpriteProperty::HideHandHeld {},
                             PropertyTimeline(vec![PropertyUpdate::linear(1.0, 0.5)]),
@@ -1106,7 +1175,7 @@ impl GameGrid {
                 );
                 self.character_animations.push(animation);
 
-                self.animate_effect(actor_id, duration + 0.1, EffectId::MagicSpinUp);
+                self.animate_flipbook_at_char(actor_id, duration + 0.1, FlipbookId::MagicSpinUp);
             }
             _ => {}
         }
@@ -1132,7 +1201,7 @@ impl GameGrid {
                     actor.id(),
                     0.0,
                     0.5,
-                    AnimationDetails::AttackCrosshairPreview { target_pos },
+                    CharacterAnimationKind::AttackCrosshairPreview { target_pos },
                 ));
             }
             let text = if ability.audio_visuals.speech != "" {
@@ -1144,14 +1213,14 @@ impl GameGrid {
                 actor_id,
                 0.0,
                 1.0,
-                AnimationDetails::speech(text),
+                CharacterAnimationKind::speech(text),
             ));
         } else if ability.audio_visuals.speech != "" {
             self.character_animations.push(CharacterAnimation::new(
                 actor.id(),
                 0.0,
                 1.0,
-                AnimationDetails::speech(ability.audio_visuals.speech),
+                CharacterAnimationKind::speech(ability.audio_visuals.speech),
             ));
         }
 
@@ -1199,24 +1268,20 @@ impl GameGrid {
                     attacker_pos,
                 );
 
-                self.add_effect(
-                    attacker_pos,
-                    target_pos,
-                    EffectData {
-                        start_time: delay + aim_duration + projectile_duration,
-                        end_time: delay + aim_duration + projectile_duration + 0.2,
-                        variant: EffectVariant::At(
-                            EffectPosition::Destination,
-                            EffectGraphics::Circle {
-                                radius: 25.0,
-                                end_radius: Some(5.0),
-                                fill: None,
-                                stroke: Some((RED, 2.0)),
-                                fade: true,
-                            },
-                        ),
-                    },
-                );
+                self.add_effect(EffectData {
+                    start_time: delay + aim_duration + projectile_duration,
+                    end_time: delay + aim_duration + projectile_duration + 0.2,
+                    kind: EffectKind::Graphics(
+                        EffectPosition::At(pos_f32(target_pos)),
+                        EffectGraphics::Circle {
+                            radius: 25.0,
+                            end_radius: Some(5.0),
+                            fill: None,
+                            stroke: Some((RED, 2.0)),
+                            fade: true,
+                        },
+                    ),
+                });
 
                 aim_duration + projectile_duration
             }
@@ -1228,7 +1293,7 @@ impl GameGrid {
                     actor.id(),
                     delay,
                     duration,
-                    AnimationDetails::TransformSprite {
+                    CharacterAnimationKind::TransformSprite {
                         timelines: vec![
                             (
                                 SpriteProperty::WeaponXOffsetCellW,
@@ -1273,14 +1338,15 @@ impl GameGrid {
                     self.animate_character_casting_spell(actor_id, ability, delay);
 
                 let duration_until_impact = match kind {
-                    SpellTravelAnimation::StraightProjectile => {
-                        let duration = 0.04 * distance_between(actor_pos, destination.unwrap());
+                    SpellTravelAnimation::StraightProjectile { trailing_particles } => {
+                        let duration = 0.03 * distance_between(actor_pos, destination.unwrap());
                         self.animate_circle_projectile(
                             delay + casting_duration,
                             duration,
                             ability.audio_visuals.animation_color,
                             actor_pos,
                             destination.unwrap(),
+                            trailing_particles,
                         );
                         duration
                     }
@@ -1304,15 +1370,15 @@ impl GameGrid {
                     SpellTravelAnimation::Beam(id) => {
                         let visual_duration =
                             0.03 * distance_between(actor_pos, destination.unwrap());
-                        self.add_effect(
-                            actor_pos,
-                            destination.unwrap(),
-                            EffectData {
-                                start_time: delay + casting_duration,
-                                end_time: delay + casting_duration + visual_duration,
-                                variant: EffectVariant::TextureLine { id },
+                        self.add_effect(EffectData {
+                            start_time: delay + casting_duration,
+                            end_time: delay + casting_duration + visual_duration,
+                            kind: EffectKind::BeamFx {
+                                id,
+                                from: pos_f32(actor_pos),
+                                to: pos_f32(destination.unwrap()),
                             },
-                        );
+                        });
 
                         if ability.targets_single_character() {
                             visual_duration
@@ -1339,24 +1405,24 @@ impl GameGrid {
         source_pos: Position,
     ) -> f32 {
         let projectile_duration = 0.8;
-        self.add_effect(
-            source_pos,
-            target_pos,
-            EffectData {
-                start_time: delay,
-                end_time: delay + projectile_duration,
-                variant: EffectVariant::At(
-                    EffectPosition::GravitationalProjectile { upward_speed: 20.0 },
-                    EffectGraphics::Circle {
-                        radius: 6.0,
-                        end_radius: None,
-                        fill: Some(color),
-                        stroke: Some((BLACK, 3.0)),
-                        fade: false,
-                    },
-                ),
-            },
-        );
+        self.add_effect(EffectData {
+            start_time: delay,
+            end_time: delay + projectile_duration,
+            kind: EffectKind::Graphics(
+                EffectPosition::GravitationalProjectile {
+                    upward_speed: 20.0,
+                    from: pos_f32(source_pos),
+                    to: pos_f32(target_pos),
+                },
+                EffectGraphics::Circle {
+                    radius: 6.0,
+                    end_radius: None,
+                    fill: Some(color),
+                    stroke: Some((BLACK, 3.0)),
+                    fade: false,
+                },
+            ),
+        });
         projectile_duration
     }
 
@@ -1382,7 +1448,7 @@ impl GameGrid {
             actor.id(),
             delay,
             consumption_duration,
-            AnimationDetails::TransformSprite {
+            CharacterAnimationKind::TransformSprite {
                 timelines: vec![
                     (
                         SpriteProperty::ReplaceHandHeldWith(self.potion_object(animation_color)),
@@ -1431,7 +1497,7 @@ impl GameGrid {
             actor_id,
             delay,
             gathering_duration,
-            AnimationDetails::GatheringMagicFromAir {
+            CharacterAnimationKind::GatheringMagicFromAir {
                 color: animation_color,
             },
         ));
@@ -1456,7 +1522,7 @@ impl GameGrid {
             actor.id(),
             delay,
             casting_duration,
-            AnimationDetails::TransformSprite {
+            CharacterAnimationKind::TransformSprite {
                 timelines: vec![
                     /*
                     (
@@ -1519,20 +1585,18 @@ impl GameGrid {
     ) -> f32 {
         let distance = distance_between(caster_pos, area_pos);
         let duration = 0.03 * distance;
-        self.add_effect(
-            caster_pos,
-            area_pos,
-            EffectData {
-                start_time: delay,
-                end_time: delay + duration,
-                variant: EffectVariant::Line {
-                    color,
-                    thickness: 10.0,
-                    end_thickness: Some(20.0),
-                    extend_gradually: false,
-                },
+        self.add_effect(EffectData {
+            start_time: delay,
+            end_time: delay + duration,
+            kind: EffectKind::Line {
+                color,
+                thickness: 10.0,
+                end_thickness: Some(20.0),
+                extend_gradually: false,
+                from: pos_f32(caster_pos),
+                to: pos_f32(area_pos),
             },
-        );
+        });
         duration
     }
 
@@ -1543,29 +1607,50 @@ impl GameGrid {
         animation_color: Color,
         caster_pos: Position,
         target_pos: Position,
+        trailing_particles: Option<FlipbookId>,
     ) {
-        // Chest height - not feed
+        // Chest height - not feet
         let source = (caster_pos.0, caster_pos.1 - 1);
         let destination = (target_pos.0, target_pos.1 - 1);
+
         for i in 0..4 {
-            self.add_effect(
-                source,
-                destination,
-                EffectData {
-                    start_time: start_time + i as f32 * 0.025,
-                    end_time: start_time + duration + i as f32 * 0.025,
-                    variant: EffectVariant::At(
-                        EffectPosition::StraightProjectile,
-                        EffectGraphics::Circle {
-                            radius: 12.0 - i as f32 * 2.0,
-                            end_radius: None,
-                            fill: Some(animation_color),
-                            stroke: Some((Color::new(0.9, 0.9, 0.9, 0.5), 2.0)),
-                            fade: true,
+            self.add_effect(EffectData {
+                start_time: start_time + i as f32 * 0.025,
+                end_time: start_time + duration + i as f32 * 0.025,
+                kind: EffectKind::Graphics(
+                    EffectPosition::StraightProjectile {
+                        from: pos_f32(source),
+                        to: pos_f32(destination),
+                    },
+                    EffectGraphics::Circle {
+                        radius: 12.0 - i as f32 * 2.0,
+                        end_radius: None,
+                        fill: Some(animation_color),
+                        stroke: Some((Color::new(0.9, 0.9, 0.9, 0.5), 2.0)),
+                        fade: true,
+                    },
+                ),
+            });
+        }
+
+        if let Some(flipbook_id) = trailing_particles {
+            self.add_effect(EffectData {
+                start_time: start_time + 0.05,
+                end_time: start_time + duration + 0.05,
+                kind: EffectKind::Graphics(
+                    EffectPosition::StraightProjectile {
+                        from: pos_f32(source),
+                        to: pos_f32(destination),
+                    },
+                    EffectGraphics::ParticleEmitter(ParticleEmitter {
+                        emission_rate: 50.0,
+                        kind: ParticleEmitterKind::Flipbook {
+                            texture_alpha: 0.5,
+                            id: flipbook_id,
                         },
-                    ),
-                },
-            );
+                    }),
+                ),
+            });
         }
     }
 
@@ -1644,7 +1729,7 @@ impl GameGrid {
             reactor_id,
             delay,
             duration,
-            AnimationDetails::TransformSprite { timelines },
+            CharacterAnimationKind::TransformSprite { timelines },
         ));
     }
 
@@ -1668,7 +1753,7 @@ impl GameGrid {
                 attacker.id(),
                 0.0,
                 0.5,
-                AnimationDetails::AttackCrosshairPreview { target_pos },
+                CharacterAnimationKind::AttackCrosshairPreview { target_pos },
             ));
         }
 
@@ -1692,43 +1777,39 @@ impl GameGrid {
                 );
             }
 
-            self.add_effect(
-                attacker_pos,
-                target_pos,
-                EffectData {
-                    start_time: delay + aim_duration,
-                    end_time: delay + aim_duration + projectile_duration,
-                    variant: EffectVariant::At(
-                        EffectPosition::GravitationalProjectile { upward_speed: 9.0 },
-                        EffectGraphics::Circle {
-                            radius: 3.0,
-                            end_radius: None,
-                            fill: Some(RED),
-                            stroke: Some((BLACK, 3.0)),
-                            fade: false,
-                        },
-                    ),
-                },
-            );
+            self.add_effect(EffectData {
+                start_time: delay + aim_duration,
+                end_time: delay + aim_duration + projectile_duration,
+                kind: EffectKind::Graphics(
+                    EffectPosition::GravitationalProjectile {
+                        upward_speed: 9.0,
+                        from: pos_f32(attacker_pos),
+                        to: pos_f32(target_pos),
+                    },
+                    EffectGraphics::Circle {
+                        radius: 3.0,
+                        end_radius: None,
+                        fill: Some(RED),
+                        stroke: Some((BLACK, 3.0)),
+                        fade: false,
+                    },
+                ),
+            });
 
-            self.add_effect(
-                attacker_pos,
-                target_pos,
-                EffectData {
-                    start_time: delay + aim_duration + projectile_duration,
-                    end_time: delay + aim_duration + projectile_duration + 0.2,
-                    variant: EffectVariant::At(
-                        EffectPosition::Destination,
-                        EffectGraphics::Circle {
-                            radius: 25.0,
-                            end_radius: Some(5.0),
-                            fill: None,
-                            stroke: Some((RED, 2.0)),
-                            fade: true,
-                        },
-                    ),
-                },
-            );
+            self.add_effect(EffectData {
+                start_time: delay + aim_duration + projectile_duration,
+                end_time: delay + aim_duration + projectile_duration + 0.2,
+                kind: EffectKind::Graphics(
+                    EffectPosition::At(pos_f32(target_pos)),
+                    EffectGraphics::Circle {
+                        radius: 25.0,
+                        end_radius: Some(5.0),
+                        fill: None,
+                        stroke: Some((RED, 2.0)),
+                        fade: true,
+                    },
+                ),
+            });
             projectile_duration
         } else {
             let attacker_pos = attacker.pos();
@@ -1773,7 +1854,7 @@ impl GameGrid {
             thrower_id,
             delay,
             duration,
-            AnimationDetails::TransformSprite {
+            CharacterAnimationKind::TransformSprite {
                 timelines: vec![
                     (
                         SpriteProperty::CharacterXOffsetCellW,
@@ -1846,7 +1927,7 @@ impl GameGrid {
             attacker_id,
             delay,
             duration,
-            AnimationDetails::TransformSprite {
+            CharacterAnimationKind::TransformSprite {
                 timelines: vec![
                     (
                         SpriteProperty::CharacterXOffsetCellW,
@@ -1979,7 +2060,7 @@ impl GameGrid {
             attacker_id,
             delay,
             duration,
-            AnimationDetails::TransformSprite { timelines },
+            CharacterAnimationKind::TransformSprite { timelines },
         ));
     }
 
@@ -1993,7 +2074,7 @@ impl GameGrid {
             character_id,
             0.0,
             duration,
-            AnimationDetails::HealthLost {
+            CharacterAnimationKind::HealthLost {
                 previous: previous_health,
             },
         ));
@@ -2010,7 +2091,7 @@ impl GameGrid {
             character_id,
             start,
             duration,
-            AnimationDetails::TransformSprite {
+            CharacterAnimationKind::TransformSprite {
                 timelines: vec![(
                     SpriteProperty::CharacterXOffsetCellW,
                     PropertyTimeline(vec![
@@ -2087,7 +2168,7 @@ impl GameGrid {
             character_id,
             start,
             duration,
-            AnimationDetails::TransformSprite { timelines },
+            CharacterAnimationKind::TransformSprite { timelines },
         ));
     }
 
@@ -2098,7 +2179,7 @@ impl GameGrid {
             character_id,
             0.5,
             duration - 0.5,
-            AnimationDetails::ParticleGroup(ParticleGroup::busy(
+            CharacterAnimationKind::ParticleGroup(ParticleGroup::busy(
                 character_id,
                 BLACK,
                 ParticleShape::Circle,
@@ -2110,7 +2191,7 @@ impl GameGrid {
             character_id,
             0.0,
             duration,
-            AnimationDetails::TransformSprite {
+            CharacterAnimationKind::TransformSprite {
                 timelines: vec![
                     (
                         SpriteProperty::Hide,
@@ -2159,7 +2240,7 @@ impl GameGrid {
             character_id,
             0.0,
             duration,
-            AnimationDetails::HideLabel,
+            CharacterAnimationKind::HideLabel,
         ));
 
         duration
@@ -2181,7 +2262,7 @@ impl GameGrid {
 
         if let Some(ability) = ability {
             if let Some((effect_id, duration)) = ability.audio_visuals.circle_center_target_effect {
-                self.animate_effect_at_pos(
+                self.animate_flipbook_at_pos(
                     (circle.center.0 as f32 + 0.5, circle.center.1 as f32 + 0.5),
                     duration,
                     effect_id,
@@ -2191,26 +2272,22 @@ impl GameGrid {
 
         let area_duration = 1.5;
         let cell_w = self.cell_w();
-        self.add_effect(
-            circle.center,
-            circle.center,
-            EffectData {
-                start_time,
-                end_time: start_time + area_duration,
-                variant: EffectVariant::At(
-                    EffectPosition::Destination,
-                    EffectGraphics::Circle {
-                        radius: f32::from(circle.radius) * cell_w * 0.1,
-                        end_radius: Some(f32::from(circle.radius) * cell_w),
-                        //fill: Some(Color::new(1.0, 1.0, 1.0, 0.3)),
-                        fill: Some(color.with_alpha(0.5)),
-                        //fill: Some(fill_color),
-                        stroke: None,
-                        fade: true,
-                    },
-                ),
-            },
-        );
+        self.add_effect(EffectData {
+            start_time,
+            end_time: start_time + area_duration,
+            kind: EffectKind::Graphics(
+                EffectPosition::At(pos_f32(circle.center)),
+                EffectGraphics::Circle {
+                    radius: f32::from(circle.radius) * cell_w * 0.1,
+                    end_radius: Some(f32::from(circle.radius) * cell_w),
+                    //fill: Some(Color::new(1.0, 1.0, 1.0, 0.3)),
+                    fill: Some(color.with_alpha(0.5)),
+                    //fill: Some(fill_color),
+                    stroke: None,
+                    fade: true,
+                },
+            ),
+        });
     }
 
     pub fn animate_ability_target_hit(
@@ -2220,8 +2297,8 @@ impl GameGrid {
         audio_visuals: &AudioVisuals,
         start_time: f32,
     ) {
-        if let Some((effect_id, duration)) = audio_visuals.character_target_effect {
-            self.animate_effect(target_id, duration, effect_id);
+        if let Some((flipbook_id, duration)) = audio_visuals.character_target_effect {
+            self.animate_flipbook_at_char(target_id, duration, flipbook_id);
         }
 
         if let Some(color) = audio_visuals.target_magic_sparks {
@@ -2229,7 +2306,7 @@ impl GameGrid {
         }
 
         if self.characters.get(&target_id).unwrap().is_being_pushed() {
-            self.animate_effect(target_id, 0.5, EffectId::Poof);
+            self.animate_flipbook_at_char(target_id, 0.5, FlipbookId::Poof);
         } else {
             match audio_visuals.target_reaction {
                 AbilityVisualReaction::ReelBack => {
@@ -2245,27 +2322,27 @@ impl GameGrid {
         }
     }
 
-    pub fn animate_effect(&mut self, character_id: CharacterId, duration: f32, effect: EffectId) {
+    pub fn animate_flipbook_at_char(
+        &mut self,
+        character_id: CharacterId,
+        duration: f32,
+        id: FlipbookId,
+    ) {
         let pos = self.characters.get(&character_id).unwrap().pos();
         let pos = (pos.0 as f32 + 0.5, pos.1 as f32);
-        self.animate_effect_at_pos(pos, duration, effect);
+        self.animate_flipbook_at_pos(pos, duration, id);
     }
 
-    pub fn animate_effect_at_pos(&mut self, grid_pos: (f32, f32), duration: f32, effect: EffectId) {
-        self.effects.push(ConcreteEffect {
-            age: 0.0,
-            source_grid_pos: grid_pos,
-            destination_grid_pos: grid_pos,
-            data: EffectData {
-                start_time: 0.0,
-                end_time: duration,
-                variant: EffectVariant::At(
-                    EffectPosition::Source,
-                    EffectGraphics::FlipBook {
-                        animation: FlipbookAnimation::from_effect(effect),
-                    },
-                ),
-            },
+    fn animate_flipbook_at_pos(&mut self, grid_pos: (f32, f32), duration: f32, id: FlipbookId) {
+        self.add_effect(EffectData {
+            start_time: 0.0,
+            end_time: duration,
+            kind: EffectKind::Graphics(
+                EffectPosition::At(grid_pos),
+                EffectGraphics::FlipBook {
+                    animation: FlipbookAnimation::of(id),
+                },
+            ),
         });
     }
 
@@ -2275,7 +2352,7 @@ impl GameGrid {
             character_id,
             0.0,
             0.8,
-            AnimationDetails::ApLost { amount },
+            CharacterAnimationKind::ApLost { amount },
         ));
     }
 
@@ -2336,13 +2413,13 @@ impl GameGrid {
             ));
         }
 
-        self.animate_effect_at_pos(collision_point, 0.5, EffectId::Bonk);
+        self.animate_flipbook_at_pos(collision_point, 0.5, FlipbookId::Bonk);
 
         self.character_animations.push(CharacterAnimation::new(
             character_id,
             start_time,
             0.5,
-            AnimationDetails::TransformSprite { timelines },
+            CharacterAnimationKind::TransformSprite { timelines },
         ));
 
         1.3
@@ -2404,7 +2481,7 @@ impl GameGrid {
             character_id,
             0.0,
             0.8,
-            AnimationDetails::TransformSprite { timelines },
+            CharacterAnimationKind::TransformSprite { timelines },
         ));
 
         1.3
@@ -2421,7 +2498,7 @@ impl GameGrid {
             character_id,
             delay,
             duration,
-            AnimationDetails::speech(text),
+            CharacterAnimationKind::speech(text),
         ));
     }
 
@@ -2488,6 +2565,18 @@ impl GameGrid {
             effect.age += elapsed;
         }
         self.effects.retain(|e| e.age <= e.data.end_time);
+        for effect in &self.effects {
+            if let EffectKind::Graphics(pos, EffectGraphics::ParticleEmitter(particle_emitter)) =
+                &effect.data.kind
+            {
+                let t = effect.elapsed_duration_ratio();
+                if t >= 0.0 {
+                    self.update_particle_emitter(pos, elapsed, t, particle_emitter);
+                }
+            }
+        }
+
+        self.update_particles(elapsed);
 
         for a in self.character_animations.iter_mut() {
             let char_pos = &self.characters[&a.character_id].pos();
@@ -2721,38 +2810,27 @@ impl GameGrid {
 
             let character = self.characters.get(&character_id).unwrap();
 
-            self.add_effect(
-                character.pos(),
-                character.pos(),
-                EffectData {
-                    start_time,
-                    end_time: start_time + duration,
-                    variant: EffectVariant::Text(text_graphics),
-                },
-            );
+            self.add_effect(EffectData {
+                start_time,
+                end_time: start_time + duration,
+                kind: EffectKind::Graphics(
+                    EffectPosition::At(character.pos_f32()),
+                    EffectGraphics::Text(text_graphics),
+                ),
+            });
         } else {
             let animation = CharacterAnimation::new(
                 character_id,
                 start_time,
                 duration,
-                AnimationDetails::Text(text_graphics),
+                CharacterAnimationKind::Text(text_graphics),
             );
             self.character_animations.push(animation);
         }
     }
 
-    pub fn add_effect(&mut self, source: Position, destination: Position, data: EffectData) {
-        let source_pos = (source.0 as f32, source.1 as f32);
-        let destination_pos = (destination.0 as f32, destination.1 as f32);
-
-        let concrete_effect = ConcreteEffect {
-            age: 0.0,
-            source_grid_pos: source_pos,
-            destination_grid_pos: destination_pos,
-            data,
-        };
-
-        self.effects.push(concrete_effect);
+    fn add_effect(&mut self, data: EffectData) {
+        self.effects.push(ConcreteEffect { age: 0.0, data });
     }
 
     pub fn cell_w(&self) -> f32 {
@@ -2787,9 +2865,16 @@ impl GameGrid {
         (self.grid_x_to_screen(pos.0), self.grid_y_to_screen(pos.1))
     }
 
+    pub fn grid_pos_f32_to_screen(&self, pos: (f32, f32)) -> (f32, f32) {
+        (
+            self.grid_x_f32_to_screen(pos.0),
+            self.grid_y_f32_to_screen(pos.1),
+        )
+    }
+
     fn character_screen_pos(&self, character: &Character) -> (f32, f32) {
         for animation in &self.character_animations {
-            if let AnimationDetails::Motion { from, to, .. } = animation.kind {
+            if let CharacterAnimationKind::Motion { from, to, .. } = animation.kind {
                 if animation.character_id == character.id() {
                     let from = self.grid_pos_to_screen(from);
                     let to = self.grid_pos_to_screen(to);
@@ -2997,8 +3082,8 @@ impl GameGrid {
         {
             let remaining = animation.remaining_duration;
             match &animation.kind {
-                AnimationDetails::Text(_text_graphics) => {}
-                AnimationDetails::MotionPreview { positions } => {
+                CharacterAnimationKind::Text(_text_graphics) => {}
+                CharacterAnimationKind::MotionPreview { positions } => {
                     let dst = positions.last().unwrap();
                     let color = Color::new(1.0, 1.0, 1.0, 0.5);
                     self.draw_cornered_outline(
@@ -3015,24 +3100,24 @@ impl GameGrid {
                     self.draw_movement_path_with_arrow(path.into_iter(), color);
                 }
 
-                AnimationDetails::MagicSparks { .. } => {
+                CharacterAnimationKind::MagicSparks { .. } => {
                     // This is drawn separately
                 }
-                AnimationDetails::ParticleGroup(..) => {
+                CharacterAnimationKind::ParticleGroup(..) => {
                     // This is drawn separately
                 }
-                AnimationDetails::AttackCrosshairPreview { .. } => {
+                CharacterAnimationKind::AttackCrosshairPreview { .. } => {
                     // This is drawn separately, after all the characters
                 }
-                AnimationDetails::GatheringMagicFromAir { .. } => {
+                CharacterAnimationKind::GatheringMagicFromAir { .. } => {
                     // This is drawn separately, after all the characters
                 }
-                AnimationDetails::Motion { .. } => {
+                CharacterAnimationKind::Motion { .. } => {
                     is_in_motion = true;
                 }
-                AnimationDetails::HideLabel => {}
+                CharacterAnimationKind::HideLabel => {}
 
-                AnimationDetails::TransformSprite {
+                CharacterAnimationKind::TransformSprite {
                     timelines: interpolations,
                 } => {
                     //let elapsed = animation.elapsed();
@@ -3104,14 +3189,14 @@ impl GameGrid {
                     }
                 }
 
-                AnimationDetails::HealthLost { .. } => {
+                CharacterAnimationKind::HealthLost { .. } => {
                     // Blink in and out of existence as a damage effect
                     show_sprite = (remaining / 0.08).floor() as i32 % 4 != 0;
                 }
-                AnimationDetails::SpeechBubble { .. } => {
+                CharacterAnimationKind::SpeechBubble { .. } => {
                     // This is drawn separately, after all the characters
                 }
-                AnimationDetails::ApLost { .. } => {}
+                CharacterAnimationKind::ApLost { .. } => {}
             }
         }
 
@@ -4902,6 +4987,8 @@ impl GameGrid {
 
         self.draw_effects();
 
+        self.draw_particles();
+
         if let Some(cursor_text) = front_cursor_text {
             self.draw_cursor_text(cursor_text);
         }
@@ -5101,7 +5188,8 @@ impl GameGrid {
         let mut static_text_counts: HashMap<CharacterId, u32> = Default::default();
         for animation in &self.character_animations {
             if animation.has_started() {
-                if let AnimationDetails::Text(TextGraphics { movement: None, .. }) = animation.kind
+                if let CharacterAnimationKind::Text(TextGraphics { movement: None, .. }) =
+                    animation.kind
                 {
                     *static_text_counts
                         .entry(animation.character_id)
@@ -5115,11 +5203,11 @@ impl GameGrid {
                 continue;
             }
             match &animation.kind {
-                AnimationDetails::SpeechBubble { text } => {
+                CharacterAnimationKind::SpeechBubble { text } => {
                     let text_filled_ratio = (animation.elapsed_ratio() * 4.0).min(1.0);
                     self.draw_speech_bubble(text, animation.character_id, 0.0, text_filled_ratio);
                 }
-                AnimationDetails::AttackCrosshairPreview { target_pos } => {
+                CharacterAnimationKind::AttackCrosshairPreview { target_pos } => {
                     self.draw_target_crosshair(
                         self.characters[&animation.character_id].pos(),
                         *target_pos,
@@ -5129,7 +5217,7 @@ impl GameGrid {
                         false,
                     );
                 }
-                AnimationDetails::MagicSparks { particles, color } => {
+                CharacterAnimationKind::MagicSparks { particles, color } => {
                     let pos = self.character_screen_pos(&self.characters[&animation.character_id]);
                     let pos = (pos.0 + cell_w / 2.0, pos.1 - cell_w);
                     let remaining_ratio = animation.remaining_duration_ratio();
@@ -5155,10 +5243,10 @@ impl GameGrid {
                         );
                     }
                 }
-                AnimationDetails::ParticleGroup(group) => {
+                CharacterAnimationKind::ParticleGroup(group) => {
                     self.draw_particle_group(group);
                 }
-                AnimationDetails::GatheringMagicFromAir { color } => {
+                CharacterAnimationKind::GatheringMagicFromAir { color } => {
                     let pos = self.character_screen_pos(&self.characters[&animation.character_id]);
                     let pos = (pos.0 + cell_w / 2.0, pos.1 - cell_w);
                     let t = 1.0 - animation.remaining_duration_ratio();
@@ -5176,7 +5264,7 @@ impl GameGrid {
                         draw_circle(pos.0, pos.1, r * 1.4, color.with_alpha(0.6));
                     };
                 }
-                AnimationDetails::Text(text_graphics) => {
+                CharacterAnimationKind::Text(text_graphics) => {
                     let mut pos =
                         self.character_screen_pos(&self.characters[&animation.character_id]);
 
@@ -5979,10 +6067,10 @@ impl GameGrid {
         for animation in &self.character_animations {
             if animation.character_id == character.id() {
                 match animation.kind {
-                    AnimationDetails::ApLost { amount } => {
+                    CharacterAnimationKind::ApLost { amount } => {
                         ap_lost_animation = Some((animation, amount))
                     }
-                    AnimationDetails::HideLabel => return,
+                    CharacterAnimationKind::HideLabel => return,
                     _ => {}
                 }
             }
@@ -6238,7 +6326,7 @@ impl GameGrid {
         }
 
         for animation in &self.character_animations {
-            if let AnimationDetails::HealthLost { previous } = animation.kind {
+            if let CharacterAnimationKind::HealthLost { previous } = animation.kind {
                 if animation.character_id == character.id() {
                     let mut lost_health_w = (health_w)
                         * ((previous as f32 - character.health.current() as f32)
@@ -6482,59 +6570,123 @@ impl GameGrid {
         );
     }
 
+    fn update_particle_emitter(
+        &self,
+        pos: &EffectPosition,
+        game_elapsed: f32,
+        emitter_elapsed_ratio: f32,
+        particle_emitter: &ParticleEmitter,
+    ) {
+        let grid_pos = pos.resolve(emitter_elapsed_ratio);
+
+        let speed = 1.5;
+        let velocity: (f32, f32) = match pos {
+            EffectPosition::StraightProjectile { from, to } => {
+                dbg!((from, to));
+                Vec2::from(*to) - Vec2::from(*from)
+            }
+            unhandled => todo!("particle emitter velocity, unhandled: {:?}", unhandled),
+        }
+        .clamp_length(speed, speed)
+        .into();
+
+        let mut p = game_elapsed * particle_emitter.emission_rate;
+        while p >= 1.0 {
+            p -= 1.0;
+            self.spawn_particle(grid_pos, velocity, &particle_emitter);
+        }
+        if self.rng.borrow_mut().random_bool(p.into()) {
+            self.spawn_particle(grid_pos, velocity, particle_emitter);
+        }
+    }
+
+    fn spawn_particle(
+        &self,
+        grid_pos: (f32, f32),
+        velocity: (f32, f32),
+        particle_emitter: &ParticleEmitter,
+    ) {
+        let mut rng = self.rng.borrow_mut();
+        let dx = velocity.0 + rng.random_range(-0.15..0.15);
+        let dy = velocity.1 + rng.random_range(-0.15..0.15);
+        let (dx, dy) = (0.0, 0.0);
+        let x = grid_pos.0 + rng.random_range(-0.3..0.3);
+        let y = grid_pos.1 + rng.random_range(-0.5..0.3);
+
+        let particle_kind = match particle_emitter.kind {
+            ParticleEmitterKind::CircleTest => ParticleKind::Circle {
+                color: DARKGRAY, //COL_RED_BRIGHTER.with_alpha(rng.random_range(0.4..0.7)),
+                alpha_change: rng.random_range(-1.6..-0.7),
+                luma_change: -0.8,
+                radius: rng.random_range(8.0..11.0),
+                radius_change: -rng.random_range(20.0..35.0),
+            },
+            ParticleEmitterKind::Flipbook {
+                id, texture_alpha, ..
+            } => ParticleKind::FlipBook {
+                animation: FlipbookAnimation::of(id),
+                frame_duration: 0.1,
+                texture_alpha,
+            },
+        };
+
+        self.particles.borrow_mut().push(NewParticle {
+            grid_pos: (x, y),
+            age: 0.0,
+            duration: rng.random_range(0.6..1.3),
+            velocity: (dx, dy),
+            kind: particle_kind,
+        });
+    }
+
+    fn update_particles(&self, elapsed: f32) {
+        let mut particles = self.particles.borrow_mut();
+        for p in particles.iter_mut() {
+            p.update(elapsed);
+        }
+        particles.retain(|p| p.age <= p.duration);
+    }
+
+    fn draw_particles(&self) {
+        let particles = self.particles.borrow();
+        for p in particles.iter() {
+            // In the cell centers
+            let pos = (p.grid_pos.0 + 0.5, p.grid_pos.1 + 0.5);
+            let screen_pos = self.grid_pos_f32_to_screen(pos);
+            p.draw(screen_pos, self.cell_w());
+        }
+    }
+
     fn draw_effects(&self) {
         for effect in &self.effects {
-            if effect.age < effect.data.start_time {
+            let t = effect.elapsed_duration_ratio();
+            if t < 0.0 {
                 continue;
             }
-            let t = (effect.age - effect.data.start_time)
-                / (effect.data.end_time - effect.data.start_time);
 
-            match &effect.data.variant {
-                EffectVariant::At(position, graphics) => {
-                    let (x, y) = match position {
-                        EffectPosition::Source => effect.source_grid_pos,
-                        EffectPosition::Destination => effect.destination_grid_pos,
-                        EffectPosition::StraightProjectile => {
-                            let x = effect.source_grid_pos.0
-                                + (effect.destination_grid_pos.0 - effect.source_grid_pos.0) * t;
-                            let y = effect.source_grid_pos.1
-                                + (effect.destination_grid_pos.1 - effect.source_grid_pos.1) * t;
-                            (x, y)
-                        }
-                        EffectPosition::GravitationalProjectile {
-                            upward_speed: gravity,
-                        } => {
-                            let dy = -gravity * t + gravity * t.powf(2.0);
-
-                            let x = effect.source_grid_pos.0
-                                + (effect.destination_grid_pos.0 - effect.source_grid_pos.0) * t;
-                            let y = effect.source_grid_pos.1
-                                + (effect.destination_grid_pos.1 - effect.source_grid_pos.1) * t
-                                + dy;
-                            // Center of entity
-                            (x, y - 1.0)
-                        }
-                    };
-
+            match &effect.data.kind {
+                EffectKind::Graphics(position, graphics) => {
+                    let (x, y): (f32, f32) = position.resolve(t);
                     let x = self.grid_x_f32_to_screen(x);
                     let y = self.grid_y_f32_to_screen(y);
 
-                    graphics.draw(x, y, effect, self.cell_w());
+                    self.draw_effect_graphics(effect, graphics, x, y);
                 }
-                EffectVariant::Line {
+                EffectKind::Line {
+                    from,
+                    to,
                     thickness,
                     end_thickness,
                     color,
                     extend_gradually,
                 } => {
                     let from = (
-                        self.grid_x_f32_to_screen(effect.source_grid_pos.0 + 0.5),
-                        self.grid_y_f32_to_screen(effect.source_grid_pos.1 - 0.5),
+                        self.grid_x_f32_to_screen(from.0 + 0.5),
+                        self.grid_y_f32_to_screen(from.1 - 0.5),
                     );
                     let mut to = (
-                        self.grid_x_f32_to_screen(effect.destination_grid_pos.0 + 0.5),
-                        self.grid_y_f32_to_screen(effect.destination_grid_pos.1 - 0.5),
+                        self.grid_x_f32_to_screen(to.0 + 0.5),
+                        self.grid_y_f32_to_screen(to.1 - 0.5),
                     );
 
                     if *extend_gradually {
@@ -6547,14 +6699,14 @@ impl GameGrid {
                     };
                     draw_dashed_line(from, to, thickness, *color, 5.0, None, true);
                 }
-                EffectVariant::TextureLine { id } => {
+                EffectKind::BeamFx { id, from, to } => {
                     let from = (
-                        self.grid_x_f32_to_screen(effect.source_grid_pos.0 + 0.5),
-                        self.grid_y_f32_to_screen(effect.source_grid_pos.1 - 0.5),
+                        self.grid_x_f32_to_screen(from.0 + 0.5),
+                        self.grid_y_f32_to_screen(from.1 - 0.5),
                     );
                     let final_to = (
-                        self.grid_x_f32_to_screen(effect.destination_grid_pos.0 + 0.5),
-                        self.grid_y_f32_to_screen(effect.destination_grid_pos.1 - 0.5),
+                        self.grid_x_f32_to_screen(to.0 + 0.5),
+                        self.grid_y_f32_to_screen(to.1 - 0.5),
                     );
                     let texture_draw_size = self.default_entity_draw_size();
 
@@ -6565,35 +6717,6 @@ impl GameGrid {
 
                     draw_beam_fx(from, to, *id, texture_draw_size);
                 }
-
-                EffectVariant::Corpse {
-                    sprite,
-                    weapon,
-                    shield,
-                    is_in_liquid,
-                } => {
-                    self.draw_corpse(
-                        t,
-                        effect.source_grid_pos,
-                        sprite,
-                        weapon,
-                        shield,
-                        *is_in_liquid,
-                    );
-                }
-
-                EffectVariant::Text(text_graphics) => {
-                    let duration = effect.data.end_time - effect.data.start_time;
-                    let x = self.grid_x_f32_to_screen(effect.source_grid_pos.0);
-                    let y = self.grid_y_f32_to_screen(effect.source_grid_pos.1);
-                    draw_text_graphics(
-                        (x, y),
-                        text_graphics,
-                        self.cell_w(),
-                        duration,
-                        duration - effect.age,
-                    );
-                }
             }
         }
     }
@@ -6601,15 +6724,15 @@ impl GameGrid {
     fn draw_corpse(
         &self,
         t: f32,
-        grid_pos: (f32, f32),
+        pos: (f32, f32),
         sprite: &CharacterSpriteId,
         weapon: &Option<EquipmentSpriteId>,
         shield: &Option<EquipmentSpriteId>,
         is_in_liquid: bool,
     ) {
         let cell_w = self.cell_w();
-        let mut x = self.grid_x_f32_to_screen(grid_pos.0) - cell_w;
-        let mut y = self.grid_y_f32_to_screen(grid_pos.1) - cell_w * 2.2;
+        let mut x = pos.0 - cell_w;
+        let mut y = pos.1 - cell_w * 2.2;
         let remaining_ratio = 1.0 - t;
         let max_rotation = PI * 0.5;
         let mut params = DrawTextureParams {
@@ -7264,6 +7387,123 @@ impl GameGrid {
                 .round(),
         );
     }
+
+    fn draw_effect_graphics(
+        &self,
+        effect: &ConcreteEffect,
+        effect_graphics: &EffectGraphics,
+        x: f32,
+        y: f32,
+    ) {
+        let cell_w = self.cell_w();
+        if effect.age < effect.data.start_time {
+            return;
+        }
+
+        let duration = effect.data.end_time - effect.data.start_time;
+        let t = (effect.age - effect.data.start_time) / (duration);
+
+        match &effect_graphics {
+            EffectGraphics::Circle {
+                radius,
+                end_radius,
+                fill,
+                stroke,
+                fade,
+            } => {
+                let x = x + cell_w / 2.0;
+                let y = y + cell_w / 2.0;
+
+                let expand = 0.1;
+
+                let r = match end_radius {
+                    None => *radius,
+                    Some(end_radius) => {
+                        if t < expand {
+                            *radius + (end_radius - radius) * (t / expand).sqrt()
+                        } else {
+                            *end_radius
+                        }
+                    }
+                };
+
+                if let Some(mut color) = fill {
+                    if t > expand && *fade {
+                        color.3 *= 1.0 - (t - expand) / (1.0 - expand);
+                    }
+                    draw_circle(x, y, r, color);
+                }
+                if let Some((color, thickness)) = stroke {
+                    draw_circle_lines(x, y, r, *thickness, *color);
+                }
+            }
+            EffectGraphics::Rectangle {
+                width,
+                end_width,
+                start_rotation,
+                rotation_per_s,
+                fill,
+                stroke,
+            } => {
+                let x = x + cell_w / 2.0;
+                let y = y + cell_w / 2.0;
+                let rotation = *start_rotation + *rotation_per_s * effect.age;
+
+                let width = match end_width {
+                    None => *width,
+                    Some(end_width) => *width + (end_width - width) * t,
+                };
+
+                if let Some(color) = fill {
+                    draw_rectangle_ex(
+                        x,
+                        y,
+                        width,
+                        width,
+                        DrawRectangleParams {
+                            offset: Vec2::splat(0.5),
+                            rotation,
+                            color: *color,
+                        },
+                    );
+                }
+                if let Some((color, thickness)) = stroke {
+                    draw_rectangle_lines_ex(
+                        x,
+                        y,
+                        width,
+                        width,
+                        *thickness,
+                        DrawRectangleParams {
+                            offset: Vec2::splat(0.5),
+                            rotation,
+                            color: *color,
+                        },
+                    );
+                }
+            }
+            EffectGraphics::FlipBook { animation } => {
+                let num_frames = animation.num_frames as f32;
+                let i = (t * num_frames).floor().min(num_frames - 1.0) as u32;
+                animation.draw((x, y), i, cell_w, 1.0);
+            }
+            EffectGraphics::Corpse {
+                sprite,
+                weapon,
+                shield,
+                is_in_liquid,
+            } => {
+                self.draw_corpse(t, (x, y), sprite, weapon, shield, *is_in_liquid);
+            }
+            EffectGraphics::Text(t) => {
+                draw_text_graphics((x, y), t, cell_w, duration, duration - effect.age);
+            }
+            EffectGraphics::ParticleEmitter { .. } => {
+                // The particle emitter itself is not drawn.
+                // Rather, it emites particles in the game update() phase, and the particles are drawn.
+            }
+        }
+    }
 }
 
 struct MovementPathNode {
@@ -7401,44 +7641,75 @@ enum HeldObjectKind {
 #[derive(Debug)]
 struct ConcreteEffect {
     age: f32,
-    source_grid_pos: (f32, f32),
-    destination_grid_pos: (f32, f32),
     data: EffectData,
+}
+
+impl ConcreteEffect {
+    fn elapsed_duration_ratio(&self) -> f32 {
+        (self.age - self.data.start_time) / (self.data.end_time - self.data.start_time)
+    }
 }
 
 #[derive(Debug)]
 pub struct EffectData {
     pub start_time: f32,
     pub end_time: f32,
-    pub variant: EffectVariant,
+    pub kind: EffectKind,
 }
 
 #[derive(Debug)]
-pub enum EffectVariant {
-    At(EffectPosition, EffectGraphics),
+pub enum EffectKind {
+    Graphics(EffectPosition, EffectGraphics),
     Line {
+        from: (f32, f32),
+        to: (f32, f32),
         color: Color,
         thickness: f32,
         end_thickness: Option<f32>,
         extend_gradually: bool,
     },
-    TextureLine {
+    BeamFx {
+        from: (f32, f32),
+        to: (f32, f32),
         id: BeamFxId,
     },
-    Corpse {
-        sprite: CharacterSpriteId,
-        weapon: Option<EquipmentSpriteId>,
-        shield: Option<EquipmentSpriteId>,
-        is_in_liquid: bool,
-    },
-    Text(TextGraphics),
 }
 #[derive(Debug)]
 pub enum EffectPosition {
-    Source,
-    Destination,
-    StraightProjectile,
-    GravitationalProjectile { upward_speed: f32 },
+    At((f32, f32)),
+    StraightProjectile {
+        from: (f32, f32),
+        to: (f32, f32),
+    },
+    GravitationalProjectile {
+        upward_speed: f32,
+        from: (f32, f32),
+        to: (f32, f32),
+    },
+}
+
+impl EffectPosition {
+    fn resolve(&self, t: f32) -> (f32, f32) {
+        match self {
+            EffectPosition::At(at) => *at,
+            EffectPosition::StraightProjectile { from, to } => {
+                let x = from.0 + (to.0 - from.0) * t;
+                let y = from.1 + (to.1 - from.1) * t;
+                (x, y)
+            }
+            EffectPosition::GravitationalProjectile {
+                upward_speed: gravity,
+                from,
+                to,
+            } => {
+                let dy = -gravity * t + gravity * t.powf(2.0);
+                let x = from.0 + (to.0 - from.0) * t;
+                let y = from.1 + (to.1 - from.1) * t + dy;
+                // Center of entity
+                (x, y - 1.0)
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -7461,6 +7732,26 @@ pub enum EffectGraphics {
     FlipBook {
         animation: FlipbookAnimation,
     },
+    Corpse {
+        sprite: CharacterSpriteId,
+        weapon: Option<EquipmentSpriteId>,
+        shield: Option<EquipmentSpriteId>,
+        is_in_liquid: bool,
+    },
+    Text(TextGraphics),
+    ParticleEmitter(ParticleEmitter),
+}
+
+#[derive(Debug)]
+pub struct ParticleEmitter {
+    emission_rate: f32,
+    kind: ParticleEmitterKind,
+}
+
+#[derive(Debug)]
+pub enum ParticleEmitterKind {
+    CircleTest,
+    Flipbook { texture_alpha: f32, id: FlipbookId },
 }
 
 #[derive(Debug, Clone)]
@@ -7473,102 +7764,6 @@ pub struct TextGraphics {
     start_offset: (f32, f32),
     movement: Option<(f32, f32)>,
     background: bool,
-}
-
-impl EffectGraphics {
-    fn draw(&self, mut x: f32, mut y: f32, effect: &ConcreteEffect, cell_w: f32) {
-        if effect.age < effect.data.start_time {
-            return;
-        }
-        let t =
-            (effect.age - effect.data.start_time) / (effect.data.end_time - effect.data.start_time);
-        match self {
-            EffectGraphics::Circle {
-                radius,
-                end_radius,
-                fill,
-                stroke,
-                fade,
-            } => {
-                x += cell_w / 2.0;
-                y += cell_w / 2.0;
-
-                let expand = 0.1;
-
-                let r = match end_radius {
-                    None => *radius,
-                    Some(end_radius) => {
-                        if t < expand {
-                            *radius + (end_radius - radius) * (t / expand).sqrt()
-                        } else {
-                            *end_radius
-                        }
-                    }
-                };
-
-                if let Some(mut color) = fill {
-                    if t > expand && *fade {
-                        color.3 *= 1.0 - (t - expand) / (1.0 - expand);
-                    }
-                    draw_circle(x, y, r, color);
-                }
-                if let Some((color, thickness)) = stroke {
-                    draw_circle_lines(x, y, r, *thickness, *color);
-                }
-            }
-            EffectGraphics::Rectangle {
-                width,
-                end_width,
-                start_rotation,
-                rotation_per_s,
-                fill,
-                stroke,
-            } => {
-                x += cell_w / 2.0;
-                y += cell_w / 2.0;
-                let rotation = *start_rotation + *rotation_per_s * effect.age;
-
-                let width = match end_width {
-                    None => *width,
-                    Some(end_width) => *width + (end_width - width) * t,
-                };
-
-                if let Some(color) = fill {
-                    draw_rectangle_ex(
-                        x,
-                        y,
-                        width,
-                        width,
-                        DrawRectangleParams {
-                            offset: Vec2::splat(0.5),
-                            rotation,
-                            color: *color,
-                        },
-                    );
-                }
-                if let Some((color, thickness)) = stroke {
-                    draw_rectangle_lines_ex(
-                        x,
-                        y,
-                        width,
-                        width,
-                        *thickness,
-                        DrawRectangleParams {
-                            offset: Vec2::splat(0.5),
-                            rotation,
-                            color: *color,
-                        },
-                    );
-                }
-            }
-            EffectGraphics::FlipBook { animation } => {
-                let num_frames = animation.num_frames as f32;
-                let i = (t * num_frames).floor().min(num_frames - 1.0) as u32;
-                let dest_size = cell_w * animation.draw_size_cell_w;
-                animation.draw((x, y), i, dest_size);
-            }
-        }
-    }
 }
 
 fn draw_text_graphics(

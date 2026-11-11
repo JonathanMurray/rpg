@@ -48,13 +48,13 @@ use crate::{
         PlayerPortraits, TopCharacterPortraits,
     },
     grid::{
-        EffectData, EffectGraphics, EffectPosition, EffectVariant, GameGrid, GridOutcome, NewState,
+        EffectData, EffectGraphics, EffectKind, EffectPosition, GameGrid, GridOutcome, NewState,
         TargetEffectPreview, TextEffect,
     },
     init_fight_map::GameInitState,
     pathfind::{Elevation, Occupation, PathfindGrid, Surface, TerrainType},
     resources::{
-        EffectId, GameResources, StatusId, TerrainId, BIG_FONT, SIMPLE_FONT, UI_BG_TEXTURE,
+        FlipbookId, GameResources, StatusId, TerrainId, BIG_FONT, SIMPLE_FONT, UI_BG_TEXTURE,
     },
     settings::build_settings,
     sounds::{
@@ -1585,7 +1585,7 @@ impl UserInterface {
             }
             GameEvent::CharacterWaterEvaporated { character_id } => {
                 self.game_grid
-                    .animate_effect(character_id, 0.5, EffectId::RisingSmoke);
+                    .animate_flipbook_at_char(character_id, 0.5, FlipbookId::RisingSmoke);
             }
             GameEvent::CharacterReactedToAttacked { reactor } => {
                 self.animate_reaction(reactor);
@@ -2355,8 +2355,9 @@ impl UserInterface {
             self.handle_effect_was_applied(0.0, ch_id, e, detail_lines);
         }
 
-        if let Some(effect_id) = event.outcome.visual_effect {
-            self.game_grid.animate_effect(target, 0.5, effect_id);
+        if let Some(flipbook_id) = event.outcome.visual_effect {
+            self.game_grid
+                .animate_flipbook_at_char(target, 0.5, flipbook_id);
         }
 
         if let Some((name, radius, outcomes)) = &event.circle_outcome {
@@ -2406,7 +2407,8 @@ impl UserInterface {
                         .animate_character_health_change(ch_id, prev_health, 0.9);
 
                     if dmg_type == DamageType::Fire {
-                        self.game_grid.animate_effect(ch_id, 0.5, EffectId::Fire);
+                        self.game_grid
+                            .animate_flipbook_at_char(ch_id, 0.5, FlipbookId::Fire);
                     }
 
                     match source {
@@ -2428,13 +2430,18 @@ impl UserInterface {
                                 self.game_grid
                                     .animate_character_shaking(ch_id, start_time, 0.3);
                                 // No collision sound needed here. It's triggered anyway by whoever bumped into this character
-                                self.game_grid.animate_effect(ch_id, 0.5, EffectId::Bonk);
+                                self.game_grid.animate_flipbook_at_char(
+                                    ch_id,
+                                    0.5,
+                                    FlipbookId::Bonk,
+                                );
                             }
                         }
                         DamageSource::Falling => {
                             self.game_grid
                                 .animate_character_shaking(ch_id, start_time, 0.3);
-                            self.game_grid.animate_effect(ch_id, 0.5, EffectId::Bonk);
+                            self.game_grid
+                                .animate_flipbook_at_char(ch_id, 0.5, FlipbookId::Bonk);
                             self.sound_player.schedule(SoundId::Collision, start_time);
                         }
                         DamageSource::Attack {
@@ -2449,7 +2456,8 @@ impl UserInterface {
                             );
                             dbg!("attack hit sound, from dmg source = attack");
                             self.play_attack_hit_sound(attack_type, hit_type, start_time);
-                            self.game_grid.animate_effect(ch_id, 0.5, EffectId::Blood);
+                            self.game_grid
+                                .animate_flipbook_at_char(ch_id, 0.5, FlipbookId::Blood);
                         }
 
                         _ => {}
@@ -2461,7 +2469,7 @@ impl UserInterface {
                         self.game_grid
                             .animate_character_shaking(ch_id, start_time, 0.3);
                         self.game_grid
-                            .animate_effect(ch_id, 0.4, EffectId::ArmorClank);
+                            .animate_flipbook_at_char(ch_id, 0.4, FlipbookId::ArmorClank);
                     }
                 }
             }
@@ -2688,8 +2696,6 @@ impl UserInterface {
         self.player_portraits.update(game);
 
         self.update_character_status(&game.characters);
-
-        let enabled_quick_actions = self.active_character().enabled_quick_actions.get();
 
         let character_ui = self
             .character_uis

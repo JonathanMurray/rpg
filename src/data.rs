@@ -25,7 +25,7 @@ use crate::{
     grid::ParticleShape,
     pathfind::Surface,
     resources::{
-        BeamFxId, CharacterSpriteId, EffectId, EquipmentIconId, EquipmentSpriteId, IconId,
+        BeamFxId, CharacterSpriteId, EquipmentIconId, EquipmentSpriteId, FlipbookId, IconId,
     },
     sounds::SoundId,
     tooltip::Keyword,
@@ -418,7 +418,7 @@ const BONK: AttackEnhancement = AttackEnhancement {
             ApplyEffect::LoseActionPoints(1),
         )),
         //bonus_damage: 3, //TODO
-        visual_effect: Some(EffectId::Bonk),
+        visual_effect: Some(FlipbookId::Bonk),
         ..AttackEnhancementEffect::default()
     },
     ..AttackEnhancement::default()
@@ -851,7 +851,7 @@ const fn grenade_ability(
             initiate_sound: Some(SoundId::ThrowGrenade),
             resolve_sound: Some(SoundId::BottleSplash),
             // TODO should depend on which grenade
-            character_target_effect: Some((EffectId::FireBomb, 0.5)),
+            character_target_effect: Some((FlipbookId::FireBomb, 0.5)),
             charge_fx: Some(AbilityChargeFx {
                 particle_shape: ParticleShape::Circle,
             }),
@@ -1457,7 +1457,7 @@ pub const BRACE: Ability = Ability {
             particle_shape: ParticleShape::Circle,
         }),
         // TODO
-        character_target_effect: Some((EffectId::Bonk, 0.3)),
+        character_target_effect: Some((FlipbookId::Bonk, 0.3)),
         ..AudioVisuals::default()
     },
 };
@@ -1571,7 +1571,7 @@ pub const SHACKLED_MIND: Ability = Ability {
         animation: AbilityAnimation::CastSpell(SpellTravelAnimation::Beam(BeamFxId::Chains)),
         initiate_sound: Some(SoundId::ShootSpell),
         resolve_sound: Some(SoundId::Debuff),
-        character_target_effect: Some((EffectId::PurpleMagic, 0.25)),
+        character_target_effect: Some((FlipbookId::PurpleMagic, 0.25)),
         charge_fx: Some(AbilityChargeFx {
             particle_shape: ParticleShape::Rect,
         }),
@@ -1735,7 +1735,7 @@ pub const DRAUG_HAUNT: Ability = Ability {
         initiate_sound: Some(SoundId::ShootSpell),
         resolve_sound: Some(SoundId::Debuff),
         target_reaction: AbilityVisualReaction::Dislike,
-        character_target_effect: Some((EffectId::PurpleMagic, 0.5)),
+        character_target_effect: Some((FlipbookId::PurpleMagic, 0.5)),
         ..AudioVisuals::default()
     },
 };
@@ -1769,7 +1769,7 @@ pub const DRAUG_CLAW: Ability = Ability {
         animation: AbilityAnimation::MeleeWeaponAttack,
         initiate_sound: Some(SoundId::ShootSpell),
         resolve_sound: Some(SoundId::Debuff),
-        character_target_effect: Some((EffectId::Claws, 0.5)),
+        character_target_effect: Some((FlipbookId::Claws, 0.5)),
         ..AudioVisuals::default()
     },
 };
@@ -1982,9 +1982,11 @@ pub fn natures_blessing() -> &'static Ability {
                     particle_shape: ParticleShape::Circle,
                 }),
                 initiate_sound: Some(SoundId::ShootSpell),
-                animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile),
+                animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile {
+                    trailing_particles: Some(FlipbookId::ShrinkingBlackCloud),
+                }),
                 target_magic_sparks: Some(WHITE),
-                character_target_effect: Some((EffectId::Raven, 0.5)),
+                character_target_effect: Some((FlipbookId::Raven, 0.5)),
                 resolve_sound: Some(SoundId::Heal),
                 target_reaction: AbilityVisualReaction::Enjoy,
                 ..AudioVisuals::default()
@@ -2202,7 +2204,9 @@ pub const SPIKE_TRAP: Ability = Ability {
     },
     audio_visuals: AudioVisuals {
         animation_color: GRAY,
-        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile),
+        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile {
+            trailing_particles: Some(FlipbookId::ShrinkingBlackCloud),
+        }),
         //TODO
         initiate_sound: Some(SoundId::AttackMiss),
         //TODO
@@ -2357,7 +2361,9 @@ pub const FIREBALL: Ability = Ability {
 
     audio_visuals: AudioVisuals {
         animation_color: RED,
-        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile),
+        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile {
+            trailing_particles: Some(FlipbookId::ShrinkingBlackCloud),
+        }),
         initiate_sound: Some(SoundId::ShootSpell),
         resolve_sound: Some(SoundId::FireballHit),
         charge_fx: Some(AbilityChargeFx {
@@ -2400,13 +2406,15 @@ pub const FIRE_BOLT: Ability = Ability {
 
     audio_visuals: AudioVisuals {
         animation_color: RED,
-        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile),
+        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile {
+            trailing_particles: Some(FlipbookId::ShrinkingBlackCloud),
+        }),
         initiate_sound: Some(SoundId::ShootSpell),
         resolve_sound: Some(SoundId::FireballHit),
         charge_fx: Some(AbilityChargeFx {
             particle_shape: ParticleShape::Circle,
         }),
-        circle_center_target_effect: Some((EffectId::Fire, 0.5)),
+        circle_center_target_effect: Some((FlipbookId::Fire, 0.5)),
         ..AudioVisuals::default()
     },
 };
@@ -2438,7 +2446,9 @@ pub const ICE_BOLT: Ability = Ability {
 
     audio_visuals: AudioVisuals {
         animation_color: SKYBLUE,
-        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile),
+        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile {
+            trailing_particles: Some(FlipbookId::IceGlitter),
+        }),
         initiate_sound: Some(SoundId::ShootSpell),
         resolve_sound: Some(SoundId::NoisyCrash),
         charge_fx: Some(AbilityChargeFx {
@@ -2463,7 +2473,8 @@ const fn apply_condition_rounds(condition: Condition, rounds: u32) -> ApplyEffec
 pub const ENEMY_BURNING_ARROW: Ability = Ability {
     id: AbilityId::EnemyBurningArrow,
     name: "Burning arrow",
-    description: "Deal |<value>2| |<sword>| damage to an enemy and |<value>2| |<fire>|fire damage to its surroundings.",
+    description: "Deal |<value>2| |<sword>| damage to an enemy and \
+    |<value>2| |<fire>|fire damage to its surroundings.",
     icon: IconId::Fireball,
     action_point_cost: 3,
     mana_cost: 0,
@@ -2471,7 +2482,8 @@ pub const ENEMY_BURNING_ARROW: Ability = Ability {
     requirement: None,
 
     roll: Some(AbilityRollType::RollAbilityWithAttackModifier),
-    target: AbilityTarget::Character {acquisition: TargetAcquisition::Enemies,
+    target: AbilityTarget::Character {
+        acquisition: TargetAcquisition::Enemies,
         reach: AbilityReach::Range(Range::f32(12.5)),
         effect: AbilityTargetEffect::Spell(SpellTargetEffect {
             defense_type: Some(DefenseType::Evasion),
@@ -2494,14 +2506,16 @@ pub const ENEMY_BURNING_ARROW: Ability = Ability {
 
     audio_visuals: AudioVisuals {
         animation_color: RED,
-        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile),
+        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile {
+            trailing_particles: Some(FlipbookId::ShrinkingBlackCloud),
+        }),
         initiate_sound: Some(SoundId::ShootArrow),
         resolve_sound: Some(SoundId::FireballHit),
         charge_fx: Some(AbilityChargeFx {
             particle_shape: ParticleShape::Circle,
         }),
         ..AudioVisuals::default()
-    }
+    },
 };
 
 pub const LIGHTNING_BOLT_REACH: AbilityEnhancement = AbilityEnhancement {
@@ -2554,7 +2568,7 @@ pub const LIGHTNING_BOLT: Ability = Ability {
         charge_fx: Some(AbilityChargeFx {
             particle_shape: ParticleShape::Circle,
         }),
-        character_target_effect: Some((EffectId::Zap, 0.5)),
+        character_target_effect: Some((FlipbookId::Zap, 0.5)),
         ..AudioVisuals::default()
     },
 };

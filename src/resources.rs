@@ -1,7 +1,7 @@
 use std::{collections::HashMap, f32::consts::PI, hash::Hash, sync::OnceLock};
 
 use macroquad::{
-    color::{BLACK, WHITE},
+    color::{BLACK, MAGENTA, RED, WHITE},
     math::{Rect, Vec2},
     miniquad::StencilFaceState,
     shapes::draw_circle,
@@ -1600,15 +1600,15 @@ pub fn draw_icon(icon: IconId, x: f32, y: f32, dest_size: Option<(f32, f32)>, fa
 
 #[derive(Debug)]
 pub struct FlipbookAnimation {
-    pub texture: Texture2D,
-    pub source_pos: (f32, f32),
-    pub source_size: (f32, f32),
+    texture: Texture2D,
+    source_pos: (f32, f32),
+    source_size: (f32, f32),
     pub num_frames: u32,
-    pub draw_size_cell_w: f32,
+    draw_size_cell_w: f32,
 }
 
 #[derive(Hash, PartialEq, Eq, Copy, Clone, Debug)]
-pub enum EffectId {
+pub enum FlipbookId {
     Zap,
     Bonk,
     Blood,
@@ -1622,32 +1622,37 @@ pub enum EffectId {
     RisingSmoke,
     Claws,
     Fire,
+    ShrinkingBlackCloud,
+    IceGlitter,
 }
 
 impl FlipbookAnimation {
-    pub fn from_effect(effect: EffectId) -> Self {
+    pub fn of(effect: FlipbookId) -> Self {
         let row = match effect {
-            EffectId::Zap => 0,
-            EffectId::Bonk => 1,
-            EffectId::Blood => 2,
-            EffectId::ArmorClank => 3,
-            EffectId::Poof => 4,
-            EffectId::Magic => 5,
-            EffectId::MagicSpinUp => 6,
-            EffectId::PurpleMagic => 7,
-            EffectId::Raven => 8,
-            EffectId::FireBomb => 9,
-            EffectId::RisingSmoke => 10,
-            EffectId::Claws => 11,
-            EffectId::Fire => 12,
+            FlipbookId::Zap => 0,
+            FlipbookId::Bonk => 1,
+            FlipbookId::Blood => 2,
+            FlipbookId::ArmorClank => 3,
+            FlipbookId::Poof => 4,
+            FlipbookId::Magic => 5,
+            FlipbookId::MagicSpinUp => 6,
+            FlipbookId::PurpleMagic => 7,
+            FlipbookId::Raven => 8,
+            FlipbookId::FireBomb => 9,
+            FlipbookId::RisingSmoke => 10,
+            FlipbookId::Claws => 11,
+            FlipbookId::Fire => 12,
+            FlipbookId::ShrinkingBlackCloud => 13,
+            FlipbookId::IceGlitter => 14,
         };
         let source_size = (32.0, 32.0);
 
         let draw_size_cell_w = match effect {
-            EffectId::PurpleMagic => 3.0,
-            EffectId::FireBomb => 3.0,
-            EffectId::RisingSmoke => 3.0,
-            EffectId::Fire => 3.0,
+            FlipbookId::PurpleMagic => 3.0,
+            FlipbookId::FireBomb => 3.0,
+            FlipbookId::RisingSmoke => 3.0,
+            FlipbookId::Fire => 3.0,
+            FlipbookId::ShrinkingBlackCloud => 1.0,
             _ => 2.0,
         };
 
@@ -1660,24 +1665,25 @@ impl FlipbookAnimation {
         }
     }
 
-    pub fn source_rect(&self, animation_idx: u32) -> Rect {
+    pub fn source_rect(&self, frame_idx: u32) -> Rect {
         Rect::new(
-            self.source_pos.0 + self.source_size.0 * animation_idx as f32,
+            self.source_pos.0 + self.source_size.0 * frame_idx as f32,
             self.source_pos.1,
             self.source_size.0,
             self.source_size.1,
         )
     }
 
-    pub fn draw(&self, screen_pos: (f32, f32), animation_idx: u32, dest_size: f32) {
-        let source = self.source_rect(animation_idx);
-        let dest_size = (dest_size, dest_size);
+    pub fn draw(&self, screen_pos: (f32, f32), frame_idx: u32, cell_w: f32, alpha: f32) {
+        let source = self.source_rect(frame_idx);
+        let w = self.draw_size_cell_w * cell_w;
+        let dest_size = (w, w);
         //let dest_size = (self.source_size.0 * 2.0, self.source_size.1 * 2.0);
         draw_texture_ex(
             &self.texture,
             screen_pos.0 - dest_size.0 / 2.0,
             screen_pos.1 - dest_size.1 / 2.0,
-            WHITE,
+            WHITE.with_alpha(alpha),
             DrawTextureParams {
                 source: Some(source),
                 dest_size: Some(dest_size.into()),

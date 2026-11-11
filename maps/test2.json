@@ -287,9 +287,42 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "Alice",
+      "type_": "Enslaved",
+      "pos": [
+        37,
+        1
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Clara",
+      "pos": [
+        9,
+        27
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Skeleton",
       "pos": [
         19,
+        22
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Ghoul1",
+      "pos": [
+        22,
         31
       ],
       "health": null,
@@ -298,10 +331,21 @@
       "name": null
     },
     {
-      "type_": "Enslaved",
+      "type_": "Alice",
       "pos": [
-        37,
-        1
+        13,
+        34
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Bob",
+      "pos": [
+        10,
+        19
       ],
       "health": null,
       "main_hand": null,
