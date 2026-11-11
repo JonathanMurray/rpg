@@ -284,7 +284,9 @@
   },
   "decorations": {},
   "surfaces": {},
-  "control_points": {},
+  "control_points": {
+    "(19, 22)": "Spawn"
+  },
   "characters": [
     {
       "type_": "Enslaved",
@@ -309,43 +311,10 @@
       "name": null
     },
     {
-      "type_": "Skeleton",
+      "type_": "SkeletonLeader",
       "pos": [
         19,
         22
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Ghoul1",
-      "pos": [
-        22,
-        31
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Alice",
-      "pos": [
-        13,
-        34
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Bob",
-      "pos": [
-        10,
-        19
       ],
       "health": null,
       "main_hand": null,

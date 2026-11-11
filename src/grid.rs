@@ -195,9 +195,6 @@ impl CharacterAnimation {
 
     fn update(&mut self, char_pos: Position, elapsed: f32) {
         self.remaining_duration -= elapsed;
-        if let CharacterAnimationKind::ParticleGroup(particle_group) = &mut self.kind {
-            particle_group.update(char_pos, elapsed);
-        }
     }
 
     fn remaining_duration_ratio(&self) -> f32 {
@@ -225,8 +222,6 @@ enum CharacterAnimationKind {
         from: Position,
         to: Position,
     },
-    // TODO: replace with generic "particle emitter"?
-    ParticleGroup(ParticleGroup),
     // TODO: replace with generic "particle emitter"?
     MagicSparks {
         particles: RefCell<Vec<(f32, f32)>>,
@@ -388,106 +383,6 @@ pub enum TextEffect {
     CriticalHit,
 }
 
-#[derive(Debug)]
-struct ParticleGroup {
-    character_id: CharacterId,
-    particles: Vec<Particle>,
-    color: Color,
-    shape: ParticleShape,
-    target_count: u32,
-    target_age: f32,
-    max_start_x_offset: f32,
-    max_dx: f32,
-    start_y_speed: std::ops::Range<f32>,
-    gravity: f32,
-    decay_speed: std::ops::Range<f32>,
-    radius: std::ops::Range<f32>,
-}
-
-impl ParticleGroup {
-    fn calm(character_id: CharacterId, color: Color, shape: ParticleShape) -> Self {
-        Self {
-            character_id,
-            particles: vec![],
-            color,
-            shape,
-            target_count: 3,
-            target_age: 0.8,
-            max_start_x_offset: 1.3,
-            max_dx: 0.0,
-            start_y_speed: 1.5..2.0,
-            gravity: 0.0,
-            decay_speed: 0.3..0.5,
-            radius: 2.0..6.0,
-        }
-    }
-
-    fn busy(character_id: CharacterId, color: Color, shape: ParticleShape) -> Self {
-        Self {
-            character_id,
-            particles: vec![],
-            color,
-            shape,
-            target_count: 10,
-            target_age: 0.2,
-            max_start_x_offset: 0.4,
-            max_dx: 10.0,
-            start_y_speed: 5.0..10.0,
-            gravity: 50.0,
-            decay_speed: 2.0..3.0,
-            radius: 4.0..5.0,
-        }
-    }
-
-    fn update(&mut self, char_pos: Position, elapsed: f32) {
-        let mut rng = rand::rng();
-        let mut fresh_count = 0;
-        for particle in &mut self.particles {
-            particle.age += elapsed;
-            particle.dy -= elapsed * self.gravity;
-            particle.grid_y -= elapsed * particle.dy;
-            particle.grid_x += elapsed * particle.dx;
-            particle.alpha -= elapsed * rng.random_range(self.decay_speed.clone());
-            if particle.age < self.target_age {
-                fresh_count += 1;
-            }
-        }
-        self.particles.retain(|p| p.alpha > 0.0);
-        for _ in 0..(self.target_count - fresh_count) {
-            let grid_x = char_pos.0 as f32
-                + 0.5
-                + rng.random_range(-self.max_start_x_offset..=self.max_start_x_offset);
-            let grid_y = char_pos.1 as f32 + 0.2 + rng.random_range(-1.0..=0.0);
-            let radius = rng.random_range(self.radius.clone());
-
-            let age = rng.random_range(-0.3..0.0);
-
-            let p = Particle {
-                age,
-                grid_x,
-                grid_y,
-                radius,
-                alpha: 0.8 + age,
-                dx: rng.random_range(-self.max_dx..=self.max_dx),
-                dy: rng.random_range(self.start_y_speed.clone()),
-            };
-
-            self.particles.push(p);
-        }
-    }
-}
-
-#[derive(Debug)]
-struct Particle {
-    age: f32,
-    grid_x: f32,
-    grid_y: f32,
-    radius: f32,
-    alpha: f32,
-    dx: f32,
-    dy: f32,
-}
-
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum ParticleShape {
     Circle,
@@ -500,26 +395,29 @@ pub enum ControlPoint {
     Spawn,
 }
 
-struct NewParticle {
+struct Particle {
     grid_pos: (f32, f32),
     duration: f32,
     age: f32,
     velocity: (f32, f32),
+    gravity: f32,
     kind: ParticleKind,
 }
 
-impl NewParticle {
+impl Particle {
     fn update(&mut self, elapsed: f32) {
         self.age += elapsed;
+        self.velocity.1 += self.gravity * elapsed;
         self.grid_pos.0 += self.velocity.0 * elapsed;
         self.grid_pos.1 += self.velocity.1 * elapsed;
         match &mut self.kind {
-            ParticleKind::Circle {
+            ParticleKind::Geometry {
                 color,
                 alpha_change,
                 luma_change,
                 radius,
                 radius_change,
+                ..
             } => {
                 color.0 += *luma_change * elapsed;
                 color.1 += *luma_change * elapsed;
@@ -533,9 +431,27 @@ impl NewParticle {
 
     fn draw(&self, screen_pos: (f32, f32), cell_w: f32) {
         match &self.kind {
-            ParticleKind::Circle { color, radius, .. } => {
-                draw_circle(screen_pos.0, screen_pos.1, *radius, *color);
-            }
+            ParticleKind::Geometry {
+                color,
+                radius,
+                shape,
+                ..
+            } => match shape {
+                ParticleShape::Circle => {
+                    let line_color = Color::new(0.8, 0.8, 0.8, 0.3 + color.3);
+                    draw_circle(screen_pos.0, screen_pos.1, *radius, *color);
+                    draw_circle_lines(screen_pos.0, screen_pos.1, *radius, 1.0, line_color);
+                }
+                ParticleShape::Rect => {
+                    draw_rectangle(
+                        screen_pos.0 - radius,
+                        screen_pos.1 - radius,
+                        radius * 2.0,
+                        radius * 2.0,
+                        *color,
+                    );
+                }
+            },
             ParticleKind::FlipBook {
                 frame_duration,
                 animation,
@@ -548,13 +464,15 @@ impl NewParticle {
     }
 }
 
+#[derive(Debug)]
 enum ParticleKind {
-    Circle {
+    Geometry {
         color: Color,
         alpha_change: f32,
         luma_change: f32,
         radius: f32,
         radius_change: f32,
+        shape: ParticleShape,
     },
     FlipBook {
         frame_duration: f32,
@@ -576,12 +494,11 @@ pub struct GameGrid {
     pub pathfind_grid: Rc<PathfindGrid>,
     pub characters: HashMap<CharacterId, Rc<Character>>,
 
-    // TODO: replace with generic "particle emitter"?
-    ability_cast_particle_group: Option<(AbilityId, ParticleGroup)>,
+    ability_cast_particle_emitter: Option<(AbilityId, ParticleEmitter)>,
     target_effect_previews: HashMap<CharacterId, TargetEffectPreview>,
     character_animations: Vec<CharacterAnimation>,
     effects: Vec<ConcreteEffect>,
-    particles: RefCell<Vec<NewParticle>>,
+    particles: RefCell<Vec<Particle>>,
 
     pub grid_dimensions: (u32, u32),
     pub position_on_screen: (f32, f32),
@@ -656,7 +573,7 @@ impl GameGrid {
             rect_w,
             grid_dimensions,
             position_on_screen: (0.0, 0.0),
-            ability_cast_particle_group: Default::default(),
+            ability_cast_particle_emitter: Default::default(),
             target_effect_previews: Default::default(),
             character_animations: Default::default(),
             big_font: big_font.clone(),
@@ -1642,13 +1559,13 @@ impl GameGrid {
                         from: pos_f32(source),
                         to: pos_f32(destination),
                     },
-                    EffectGraphics::ParticleEmitter(ParticleEmitter {
-                        emission_rate: 50.0,
-                        kind: ParticleEmitterKind::Flipbook {
+                    EffectGraphics::ParticleEmitter(ParticleEmitter::new(
+                        0.02..=0.02,
+                        ParticleEmitterKind::Flipbook {
                             texture_alpha: 0.5,
                             id: flipbook_id,
                         },
-                    }),
+                    )),
                 ),
             });
         }
@@ -2175,16 +2092,19 @@ impl GameGrid {
     pub fn animate_character_spawn_from_ground(&mut self, character_id: CharacterId) -> f32 {
         let duration = 1.5;
 
-        self.character_animations.push(CharacterAnimation::new(
-            character_id,
-            0.5,
-            duration - 0.5,
-            CharacterAnimationKind::ParticleGroup(ParticleGroup::busy(
-                character_id,
-                BLACK,
-                ParticleShape::Circle,
-            )),
-        ));
+        let char_pos = self.characters.get(&character_id).unwrap().pos_f32();
+
+        self.add_effect(EffectData {
+            start_time: 0.5,
+            end_time: duration,
+            kind: EffectKind::Graphics(
+                EffectPosition::At(char_pos),
+                EffectGraphics::ParticleEmitter(ParticleEmitter::new(
+                    0.1..=0.1,
+                    ParticleEmitterKind::SpawnFromGround,
+                )),
+            ),
+        });
 
         let x_offset = 0.1;
         self.character_animations.push(CharacterAnimation::new(
@@ -2585,9 +2505,10 @@ impl GameGrid {
         self.character_animations
             .retain(|a| a.remaining_duration > 0.0);
 
-        if let Some((_ability_id, particle_group)) = &mut self.ability_cast_particle_group {
-            let char_pos = &self.characters[&particle_group.character_id].pos();
-            particle_group.update(*char_pos, elapsed);
+        if let Some((_ability_id, emitter)) = &self.ability_cast_particle_emitter {
+            let char_pos = self.active_char().pos_f32();
+            self.update_particle_emitter(&EffectPosition::At(char_pos), elapsed, 0.0, emitter);
+            //emitter.update(*char_pos, elapsed);
         }
 
         let camera_speed = 5.0;
@@ -3101,9 +3022,6 @@ impl GameGrid {
                 }
 
                 CharacterAnimationKind::MagicSparks { .. } => {
-                    // This is drawn separately
-                }
-                CharacterAnimationKind::ParticleGroup(..) => {
                     // This is drawn separately
                 }
                 CharacterAnimationKind::AttackCrosshairPreview { .. } => {
@@ -3704,22 +3622,24 @@ impl GameGrid {
 
         if let Some(ability) = is_casting {
             if self
-                .ability_cast_particle_group
+                .ability_cast_particle_emitter
                 .as_ref()
-                .map(|(ability_id, _group)| *ability_id != ability.id)
+                .map(|(ability_id, _emitter)| *ability_id != ability.id)
                 .unwrap_or(true)
             {
-                self.ability_cast_particle_group = Some((
+                self.ability_cast_particle_emitter = Some((
                     ability.id,
-                    ParticleGroup::calm(
-                        self.active_character_id,
-                        ability.audio_visuals.animation_color,
-                        ability.audio_visuals.charge_fx.unwrap().particle_shape,
+                    ParticleEmitter::new(
+                        0.5..=1.0,
+                        ParticleEmitterKind::CastingAbility {
+                            color: ability.audio_visuals.animation_color,
+                            shape: ability.audio_visuals.charge_fx.unwrap().particle_shape,
+                        },
                     ),
                 ));
             }
         } else {
-            self.ability_cast_particle_group = None;
+            self.ability_cast_particle_emitter = None;
         }
 
         let mouse_state = match ui_state {
@@ -3934,10 +3854,6 @@ impl GameGrid {
                     //cell_w * 0.25,
                 );
             }
-        }
-
-        if let Some((_ability_id, group)) = &self.ability_cast_particle_group {
-            self.draw_particle_group(group);
         }
 
         if let Some((char_id, range, indicator, acquisition)) = range_indicator {
@@ -5014,27 +4930,6 @@ impl GameGrid {
         self.draw_cornered_outline(self.character_screen_pos(character), WHITE, 5.0, 0.1, true);
     }
 
-    fn draw_particle_group(&self, group: &ParticleGroup) {
-        for particle in &group.particles {
-            let x = self.grid_x_f32_to_screen(particle.grid_x);
-            let y = self.grid_y_f32_to_screen(particle.grid_y);
-            let mut color = group.color;
-            color.3 = particle.alpha;
-            let r = particle.radius;
-            let line_color = Color::new(0.8, 0.8, 0.8, 0.3 + particle.alpha);
-            match group.shape {
-                ParticleShape::Circle => {
-                    draw_circle(x, y, r, color);
-                    draw_circle_lines(x, y, r, 1.0, line_color);
-                }
-                ParticleShape::Rect => {
-                    draw_rectangle(x - r, y - r, r * 2.0, r * 2.0, color);
-                    draw_rectangle_lines2(x - r, y - r, r * 2.0, r * 2.0, 2.0, line_color);
-                }
-            }
-        }
-    }
-
     fn determine_character_anticipation(
         &self,
         ui_state: &UiState,
@@ -5242,9 +5137,6 @@ impl GameGrid {
                             color,
                         );
                     }
-                }
-                CharacterAnimationKind::ParticleGroup(group) => {
-                    self.draw_particle_group(group);
                 }
                 CharacterAnimationKind::GatheringMagicFromAir { color } => {
                     let pos = self.character_screen_pos(&self.characters[&animation.character_id]);
@@ -6579,63 +6471,101 @@ impl GameGrid {
     ) {
         let grid_pos = pos.resolve(emitter_elapsed_ratio);
 
-        let speed = 1.5;
         let velocity: (f32, f32) = match pos {
             EffectPosition::StraightProjectile { from, to } => {
+                let speed = 1.5;
                 dbg!((from, to));
-                Vec2::from(*to) - Vec2::from(*from)
+                (Vec2::from(*to) - Vec2::from(*from)).clamp_length(speed, speed)
             }
+            EffectPosition::At(..) => Vec2::ZERO,
             unhandled => todo!("particle emitter velocity, unhandled: {:?}", unhandled),
         }
-        .clamp_length(speed, speed)
         .into();
 
-        let mut p = game_elapsed * particle_emitter.emission_rate;
-        while p >= 1.0 {
-            p -= 1.0;
+        let mut t_emission = particle_emitter.time_until_next_emission.get();
+        t_emission -= game_elapsed;
+
+        while t_emission <= 0.0 {
             self.spawn_particle(grid_pos, velocity, &particle_emitter);
+            t_emission += self
+                .rng
+                .borrow_mut()
+                .random_range(particle_emitter.emission_interval.clone());
         }
-        if self.rng.borrow_mut().random_bool(p.into()) {
-            self.spawn_particle(grid_pos, velocity, particle_emitter);
-        }
+        particle_emitter.time_until_next_emission.set(t_emission);
     }
 
     fn spawn_particle(
         &self,
-        grid_pos: (f32, f32),
-        velocity: (f32, f32),
+        mut grid_pos: (f32, f32),
+        mut velocity: (f32, f32),
         particle_emitter: &ParticleEmitter,
     ) {
         let mut rng = self.rng.borrow_mut();
-        let dx = velocity.0 + rng.random_range(-0.15..0.15);
-        let dy = velocity.1 + rng.random_range(-0.15..0.15);
-        let (dx, dy) = (0.0, 0.0);
-        let x = grid_pos.0 + rng.random_range(-0.3..0.3);
-        let y = grid_pos.1 + rng.random_range(-0.5..0.3);
+
+        let mut duration = rng.random_range(0.6..1.3);
+
+        let mut gravity = 0.0;
 
         let particle_kind = match particle_emitter.kind {
-            ParticleEmitterKind::CircleTest => ParticleKind::Circle {
+            ParticleEmitterKind::CircleTest => ParticleKind::Geometry {
                 color: DARKGRAY, //COL_RED_BRIGHTER.with_alpha(rng.random_range(0.4..0.7)),
                 alpha_change: rng.random_range(-1.6..-0.7),
                 luma_change: -0.8,
                 radius: rng.random_range(8.0..11.0),
                 radius_change: -rng.random_range(20.0..35.0),
+                shape: ParticleShape::Circle,
             },
+            ParticleEmitterKind::SpawnFromGround => {
+                grid_pos.0 += rng.random_range(-0.4..0.4);
+                velocity.0 += rng.random_range(-10.0..10.0);
+                velocity.1 -= rng.random_range(5.0..10.0);
+                gravity = 50.0;
+
+                ParticleKind::Geometry {
+                    color: BLACK,
+                    alpha_change: -rng.random_range(2.0..3.0),
+                    luma_change: 0.0,
+                    radius: rng.random_range(4.0..5.0),
+                    radius_change: 0.0,
+                    shape: ParticleShape::Circle,
+                }
+            }
+            ParticleEmitterKind::CastingAbility { color, shape } => {
+                velocity.1 -= rng.random_range(1.5..2.0);
+                duration = rng.random_range(1.0..1.5);
+                grid_pos.0 += rng.random_range(-1.3..1.3);
+                grid_pos.1 -= rng.random_range(0.5..1.2);
+                ParticleKind::Geometry {
+                    color: color.with_alpha(rng.random_range(0.8..1.0)),
+                    alpha_change: -rng.random_range(0.7..0.9),
+                    luma_change: 0.0,
+                    radius: rng.random_range(2.0..6.0),
+                    radius_change: 0.0,
+                    shape,
+                }
+            }
             ParticleEmitterKind::Flipbook {
                 id, texture_alpha, ..
-            } => ParticleKind::FlipBook {
-                animation: FlipbookAnimation::of(id),
-                frame_duration: 0.1,
-                texture_alpha,
-            },
+            } => {
+                grid_pos.0 += rng.random_range(-0.3..0.3);
+                grid_pos.1 += rng.random_range(-0.5..0.3);
+
+                ParticleKind::FlipBook {
+                    animation: FlipbookAnimation::of(id),
+                    frame_duration: 0.1,
+                    texture_alpha,
+                }
+            }
         };
 
-        self.particles.borrow_mut().push(NewParticle {
-            grid_pos: (x, y),
+        self.particles.borrow_mut().push(Particle {
+            grid_pos,
             age: 0.0,
-            duration: rng.random_range(0.6..1.3),
-            velocity: (dx, dy),
+            duration,
+            velocity,
             kind: particle_kind,
+            gravity,
         });
     }
 
@@ -7744,13 +7674,26 @@ pub enum EffectGraphics {
 
 #[derive(Debug)]
 pub struct ParticleEmitter {
-    emission_rate: f32,
+    emission_interval: std::ops::RangeInclusive<f32>,
+    time_until_next_emission: Cell<f32>,
     kind: ParticleEmitterKind,
+}
+
+impl ParticleEmitter {
+    fn new(emission_interval: std::ops::RangeInclusive<f32>, kind: ParticleEmitterKind) -> Self {
+        Self {
+            emission_interval,
+            time_until_next_emission: Default::default(),
+            kind,
+        }
+    }
 }
 
 #[derive(Debug)]
 pub enum ParticleEmitterKind {
     CircleTest,
+    CastingAbility { color: Color, shape: ParticleShape },
+    SpawnFromGround,
     Flipbook { texture_alpha: f32, id: FlipbookId },
 }
 
