@@ -56,7 +56,7 @@ impl SoundPlayer {
             (SoundId::ClickButton, 1.0, vec!["fl_low_click.ogg"]),
             (SoundId::DragEquipment, 1.0, vec!["click_2"]),
             (SoundId::DropEquipment, 1.0, vec!["click_3"]),
-            (SoundId::Explosion, 0.4, vec!["explosion"]),
+            (SoundId::Explosion, 0.2, vec!["explosion"]),
             (SoundId::ShieldBash, 1.5, vec!["fl_shield_bash.ogg"]),
             // Close enough
             (SoundId::Collision, 1.5, vec!["fl_shield_bash.ogg"]),

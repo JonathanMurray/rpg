@@ -2936,7 +2936,7 @@ impl CoreGame {
 
         let weapon = attacker.weapon(hand_type).unwrap();
         let flanking = is_target_flanked(attacker.pos(), defender);
-        let outcome = {
+        let mut outcome = {
             let mut dmg_weapon_override = None;
             let mut dmg_str = "  |<sword>| Damage: ".to_string();
             let mut dmg_calculation: i32;
@@ -3418,6 +3418,8 @@ impl CoreGame {
             }
         }
 
+        let mut extra_sound = None;
+
         if let Some(arrow) = used_arrow.as_ref() {
             if let Some(circle_effect) = &arrow.circle_effect {
                 // Need box pin to avoid
@@ -3441,6 +3443,16 @@ impl CoreGame {
                 let radius = area_target_outcomes.circle.unwrap().radius;
                 circle_outcome = Some((arrow.name, radius, area_target_outcomes.targets));
             }
+            extra_sound = arrow.resolve_sound;
+            if let Some(flipbook_id) = arrow.resolve_animation {
+                if let Some(existing) = outcome.visual_effect {
+                    println!(
+                        "WARN: Arrow overrides attack's visual effect: {:?}",
+                        existing
+                    );
+                }
+                outcome.visual_effect = Some(flipbook_id);
+            }
         }
 
         AttackedEvent {
@@ -3450,6 +3462,7 @@ impl CoreGame {
             detail_lines,
             circle_outcome,
             effective_armor_value: armor_value,
+            extra_sound,
         }
     }
 
@@ -4623,6 +4636,7 @@ pub struct AttackedEvent {
     pub detail_lines: Vec<String>,
     pub circle_outcome: Option<(&'static str, Range, Vec<DecoratedTargetOutcome>)>,
     effective_armor_value: u32,
+    pub extra_sound: Option<SoundId>,
 }
 
 pub enum IncludeCircleEffects {
@@ -9064,6 +9078,23 @@ pub struct Arrow {
     pub bonus_penetration: u32,
     pub on_damage_apply: Option<ApplyEffect>,
     pub circle_effect: Option<CircleEffect>,
+    pub resolve_sound: Option<SoundId>,
+    pub resolve_animation: Option<FlipbookId>,
+}
+
+impl Arrow {
+    pub const fn default() -> Self {
+        Self {
+            name: "",
+            description: "",
+            icon: EquipmentIconId::Undefined,
+            bonus_penetration: 0,
+            on_damage_apply: None,
+            circle_effect: None,
+            resolve_sound: None,
+            resolve_animation: None,
+        }
+    }
 }
 
 #[derive(Debug, Copy, Clone, PartialEq)]

@@ -594,26 +594,26 @@ pub const PENETRATING_ARROWS: Arrow = Arrow {
     description: "Bypasses |<value>3| of the target's |<shield>| armor.",
     icon: EquipmentIconId::PenetratingArrow,
     bonus_penetration: 3,
-    on_damage_apply: None,
-    circle_effect: None,
+    ..Arrow::default()
 };
 
 pub const BARBED_ARROWS: Arrow = Arrow {
     name: "Barbed arrows",
     description: "Inflicts |<value>3| |<keyword>Bleeding|.",
     icon: EquipmentIconId::BarbedArrow,
-    bonus_penetration: 0,
     on_damage_apply: Some(apply_condition_stacks(Condition::Bleeding, 3)),
-    circle_effect: None,
+    ..Arrow::default()
 };
 
 pub const COLD_ARROWS: Arrow = Arrow {
     name: "Cold arrows",
     description: "Inflicts |<keyword>Hindered|.",
     icon: EquipmentIconId::ColdArrow,
-    bonus_penetration: 0,
-    on_damage_apply: Some(apply_condition_rounds(Condition::Hindered, 1)),
-    circle_effect: None,
+    on_damage_apply: Some(apply_condition_rounds(Condition::Frosty, 1)),
+    // TODO better sound?
+    resolve_sound: Some(SoundId::NoisyCrash),
+    resolve_animation: Some(FlipbookId::IceGlitter),
+    ..Arrow::default()
 };
 
 pub const FIRE_ARROWS: Arrow = Arrow {
@@ -621,8 +621,6 @@ pub const FIRE_ARROWS: Arrow = Arrow {
     description:
         "Deals |<value>2| |<fire>|fire damage in a small area and sets the ground on fire.",
     icon: EquipmentIconId::FireArrow,
-    bonus_penetration: 0,
-    on_damage_apply: None,
     circle_effect: Some(CircleEffect::new(
         Range::Melee,
         TargetAcquisition::Any,
@@ -632,6 +630,8 @@ pub const FIRE_ARROWS: Arrow = Arrow {
         }),
         Some(Surface::Fire),
     )),
+    resolve_sound: Some(SoundId::Burning),
+    ..Arrow::default()
 };
 
 pub const EXPLODING_ARROWS: Arrow = Arrow {
@@ -639,9 +639,6 @@ pub const EXPLODING_ARROWS: Arrow = Arrow {
     description:
         "Deals |<value>3| |<fire>|fire damage in an area and |<keyword>Pushes| targets back.",
     icon: EquipmentIconId::ExplodingArrow,
-    bonus_penetration: 0,
-    on_damage_apply: None,
-
     circle_effect: Some(CircleEffect::new(
         Range::Tenths(35),
         TargetAcquisition::Any,
@@ -653,6 +650,8 @@ pub const EXPLODING_ARROWS: Arrow = Arrow {
         }),
         None,
     )),
+    resolve_sound: Some(SoundId::Explosion),
+    ..Arrow::default()
 };
 
 pub const ARCANE_RING: Trinket = Trinket {
@@ -2414,7 +2413,7 @@ pub const FIRE_BOLT: Ability = Ability {
         charge_fx: Some(AbilityChargeFx {
             particle_shape: ParticleShape::Circle,
         }),
-        circle_center_target_effect: Some((FlipbookId::Fire, 0.5)),
+        circle_center_target_effect: Some((FlipbookId::Poof, 0.5)),
         ..AudioVisuals::default()
     },
 };

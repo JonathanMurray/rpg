@@ -832,12 +832,6 @@ impl Drawable for PlayerCharacterPortrait {
 
             draw_rectangle_lines2(x + m, y + m, w - m * 2.0, h - m * 2.0, 1.0, COL_GOLD);
             if is_mouse_button_pressed(MouseButton::Left) {
-                println!(
-                    "Set portrait has been clicked mouse={:?}, {},{}",
-                    (mouse_x, mouse_y),
-                    x,
-                    y
-                );
                 self.has_been_clicked.set(true);
             }
         }

@@ -2329,6 +2329,10 @@ impl UserInterface {
 
         let start_time = attack_index as f32 * 0.13;
 
+        if let Some(sound_id) = event.extra_sound {
+            self.sound_player.schedule(sound_id, start_time);
+        }
+
         let target_pos = self.characters.get(target).pos();
 
         let attacker = self.characters.get(attacker_id);

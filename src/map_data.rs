@@ -651,7 +651,7 @@ pub fn make_test_archer(party: &Rc<Party>) -> Character {
         Attributes::new(3, 5, 3, 3),
         (1, 10),
     );
-    test_archer.set_weapon(HandType::MainHand, CHEAT_BOW);
+    test_archer.set_weapon(HandType::MainHand, BOW);
     test_archer.armor_piece.set(Some(SHIRT));
     test_archer
         .arrows
@@ -660,7 +660,7 @@ pub fn make_test_archer(party: &Rc<Party>) -> Character {
         &EXPLODING_ARROWS,
         2,
     )));
-    test_archer.try_gain_equipment(EquipmentEntry::Arrows(ArrowStack::new(&FIRE_ARROWS, 2)));
+    test_archer.try_gain_equipment(EquipmentEntry::Arrows(ArrowStack::new(&COLD_ARROWS, 2)));
     test_archer.health.lose(10);
 
     test_archer.try_gain_equipment(EquipmentEntry::Consumable(HEALTH_POTION));

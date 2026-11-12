@@ -87,7 +87,7 @@ impl Keyword {
                 "|<range>| Distance: |<value>x| |<faded>(resisted by |<toughness>||<stat>Toughness|<faded>)|\n|<trigger>On collision:| take |<value>1| damage per remaining distance.".to_string()
             }
             Keyword::StrongWeak => {
-                "Modified damage or effectiveness, triggered by certain |<mixed_dice>| dice outcomes.\n|<trigger>16 or higher:| |<value>+50%|.\n<trigger>5 or lower:| |<value>-50%|.".to_string()
+                "Modified damage or effectiveness, triggered by certain |<mixed_dice>| dice outcomes.\n|<strong_hit>| |<trigger>16 or higher:| |<value>+50%|.\n|<weak_hit>| |<trigger>5 or lower:| |<value>-50%|.".to_string()
             }
             Keyword::Crit => {
                 "|<value>+75%| damage or effectiveness.\nTriggers when |<mixed_dice>| dice roll is |<value>20| (before modifiers).".to_string()

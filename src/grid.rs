@@ -2183,7 +2183,8 @@ impl GameGrid {
         if let Some(ability) = ability {
             if let Some((effect_id, duration)) = ability.audio_visuals.circle_center_target_effect {
                 self.animate_flipbook_at_pos(
-                    (circle.center.0 as f32 + 0.5, circle.center.1 as f32 + 0.5),
+                    // Chest height
+                    (circle.center.0 as f32 + 0.5, circle.center.1 as f32 - 0.5),
                     duration,
                     effect_id,
                 );

@@ -284,9 +284,7 @@
   },
   "decorations": {},
   "surfaces": {},
-  "control_points": {
-    "(19, 22)": "Spawn"
-  },
+  "control_points": {},
   "characters": [
     {
       "type_": "Enslaved",
@@ -314,6 +312,28 @@
       "type_": "SkeletonLeader",
       "pos": [
         19,
+        22
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Alice",
+      "pos": [
+        10,
+        16
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Bob",
+      "pos": [
+        16,
         22
       ],
       "health": null,
