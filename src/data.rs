@@ -2544,7 +2544,7 @@ pub const LIGHTNING_BOLT: Ability = Ability {
     roll: Some(AbilityRollType::Spell),
 
     target: AbilityTarget::Line {
-        range: Range::f32(12.0),
+        range: Range::f32(12.5),
         area_effect: AreaEffect {
             acquisition: TargetAcquisition::Any,
             target_effect: AbilityTargetEffect::Spell(SpellTargetEffect {

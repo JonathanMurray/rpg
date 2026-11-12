@@ -129,6 +129,16 @@ impl TopCharacterPortraits {
         }
     }
 
+    pub fn update(&self, elapsed: f32) {
+        for portrait in self.portraits.values() {
+            portrait.borrow_mut().update(elapsed);
+        }
+    }
+
+    pub fn size(&self) -> (f32, f32) {
+        self.row.size()
+    }
+
     pub fn draw(&self, x: f32, y: f32) -> Option<CharacterId> {
         self.row.draw(x, y);
 
@@ -141,6 +151,13 @@ impl TopCharacterPortraits {
         }
 
         hovered_character_id
+    }
+
+    pub fn set_dying(&mut self, char_ids: &[CharacterId], duration: f32) {
+        for char_id in char_ids {
+            let portrait: &Rc<RefCell<TopCharacterPortrait>> = self.portraits.get(char_id).unwrap();
+            portrait.borrow_mut().dying_progress = Some((0.0, duration));
+        }
     }
 
     pub fn remove_dead(&mut self) {
@@ -159,6 +176,8 @@ struct TopCharacterPortrait {
     texture_size: Rc<RefCell<(f32, f32)>>,
     is_hovered: Cell<bool>,
     font: Font,
+    dying_progress: Option<(f32, f32)>,
+    y_offset: Cell<f32>,
 }
 
 impl TopCharacterPortrait {
@@ -181,12 +200,21 @@ impl TopCharacterPortrait {
             texture_size,
             is_hovered: Cell::new(false),
             font,
+            dying_progress: Default::default(),
+            y_offset: Default::default(),
+        }
+    }
+
+    fn update(&mut self, elapsed: f32) {
+        if let Some((dying_progress, _duration)) = self.dying_progress.as_mut() {
+            *dying_progress += elapsed;
         }
     }
 }
 
 impl Drawable for TopCharacterPortrait {
-    fn draw(&self, x: f32, y: f32) {
+    fn draw(&self, x: f32, mut y: f32) {
+        y += self.y_offset.get();
         let (w, h) = self.size();
         let (portrait_w, portrait_h) = self.container.children[0].size();
         let bg_texture = if self.character.player_controlled() {
@@ -205,7 +233,45 @@ impl Drawable for TopCharacterPortrait {
             },
         );
         self.container.draw(x + self.padding, y + self.padding);
-        draw_rectangle_lines2(x, y, w, h, 2.0, LIGHTGRAY);
+
+        let shown_as_dying = self
+            .dying_progress
+            .map(|(progress, _duration)| progress > 0.1)
+            .unwrap_or(false);
+
+        if shown_as_dying {
+            draw_rectangle(x, y, w, h, Color::new(1.0, 1.0, 1.0, 0.3));
+        } else if !self.character.health.is_at_max() {
+            let margin = 1.0;
+            let damage_w = w - margin * 2.0;
+            let damage_h = (h - margin * 2.0) * (1.0 - self.character.health.ratio());
+            let x0 = x + margin;
+            let y0 = y + margin;
+            draw_rectangle(x0, y0, damage_w, damage_h, Color::new(0.3, 0.0, 0.0, 0.5));
+            draw_line(
+                x0,
+                y0 + damage_h,
+                x0 + damage_w,
+                y0 + damage_h,
+                3.0,
+                Color::new(0.6, 0.0, 0.0, 0.6),
+            );
+        }
+
+        if self.character.has_taken_a_turn_this_round.get() {
+            draw_rectangle(x, y, w, h, Color::new(0.0, 0.0, 0.0, 0.3));
+        }
+
+        let margin = 1.0;
+        draw_rectangle_lines2(
+            x + margin,
+            y + margin,
+            w - margin * 2.0,
+            h - margin * 2.0,
+            2.0,
+            LIGHTGRAY,
+        );
+        draw_rectangle_lines2(x, y, w, h, 2.0, GRAY);
 
         let x0 = x + (w - portrait_w) / 2.0;
 
@@ -237,23 +303,6 @@ impl Drawable for TopCharacterPortrait {
             );
         }
 
-        if !self.character.health.is_at_max() {
-            let margin = 1.0;
-            let damage_w = w - margin * 2.0;
-            let damage_h = (h - margin * 2.0) * (1.0 - self.character.health.ratio());
-            let x0 = x + margin;
-            let y0 = y + margin;
-            draw_rectangle(x0, y0, damage_w, damage_h, Color::new(0.3, 0.0, 0.0, 0.5));
-            draw_line(
-                x0,
-                y0 + damage_h,
-                x0 + damage_w,
-                y0 + damage_h,
-                3.0,
-                Color::new(0.6, 0.0, 0.0, 0.6),
-            );
-        }
-
         if self.character.is_part_of_active_group.get() && !self.character.player_controlled() {
             let font_size = 12;
             let font_scale = 1.3;
@@ -280,7 +329,33 @@ impl Drawable for TopCharacterPortrait {
     }
 
     fn size(&self) -> (f32, f32) {
-        *self.texture_size.borrow_mut() = if self.character.is_part_of_active_group.get() {
+        *self.texture_size.borrow_mut() = if let Some((progress, duration)) = self.dying_progress {
+            let up_start = 0.3 * duration;
+            let up_duration = 0.5 * duration;
+            let shrink_start = up_start + up_duration;
+            let shrink_duration = duration - shrink_start;
+
+            let mut hor_progress = 0.0;
+            let mut vert_progress = 0.0;
+
+            if progress < up_start {
+                // ...
+            } else if progress < up_start + up_duration {
+                let up_progress = (progress - up_start) / up_duration;
+                // Start slowly, then accelerate
+                vert_progress = up_progress.powf(2.0);
+            } else {
+                vert_progress = 1.0;
+                let shrink_progress = (progress - shrink_start) / shrink_duration;
+                // Start slowly, then accelerate
+                hor_progress = shrink_progress.powf(2.0);
+            }
+
+            let (w, h) = (56.0, 70.0);
+            self.y_offset.set(-h * vert_progress * 1.5);
+
+            (w * (1.0 - hor_progress), h)
+        } else if self.character.is_part_of_active_group.get() {
             (64.0, 80.0)
         } else {
             (56.0, 70.0)

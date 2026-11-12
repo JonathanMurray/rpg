@@ -828,7 +828,11 @@ impl UserInterface {
             screen_height() - 30.0,
         );
 
-        let hovered_character_id = self.top_character_portraits.draw(0.0, 0.0);
+        let top_char_portraits_w = self.top_character_portraits.size().0;
+
+        let hovered_character_id = self
+            .top_character_portraits
+            .draw(screen_width() / 2.0 - top_char_portraits_w / 2.0, 20.0);
         self.game_grid.set_hovered_portrait(hovered_character_id);
         if let Some(id) = hovered_character_id {
             if self.characters.get(id).player_controlled()
@@ -894,7 +898,7 @@ impl UserInterface {
         self.log.draw_tooltips(log_x, log_y);
 
         self.target_ui
-            .draw(screen_width() - self.target_ui.size().0 - 10.0, 10.0);
+            .draw(screen_width() - self.target_ui.size().0 - 40.0, 40.0);
 
         if is_key_pressed(KeyCode::A) {
             self.character_sheet_toggle.toggle_shown();
@@ -1667,7 +1671,10 @@ impl UserInterface {
                 );
             }
             GameEvent::CharactersDying { characters } => {
-                self.animation_stopwatch.set_to_at_least(0.5);
+                let duration = 0.5;
+                self.top_character_portraits
+                    .set_dying(&characters, duration);
+                self.animation_stopwatch.set_to_at_least(duration);
             }
             GameEvent::CharactersDied {
                 characters,
@@ -2567,6 +2574,8 @@ impl UserInterface {
             usability_problem,
             elapsed,
         );
+
+        self.top_character_portraits.update(elapsed);
 
         let popup_outcome = self.activity_popup.update();
 
