@@ -492,24 +492,17 @@ fn base_action_tooltip(base_action: &BaseAction, character: Option<&Character>) 
         BaseAction::ChangeEquipment => Tooltip {
             header: "Equip/unequip".to_string(),
             description: Some(Cow::Borrowed(
-                "Equip something from your inventory, or unequip something you're wearing.",
+                "Equip something from your inventory, or unequip something.",
             )),
             ..Default::default()
         },
         BaseAction::UseConsumable => Tooltip {
             header: "Use consumable".to_string(),
             description: Some(Cow::Borrowed(
-                "Use a consumable from your inventory (e.g. a potion).",
+                "Use something from your inventory (e.g. a potion).",
             )),
             ..Default::default()
         },
-        /*
-        BaseAction::ToggleQuickActions => Tooltip {
-            header: "Quick actions".to_string(),
-            description: Some("Spend stamina |<stamina>| on inventory management, instead of AP."),
-            ..Default::default()
-        },
-         */
     }
 }
 
@@ -1415,7 +1408,7 @@ impl Drawable for ActionButton {
                 y + h - bottom_row_h_pad - ap_row_size.1,
             );
             if let Some(text) = &self.bottom_resource_text {
-                text.draw(x + w - text.size().0, y + h - text.size().1);
+                text.draw(x + w - text.size().0, y + h - text.size().1 - 3.0);
             }
         }
 

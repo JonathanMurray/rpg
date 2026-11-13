@@ -34,6 +34,7 @@ use crate::resources::{
 };
 use crate::sounds::{SoundId, SoundPlayer};
 use crate::stats_ui::{build_character_stats_table, CharacterStatsTable};
+use crate::util::COL_TEXT_REGULAR;
 use crate::{
     action_button::ActionButton,
     base_ui::{Align, Container, ContainerScroll, Element, LayoutDirection, Style, TextLine},
@@ -454,6 +455,8 @@ pub fn build_spell_book(
         rotate_quarters: 3,
     };
 
+    let btn_header_col = COL_TEXT_REGULAR;
+
     if !reaction_buttons.is_empty() {
         let row = buttons_row(
             reaction_buttons
@@ -465,7 +468,7 @@ pub fn build_spell_book(
         spell_book.children.push(Element::Text(TextLine::new(
             "Reactions",
             16,
-            WHITE,
+            btn_header_col,
             Some(simple_font.clone()),
         )));
         spell_book.children.push(row);
@@ -475,7 +478,7 @@ pub fn build_spell_book(
         spell_book.children.push(Element::Text(TextLine::new(
             "Attack",
             16,
-            WHITE,
+            btn_header_col,
             Some(simple_font.clone()),
         )));
 
@@ -496,7 +499,7 @@ pub fn build_spell_book(
         spell_book.children.push(Element::Text(TextLine::new(
             ability.name,
             16,
-            WHITE,
+            btn_header_col,
             Some(simple_font.clone()),
         )));
 
@@ -522,7 +525,7 @@ pub fn build_spell_book(
         spell_book.children.push(Element::Text(TextLine::new(
             "Passives",
             16,
-            WHITE,
+            btn_header_col,
             Some(simple_font.clone()),
         )));
         spell_book.children.push(row);

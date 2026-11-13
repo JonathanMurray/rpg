@@ -9,6 +9,7 @@ use macroquad::{
 use crate::{
     base_ui::{Align, Checkbox, Container, Element, LayoutDirection, Style, TextLine},
     sounds::SoundPlayer,
+    util::COL_TEXT_REGULAR,
 };
 
 pub fn build_settings(
@@ -18,6 +19,7 @@ pub fn build_settings(
     faster_movement: Rc<Cell<bool>>,
     slow_motion: Rc<Cell<bool>>,
 ) -> Container {
+    let text_color = COL_TEXT_REGULAR;
     Container {
         layout_dir: LayoutDirection::Vertical,
         align: Align::Center,
@@ -42,7 +44,7 @@ pub fn build_settings(
                             Element::Text(TextLine::new(
                                 "Sound",
                                 16,
-                                WHITE,
+                                text_color,
                                 Some(simple_font.clone()),
                             )),
                             Element::Box(Box::new(Checkbox::new(
@@ -62,7 +64,7 @@ pub fn build_settings(
                             Element::Text(TextLine::new(
                                 "Faster movement |<faded>[F]|",
                                 16,
-                                WHITE,
+                                text_color,
                                 Some(simple_font.clone()),
                             )),
                             Element::Box(Box::new(Checkbox::new(
@@ -82,7 +84,7 @@ pub fn build_settings(
                             Element::Text(TextLine::new(
                                 "Slow-motion |<faded>[S]|",
                                 16,
-                                WHITE,
+                                text_color,
                                 Some(simple_font.clone()),
                             )),
                             Element::Box(Box::new(Checkbox::new(

@@ -379,7 +379,7 @@ pub fn draw_tooltip(
     let text_params = TextParams {
         font: Some(font),
         font_size,
-        color: WHITE,
+        color: COL_TEXT_REGULAR,
         ..Default::default()
     };
 

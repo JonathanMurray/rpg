@@ -312,16 +312,17 @@ impl Drawable for TopCharacterPortrait {
                 font_size,
                 font_scale,
             );
+            let params = TextParams {
+                font: Some(&self.font),
+                font_size,
+                font_scale,
+                ..Default::default()
+            };
             draw_text_crisp(
                 &self.character.name,
                 x + w / 2.0 - dim.width / 2.0,
                 y + h + 24.0,
-                TextParams {
-                    font: Some(&self.font),
-                    font_size,
-                    font_scale,
-                    ..Default::default()
-                },
+                params,
             );
         }
 
@@ -378,7 +379,7 @@ impl CharacterSheetToggle {
     pub fn new(font: Font, font_size: u16, sound_player: SoundPlayer) -> Self {
         CharacterSheetToggle {
             shown: Cell::new(false),
-            text_line: TextLine::new("Character (A)", font_size, WHITE, Some(font)),
+            text_line: TextLine::new("Character (A)", font_size, COL_TEXT_REGULAR, Some(font)),
             padding: 7.0,
             sound_player,
             is_hovered: Cell::new(false),
@@ -560,9 +561,9 @@ impl PlayerPortraits {
                 .may_show_end_turn_button
                 .set(may_show_end_turn_button);
             let text_color = if may_show_end_turn_button {
-                WHITE
+                COL_TEXT_REGULAR
             } else {
-                GRAY
+                DARKGRAY
             };
             portrait.end_turn_text.set_color(text_color);
         }
@@ -675,9 +676,6 @@ impl PlayerCharacterPortrait {
         portrait: PortraitId,
         sound_player: SoundPlayer,
     ) -> Self {
-        //let mut text = TextLine::new(&character.name, 20, WHITE, Some(font.clone()));
-        //text.set_depth(BLACK, 2.0);
-
         let mut status_rects = vec![];
         let mut status_elements = vec![];
         for _ in 0..6 {
@@ -706,8 +704,9 @@ impl PlayerCharacterPortrait {
         });
 
         let font_size = 12;
-        let done_text = TextLine::new("Done", font_size, LIGHTGRAY, Some(font.clone()));
-        let end_turn_text = TextLine::new("End turn", font_size, WHITE, Some(font.clone()));
+        let done_text = TextLine::new("Done", font_size, COL_TEXT_REGULAR, Some(font.clone()));
+        let end_turn_text =
+            TextLine::new("End turn", font_size, COL_TEXT_REGULAR, Some(font.clone()));
 
         let mut self_ = Self {
             character: Rc::clone(character),
@@ -1001,10 +1000,13 @@ impl Log {
         //let font_size = 12;
         // TODO Support setting max width for TextLine, and having it line-wrap to fit inside the given width
         let mut text_line = match style {
-            LogStyle::Regular => {
-                TextLine::new(text, font_size, WHITE, Some(self.simple_font.clone()))
-                    .with_padding(3.0, 3.0)
-            }
+            LogStyle::Regular => TextLine::new(
+                text,
+                font_size,
+                COL_TEXT_REGULAR,
+                Some(self.simple_font.clone()),
+            )
+            .with_padding(3.0, 3.0),
             LogStyle::RoundStart => {
                 let mut line = TextLine::new(text, 12, WHITE, Some(self.big_font.clone()))
                     .with_depth(BLACK, 1.0)
@@ -1037,8 +1039,12 @@ impl Log {
                 children: details
                     .iter()
                     .map(|s| {
-                        let mut text =
-                            TextLine::new(s, font_size, WHITE, Some(self.simple_font.clone()));
+                        let mut text = TextLine::new(
+                            s,
+                            font_size,
+                            COL_TEXT_REGULAR,
+                            Some(self.simple_font.clone()),
+                        );
                         text.set_padding(3.0, 3.0);
                         text.set_forced_offset_y(11.0);
                         //text.set_min_height(20.0);
@@ -1539,14 +1545,17 @@ impl LabelledResourceBar {
         let value_text = Rc::new(RefCell::new(TextLine::new(
             "".to_string(),
             12,
-            WHITE,
+            COL_TEXT_REGULAR,
             Some(font.clone()),
         )));
         let cloned_value_text = Rc::clone(&value_text);
-        //let label_text = TextLine::new("|<heart>|", 16, WHITE, Some(font.clone()));
 
-        let symbol_text_line =
-            TextLine::new(format!(" |{}|", symbol), 12, WHITE, Some(font.clone()));
+        let symbol_text_line = TextLine::new(
+            format!(" |{}|", symbol),
+            12,
+            COL_TEXT_REGULAR,
+            Some(font.clone()),
+        );
 
         let list = Container {
             layout_dir: LayoutDirection::Horizontal,

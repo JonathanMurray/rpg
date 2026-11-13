@@ -277,12 +277,14 @@ impl TextLine {
         color: Color,
         font: Option<Font>,
     ) -> Self {
+        /*
         let color = if color == WHITE {
             // TODO don't override like this
             COL_BRIGHT
         } else {
             color
         };
+         */
         let mut this = Self {
             size: (0.0, 0.0),
             string: string.into(),
@@ -724,7 +726,6 @@ fn consume_prefix_tag(tag: &str, part: &mut &str) -> bool {
 pub fn draw_text_crisp(text: &str, x: f32, y: f32, params: TextParams) -> TextDimensions {
     // Drawing at non-integer coordinates cause blurry text
     draw_text_ex(text, x.floor(), y.floor(), params)
-    //draw_text_ex(text, x, y, params)
 }
 
 #[derive(Clone, Default)]

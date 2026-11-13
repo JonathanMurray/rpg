@@ -2578,7 +2578,7 @@ pub const KILL: Ability = Ability {
 
     description: "Kill all enemies.",
     icon: IconId::CarefulAim,
-    action_point_cost: 1,
+    action_point_cost: 0,
     mana_cost: 0,
     stamina_cost: 0,
     requirement: None,
