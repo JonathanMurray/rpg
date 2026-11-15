@@ -4,8 +4,11 @@ use std::{
     sync::{LazyLock, OnceLock},
 };
 
-use macroquad::color::{
-    Color, BLACK, BLUE, BROWN, DARKGRAY, GRAY, GREEN, LIME, PURPLE, RED, SKYBLUE, WHITE, YELLOW,
+use macroquad::{
+    color::{
+        Color, BLACK, BLUE, BROWN, DARKGRAY, GRAY, GREEN, LIME, PURPLE, RED, SKYBLUE, WHITE, YELLOW,
+    },
+    miniquad::conf::Icon,
 };
 
 use crate::{
@@ -275,14 +278,13 @@ pub const HUNGERING_BLADE: Weapon = Weapon {
         description:
             "Spend your |<keyword>Captured souls| for |<value>2| additional damage per stack",
         icon: IconId::Banshee,
-        action_point_cost: 0,
-        mana_cost: 0,
         stamina_cost: 1,
         weapon_requirement: Some(WeaponType::Melee),
         effect: AttackEnhancementEffect {
             bonus_damage_per_self_condition: Some((Condition::HungeringBladeSouls, 2)),
             ..AttackEnhancementEffect::default()
         },
+        ..AttackEnhancement::default()
     }),
     on_damage: Some(AttackHitEffect::ApplySelf(ApplyEffect::Condition(
         ApplyCondition {
@@ -859,7 +861,7 @@ pub const CHANGE_STANCE: LazyLock<&'static Ability> = LazyLock::new(|| {
         description: "Enter a new stance. Can be performed once per turn.",
         icon: IconId::Stances,
         once_per_turn: true,
-        sub_abilities: &[&STANCE_FURY, &STANCE_BULWARK],
+        sub_abilities: &[&STANCE_FURY, &STANCE_BULWARK, &STANCE_AGGRESSIVE],
         target: AbilityTarget::None {
             self_effect: None,
             self_circle: None,
@@ -876,40 +878,57 @@ pub const CHANGE_STANCE: LazyLock<&'static Ability> = LazyLock::new(|| {
     })
 });
 
-pub const STANCE_FURY: Ability = Ability {
-    id: AbilityId::ChangeStance,
-    name: "Fury",
-    description: "Enter |<keyword>Fury stance|. Only one stance can be active at any time.",
-    icon: IconId::Rage,
-    once_per_turn: true,
-    target: self_buff_target(&[ApplyEffect::EnterStance(Stance::Fury)]),
-    audio_visuals: AudioVisuals {
-        target_reaction: AbilityVisualReaction::Enjoy,
-        ..AudioVisuals::default()
-    },
-    ..Ability::default()
-};
+pub const STANCE_FURY: Ability = stance_ability(
+    "Fury",
+    "Enter |<keyword>Fury stance|.",
+    IconId::Rage,
+    &[ApplyEffect::EnterStance(Stance::Fury)],
+);
 
-pub const STANCE_BULWARK: Ability = Ability {
-    id: AbilityId::ChangeStance,
-    name: "Bulwark",
-    description: "Enter |<keyword>Bulwark stance|. Only one stance can be active at any time.",
-    icon: IconId::Block,
-    once_per_turn: true,
-    target: self_buff_target(&[ApplyEffect::EnterStance(Stance::Bulwark)]),
-    audio_visuals: AudioVisuals {
-        target_reaction: AbilityVisualReaction::Enjoy,
-        ..AudioVisuals::default()
-    },
-    ..Ability::default()
-};
+pub const STANCE_BULWARK: Ability = stance_ability(
+    "Bulwark",
+    "Enter |<keyword>Bulwark stance|.",
+    IconId::Block,
+    &[ApplyEffect::EnterStance(Stance::Bulwark)],
+);
 
-const fn self_buff_target(on_hit: &'static [ApplyEffect]) -> AbilityTarget {
+pub const STANCE_AGGRESSIVE: Ability = stance_ability(
+    "Aggressive",
+    "Gain |<value>3| |<boot>| movement, and enter |<keyword>Aggressive stance|.",
+    IconId::MeleeAttack,
+    &[
+        ApplyEffect::GainMovement(3),
+        ApplyEffect::EnterStance(Stance::Aggressive),
+    ],
+);
+
+const fn stance_ability(
+    name: &'static str,
+    description: &'static str,
+    icon: IconId,
+    apply_effects: &'static [ApplyEffect],
+) -> Ability {
+    Ability {
+        id: AbilityId::ChangeStance,
+        name,
+        description,
+        icon,
+        once_per_turn: true,
+        target: self_buff_target(apply_effects),
+        audio_visuals: AudioVisuals {
+            target_reaction: AbilityVisualReaction::Enjoy,
+            ..AudioVisuals::default()
+        },
+        ..Ability::default()
+    }
+}
+
+const fn self_buff_target(apply_effects: &'static [ApplyEffect]) -> AbilityTarget {
     AbilityTarget::None {
         self_effect: Some(AbilityTargetEffect::Spell(SpellTargetEffect {
             defense_type: None,
             damage: None,
-            on_hit,
+            on_hit: apply_effects,
             environment_effect: None,
         })),
         self_circle: None,
@@ -1069,18 +1088,30 @@ pub const MEDIUM_SHIELD: Shield = Shield {
     weight: 3,
 };
 
-pub const QUICK: AttackEnhancement = AttackEnhancement {
-    name: "Quick strike",
-    description: "", //"Strike more quickly",
-    icon: IconId::QuickStrike,
-    stamina_cost: 2,
-    weapon_requirement: Some(WeaponType::Melee),
-    effect: AttackEnhancementEffect {
-        action_point_discount: 1,
-        ..AttackEnhancementEffect::default()
-    },
-    ..AttackEnhancement::default()
-};
+static QUICK: OnceLock<AttackEnhancement> = OnceLock::new();
+pub fn quick_attack() -> &'static AttackEnhancement {
+    let required_cond = Condition::StanceAggressive;
+    let ap_discount = 1;
+
+    QUICK.get_or_init(|| AttackEnhancement {
+        name: "Quick strike",
+        description: format!(
+            "While in {}, attack for |<value>{}| less |<ap>| AP.",
+            required_cond.name_with_icon(),
+            ap_discount
+        )
+        .leak(),
+        icon: IconId::QuickStrike,
+        stamina_cost: 2,
+        weapon_requirement: Some(WeaponType::Melee),
+        condition_requirement: Some(required_cond),
+        effect: AttackEnhancementEffect {
+            action_point_discount: ap_discount,
+            ..AttackEnhancementEffect::default()
+        },
+        ..AttackEnhancement::default()
+    })
+}
 
 pub const SMITE: AttackEnhancement = AttackEnhancement {
     name: "Smite",

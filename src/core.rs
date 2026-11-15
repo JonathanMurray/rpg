@@ -15,7 +15,7 @@ use crate::bot::BotBehaviour;
 use crate::core::AppliedEffect::GainedActionPoints;
 use crate::d20::{roll_d20_with_advantage, DiceRollBonus};
 
-use crate::data::PassiveSkill;
+use crate::data::{quick_attack, PassiveSkill};
 use crate::game_ui_connection::{ActionOrSwitchTo, GameUserInterfaceConnection, QuitEvent};
 use crate::grid::{ControlPoint, ParticleShape};
 use crate::init_fight_map::GameInitState;
@@ -706,7 +706,6 @@ impl CoreGame {
                 enhancements,
                 target,
             } => {
-                //let attacker = self.active_character();
                 let attacker = self.characters.get_rc(self.active_character_id);
                 let defender = self.characters.get_rc(target);
 
@@ -721,7 +720,7 @@ impl CoreGame {
                         != ActionReach::No
                 );
 
-                let mut action_point_cost = attacker.weapon(hand).unwrap().action_point_cost as i32;
+                let mut action_point_cost = attacker.attack_action_point_cost(hand) as i32;
 
                 for enhancement in &enhancements {
                     action_point_cost += enhancement.action_point_cost as i32;
@@ -1508,7 +1507,15 @@ impl CoreGame {
                     format!("  |{}| gained no mana", receiver.name_tag())
                 }
             }
-
+            ApplyEffect::GainMovement(n) => {
+                if n > 0 {
+                    receiver.gain_movement(n as f32);
+                    actual_effect = Some(AppliedEffect::GainedMovement(n));
+                    format!("  |{}| gained {} movement", receiver.name_tag(), n)
+                } else {
+                    format!("  |{}| gained no movement", receiver.name_tag())
+                }
+            }
             ApplyEffect::LoseHealth(n, source, damage_type) => {
                 if n > 0 {
                     let lost = self.character_lose_health(receiver, n, None);
@@ -1616,8 +1623,7 @@ impl CoreGame {
     }
 
     fn character_enter_stance(&self, stance: Stance, character: &Character) -> String {
-        let stances = [Stance::Fury, Stance::Bulwark];
-        for s in stances {
+        for s in Stance::all() {
             character.lose_condition(s.condition());
         }
         let did_receive = character.receive_condition(stance.condition(), None, None);
@@ -3863,6 +3869,7 @@ fn modify_effect_by_hit_type(
         ApplyEffect::GainMana(ref mut n) => modify(n),
         ApplyEffect::LoseHealth(ref mut n, ..) => modify(n),
         ApplyEffect::GainHealth(ref mut n) => modify(n),
+        ApplyEffect::GainMovement(ref mut n) => modify(n),
         ApplyEffect::Condition(ref mut apply_condition) => {
             if let Some(stacks) = &mut apply_condition.stacks {
                 modify(stacks);
@@ -5050,6 +5057,7 @@ pub enum AppliedEffect {
     GainedHealth(u32),
     GainedStamina(u32),
     GainedMana(u32),
+    GainedMovement(u32),
     GainedCondition(ApplyCondition),
     EnteredStance(Stance),
     LostCondition {
@@ -5069,6 +5077,7 @@ impl AppliedEffect {
             AppliedEffect::GainedHealth(_) => true,
             AppliedEffect::GainedStamina(_) => true,
             AppliedEffect::GainedMana(_) => true,
+            AppliedEffect::GainedMovement(..) => true,
             AppliedEffect::GainedCondition(apply_condition) => {
                 apply_condition.condition.is_positive()
             }
@@ -5093,6 +5102,7 @@ impl AppliedEffect {
             ApplyEffect::GainHealth(n) => Self::GainedHealth(n),
             ApplyEffect::GainStamina(n) => Self::GainedStamina(n),
             ApplyEffect::GainMana(n) => Self::GainedMana(n),
+            ApplyEffect::GainMovement(n) => Self::GainedMovement(n),
             ApplyEffect::Condition(apply_condition) => Self::GainedCondition(apply_condition),
             ApplyEffect::LoseCondition { condition } => Self::LostCondition { condition },
             ApplyEffect::Pushed(n) => Self::WasPushed(n),
@@ -5110,6 +5120,7 @@ pub enum ApplyEffect {
     GainHealth(u32),
     GainStamina(u32),
     GainMana(u32),
+    GainMovement(u32),
     Condition(ApplyCondition),
     EnterStance(Stance),
     LoseCondition { condition: Condition },
@@ -5134,6 +5145,7 @@ impl ApplyEffect {
             ApplyEffect::GainHealth(n) => *n *= factor,
             ApplyEffect::GainStamina(n) => *n *= factor,
             ApplyEffect::GainMana(n) => *n *= factor,
+            ApplyEffect::GainMovement(n) => *n *= factor,
             ApplyEffect::LoseCondition { .. } => todo!(),
             ApplyEffect::Pushed(n) => *n *= factor,
             ApplyEffect::Escape => {}
@@ -5267,6 +5279,7 @@ pub enum Condition {
     Frosty,
     StanceFury,
     StanceBulwark,
+    StanceAggressive,
 }
 
 impl Condition {
@@ -5308,6 +5321,7 @@ impl Condition {
             Frosty => "Frosty",
             StanceFury => "Fury stance",
             StanceBulwark => "Bulwark stance",
+            StanceAggressive => "Aggressive stance",
         }
     }
 
@@ -5355,8 +5369,10 @@ impl Condition {
             ArcaneBlessing => "|<keyword>Advantage| on your next |<blue_dice>| |<stat>Spell| roll.",
             SpellFinesse => "After spending mana on a spell enhancement, regain |<value>1| |<mana>| mana.",
             Frosty =>  "|<value>-1| |<ap>| AP per turn.\nResistant: |<value>-25%| |<fire>||<faded>fire dmg|.",
+
             StanceFury => "Gain |<value>1| |<stamina>| stamina each time you take attack damage.",
             StanceBulwark => "|<value>+1| |<shield>| armor.\n|<value>+5| |<toughness>| Toughness.\nCannot move.",
+            StanceAggressive => "Unlocks |<keyword>Quick strike|.\n|<value>-5| |<evasion>| Evasion."
         }
     }
 
@@ -5396,7 +5412,8 @@ impl Condition {
             ArcaneBlessing => true,
             SpellFinesse => true,
             Frosty => false,
-            StanceFury | StanceBulwark => true,
+
+            StanceFury | StanceBulwark | StanceAggressive => true,
         }
     }
 
@@ -5438,11 +5455,16 @@ impl Condition {
         match (self, defense_type) {
             (Self::Exposed, _) => Some(-(EXPOSED_DEFENSE_PENALTY as i32)),
             (Self::Weakened, _) => Some(-(condition_state.stacks.unwrap() as i32)),
-            (Self::StanceBulwark, DefenseType::Toughness) => Some(BULWARK_TOUGHNESS_BONUS as i32),
             (Self::Distracted, DefenseType::Evasion) => Some(-(DISTRACTED_EVASION_PENALTY as i32)),
             (Self::Dazed, DefenseType::Evasion) => Some(-(DAZED_EVASION_PENALTY as i32)),
             (Self::Encumbered, DefenseType::Evasion) => {
                 Some(-(condition_state.stacks.unwrap() as i32))
+            }
+            (Self::StanceBulwark, DefenseType::Toughness) => {
+                Some(STANCE_BULWARK_TOUGHNESS_BONUS as i32)
+            }
+            (Self::StanceAggressive, DefenseType::Evasion) => {
+                Some(-(STANCE_AGGRESSIVE_EVASION_PENALTY as i32))
             }
             _ => None,
         }
@@ -5506,8 +5528,11 @@ impl Condition {
             ArcaneBlessing => StatusId::Advantage,
             SpellFinesse => StatusId::Mana,
             ArcaneSurge => StatusId::Advantage,
+
             StanceFury => StatusId::Rage,
             StanceBulwark => StatusId::Protected,
+            StanceAggressive => StatusId::Blade,
+
             _ => {
                 if self.is_positive() {
                     StatusId::PlaceholderPositive
@@ -5518,13 +5543,14 @@ impl Condition {
         }
     }
 
-    pub const fn related_keywords(&self) -> &'static [Keyword] {
+    pub fn foreach_related_keyword(&self, mut f: impl FnMut(Keyword)) {
         use Condition::*;
         match self {
-            Blinded => &[Keyword::Flanked],
-            ArcaneBlessing => &[Keyword::Advantage],
-            Bloodlust => &[Keyword::Crit],
-            _ => &[],
+            Blinded => f(Keyword::Flanked),
+            ArcaneBlessing => f(Keyword::Advantage),
+            Bloodlust => f(Keyword::Crit),
+            StanceAggressive => f(Keyword::AttackEnhancement(*quick_attack())),
+            _ => {}
         }
     }
 }
@@ -5538,13 +5564,20 @@ enum ArmorModifier {
 pub enum Stance {
     Fury,
     Bulwark,
+    Aggressive,
 }
 
 impl Stance {
+    pub const fn all() -> &'static [Stance] {
+        use Stance::*;
+        &[Fury, Bulwark, Aggressive]
+    }
+
     pub const fn condition(&self) -> Condition {
         match self {
             Stance::Fury => Condition::StanceFury,
             Stance::Bulwark => Condition::StanceBulwark,
+            Stance::Aggressive => Condition::StanceAggressive,
         }
     }
 }
@@ -5554,7 +5587,9 @@ const DISTRACTED_EVASION_PENALTY: u32 = 6;
 const DAZED_EVASION_PENALTY: u32 = 5;
 //const POISONED_TOUGHNESS_PENALTY: u32 = 5;
 const EXPOSED_DEFENSE_PENALTY: u32 = 3;
-const BULWARK_TOUGHNESS_BONUS: u32 = 5;
+const STANCE_BULWARK_TOUGHNESS_BONUS: u32 = 5;
+const STANCE_AGGRESSIVE_EVASION_PENALTY: u32 = 5;
+
 //const INSPIRED_WILL_BONUS: u32 = 3;
 const INSPIRED_MOVE_BONUS: f32 = 3.0;
 const SLOWED_AP_PENALTY: u32 = 2;
@@ -5758,7 +5793,7 @@ impl Action {
         match self {
             Action::Attack { hand, .. } => BaseAction::Attack(AttackAction {
                 hand: *hand,
-                action_point_cost: 3,
+                action_point_cost: 0, //3,
             }),
             Action::UseAbility { ability, .. } => BaseAction::UseAbility(ability),
             Action::Move { .. } => BaseAction::Move,
@@ -5869,22 +5904,8 @@ impl BaseAction {
             BaseAction::Move => 0,
             BaseAction::ChangeEquipment => 1,
             BaseAction::UseConsumable => 0,
-            //BaseAction::ToggleQuickActions => 0,
         }
     }
-
-    /*
-    pub fn quick_point_cost(&self) -> u32 {
-        match self {
-            BaseAction::Attack(..) => 0,
-            BaseAction::UseAbility(..) => 0,
-            BaseAction::Move => 0,
-            BaseAction::ChangeEquipment => 0,
-            BaseAction::UseConsumable => 0,
-            //  BaseAction::ToggleQuickActions => 0,
-        }
-    }
-     */
 
     pub fn mana_cost(&self) -> u32 {
         match self {
@@ -5893,7 +5914,6 @@ impl BaseAction {
             BaseAction::Move => 0,
             BaseAction::ChangeEquipment => 0,
             BaseAction::UseConsumable => 0,
-            // BaseAction::ToggleQuickActions => 0,
         }
     }
 
@@ -5904,7 +5924,6 @@ impl BaseAction {
             BaseAction::Move => 0,
             BaseAction::ChangeEquipment => 0,
             BaseAction::UseConsumable => 0,
-            // BaseAction::ToggleQuickActions => 0,
         }
     }
 }
@@ -6494,6 +6513,7 @@ pub struct AttackEnhancement {
     pub mana_cost: u32,
     pub stamina_cost: u32,
     pub weapon_requirement: Option<WeaponType>,
+    pub condition_requirement: Option<Condition>,
     pub effect: AttackEnhancementEffect,
 }
 
@@ -6508,6 +6528,7 @@ impl AttackEnhancement {
             stamina_cost: 0,
             mana_cost: 0,
             weapon_requirement: None,
+            condition_requirement: None,
             effect: AttackEnhancementEffect::default(),
         }
     }
@@ -7020,7 +7041,6 @@ impl Character {
                     // the action point cost is populated (later) by the equipped weapon
                     action_point_cost: 0,
                 }),
-                //BaseAction::ToggleQuickActions,
                 BaseAction::ChangeEquipment,
                 BaseAction::UseConsumable,
             ]),
@@ -7858,9 +7878,19 @@ impl Character {
             .collect()
     }
 
-    pub fn can_attack(&self, attack: AttackAction) -> bool {
-        let ap = self.action_points.current();
-        matches!(self.weapon(attack.hand), Some(weapon) if ap >= weapon.action_point_cost)
+    pub fn can_attack(&self, attack: AttackAction, enhancements: &[AttackEnhancement]) -> bool {
+        let weapon = match self.weapon(attack.hand) {
+            Some(w) => w,
+            None => return false,
+        };
+
+        let mut cost = weapon.action_point_cost as i32;
+        for enhancement in enhancements {
+            cost += enhancement.action_point_cost as i32;
+            cost -= enhancement.effect.action_point_discount as i32;
+        }
+
+        self.action_points.current() as i32 >= cost
     }
 
     pub fn healing_on_kill(&self) -> Option<(u32, String)> {
@@ -7892,7 +7922,7 @@ impl Character {
             BaseAction::UseConsumable => {
                 self.has_any_consumable_in_inventory()
                     && ap >= BaseAction::UseConsumable.action_point_cost()
-            } //BaseAction::ToggleQuickActions => true,
+            }
         }
     }
 
@@ -7901,7 +7931,6 @@ impl Character {
         let ap = self.action_points.current() as i32;
         let cost = BaseAction::ChangeEquipment.action_point_cost() as i32;
         ap >= cost
-        //self.enabled_quick_actions.get() && sta >= cost || ap >= cost
     }
 
     pub fn can_use_ability(&self, ability: &Ability) -> bool {
@@ -8058,15 +8087,23 @@ impl Character {
         enhancement: &AttackEnhancement,
     ) -> bool {
         let weapon = self.weapon(attack_hand).unwrap();
-        let is_weapon_compatible = enhancement
-            .weapon_requirement
-            .map(|required_type| weapon.weapon_type() == required_type)
-            .unwrap_or(true);
 
-        is_weapon_compatible
-            && self.action_points.current()
-                >= weapon.action_point_cost + enhancement.action_point_cost
-                    - enhancement.effect.action_point_discount
+        if let Some(required_weapon_type) = enhancement.weapon_requirement {
+            if required_weapon_type != weapon.weapon_type() {
+                return false;
+            }
+        }
+
+        if let Some(required_cond) = enhancement.condition_requirement {
+            if !self.has_condition(&required_cond) {
+                return false;
+            }
+        }
+
+        let ap_cost = weapon.action_point_cost + enhancement.action_point_cost
+            - enhancement.effect.action_point_discount;
+
+        self.action_points.current() >= ap_cost
             && self.stamina.current() >= enhancement.stamina_cost
             && self.mana.current() >= enhancement.mana_cost
     }

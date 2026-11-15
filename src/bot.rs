@@ -415,7 +415,7 @@ fn pursue_goal(game: &CoreGame, goal: BotGoal) -> Option<Action> {
         match a {
             (BotAction::Attack, goal_target) => {
                 let goal_target = goal_target.as_ref().unwrap();
-                if bot.can_attack(bot.attack_action().unwrap())
+                if bot.can_attack(bot.attack_action().unwrap(), &[])
                     && attack_reaches(bot, goal_target, &game.pathfind_grid)
                 {
                     println!("bot attacks target");
@@ -499,7 +499,7 @@ fn pursue_goal(game: &CoreGame, goal: BotGoal) -> Option<Action> {
     for (action, _target) in &goal.actions {
         match action {
             BotAction::Attack => {
-                if bot.can_attack(bot.attack_action().unwrap()) {
+                if bot.can_attack(bot.attack_action().unwrap(), &[]) {
                     for player_char in &player_chars {
                         if attack_reaches(bot, player_char, &game.pathfind_grid) {
                             println!("bot attacks someone before moving to target");

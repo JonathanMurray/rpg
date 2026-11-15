@@ -320,7 +320,7 @@ impl ActivityPopup {
             btn_x += btn.size.0 + button_margin;
         }
 
-        if configuring_action {
+        if configuring_action && !self.choice_buttons.is_empty() {
             let font_size = 12;
             let font = &self.big_font;
 
@@ -363,7 +363,7 @@ impl ActivityPopup {
         btn_x = first_btn_x; // step back to render tooltips in the right positions
         for btn in self.choice_buttons.values() {
             if self.hovered_choice_button_id == Some(btn.id) {
-                draw_button_tooltip((btn_x, btn_y), &btn.tooltip());
+                btn.draw_tooltip((btn_x, btn_y));
             }
 
             btn_x += btn.size.0 + button_margin;
@@ -385,7 +385,7 @@ impl ActivityPopup {
 
     pub fn update(&mut self) -> Option<ActivityPopupOutcome> {
         let mut changed_reaction = false;
-        let mut changed_ability_enhancements = false;
+        let mut changed_ability_choices = false;
         let mut changed_attack_enhancements = false;
         let mut clicked_invalid = false;
         for event in self.choice_button_events.borrow_mut().drain(..) {
@@ -452,9 +452,8 @@ impl ActivityPopup {
                                         .iter()
                                         .map(|action| action.unwrap_ability_enhancement())
                                         .collect();
-
-                                    changed_ability_enhancements = true;
                                 }
+                                changed_ability_choices = true;
                             }
                             _ => unreachable!(),
                         },
@@ -508,8 +507,9 @@ impl ActivityPopup {
         if changed_reaction {
             return Some(ActivityPopupOutcome::ChangedReaction);
         }
-        if changed_ability_enhancements {
-            return Some(ActivityPopupOutcome::ChangedAbilityEnhancements);
+
+        if changed_ability_choices {
+            return Some(ActivityPopupOutcome::ChangedAbilityChoices);
         }
         if changed_attack_enhancements {
             return Some(ActivityPopupOutcome::ChangedAttackEnhancements);
@@ -641,6 +641,7 @@ impl ActivityPopup {
         (reserved_sta, reserved_sta + hovered_sta)
     }
 
+    /*
     fn new_button(&self, btn_action: ButtonAction) -> ActionButton {
         let mut btn = ActionButton::new(
             btn_action,
@@ -653,19 +654,19 @@ impl ActivityPopup {
         self.next_button_id.set(self.next_button_id.get() + 1);
         btn
     }
+     */
 
     fn new_button_with_character_dependency(
         &self,
         btn_action: ButtonAction,
         character: Rc<Character>,
-        font: &Font,
     ) -> ActionButton {
         let mut btn = ActionButton::new(
             btn_action,
             Some(Rc::clone(&self.choice_button_events)),
             self.next_button_id.get(),
             Some(character),
-            font,
+            &self.font,
         );
         btn.set_parent_bg_color(BG_COLOR);
         self.next_button_id.set(self.next_button_id.get() + 1);
@@ -675,7 +676,7 @@ impl ActivityPopup {
     pub fn on_new_state(
         &mut self,
         active_character_id: CharacterId,
-        tooltip: Option<&ActionTooltip>,
+        tooltip: Option<ActionTooltip>,
     ) {
         self.relevant_character_id = active_character_id;
 
@@ -690,18 +691,18 @@ impl ActivityPopup {
 
         match &mut *self.ui_state.borrow_mut() {
             UiState::ConfiguringAction(configured_action) => {
-                /*
-                let tooltip = tooltip.as_ref().unwrap().tooltip();
-                lines.push(tooltip.header.to_string());
-                if let Some(description) = tooltip.description {
-                    lines.push(description.to_string());
-                }
+                if let Some(tooltip) = tooltip.as_ref() {
+                    let tooltip = tooltip.tooltip();
+                    lines.push(tooltip.header.to_string());
+                    if let Some(description) = tooltip.description.as_ref() {
+                        lines.push(description.to_string());
+                    }
 
-                if !tooltip.technical_description.is_empty() {
-                    //lines.push("".to_string());
-                    lines.extend_from_slice(&tooltip.technical_description);
+                    if !tooltip.technical_description.is_empty() {
+                        //lines.push("".to_string());
+                        lines.extend_from_slice(&tooltip.technical_description);
+                    }
                 }
-                 */
 
                 match configured_action {
                     ConfiguredAction::Attack {
@@ -709,12 +710,15 @@ impl ActivityPopup {
                         selected_enhancements,
                         ..
                     } => {
-                        let character = self.characters.get(active_character_id);
+                        let character = self.characters.get_rc(active_character_id);
                         let known_attack_enhancements =
                             character.known_attack_enhancements(attack.hand);
 
                         for (_label, enhancement) in known_attack_enhancements {
-                            let btn = self.new_button(ButtonAction::AttackEnhancement(enhancement));
+                            let btn = self.new_button_with_character_dependency(
+                                ButtonAction::AttackEnhancement(enhancement),
+                                Rc::clone(&character),
+                            );
                             btn.enabled.set(
                                 character
                                     .can_use_attack_enhancement(HandType::MainHand, &enhancement),
@@ -728,11 +732,13 @@ impl ActivityPopup {
                     }
 
                     ConfiguredAction::UseAbility { ability, .. } => {
+                        let character = self.characters.get_rc(active_character_id);
                         for enhancement in ability.possible_enhancements.iter() {
-                            let character = self.characters.get(active_character_id);
                             if character.knows_ability_enhancement(enhancement) {
-                                let btn =
-                                    self.new_button(ButtonAction::AbilityEnhancement(enhancement));
+                                let btn = self.new_button_with_character_dependency(
+                                    ButtonAction::AbilityEnhancement(enhancement),
+                                    Rc::clone(&character),
+                                );
 
                                 btn.enabled.set(
                                     character.can_use_ability_enhancement(ability, enhancement),
@@ -743,7 +749,10 @@ impl ActivityPopup {
                         }
 
                         for sub_ability in ability.sub_abilities {
-                            let btn = self.new_button(ButtonAction::SubAbility(sub_ability));
+                            let btn = self.new_button_with_character_dependency(
+                                ButtonAction::SubAbility(sub_ability),
+                                Rc::clone(&character),
+                            );
 
                             /*
                             btn.enabled.set(
@@ -784,13 +793,14 @@ impl ActivityPopup {
                     defender.evasion()
                 ));
 
-                let reactor = self.characters.get(*reactor_id);
+                let reactor = self.characters.get_rc(*reactor_id);
 
                 for reaction in reactor
                     .usable_on_attacked_reactions(*is_within_melee, defender_id == reactor_id)
                 {
                     let btn_action = ButtonAction::OnAttackedReaction(reaction);
-                    let btn = self.new_button(btn_action);
+                    let btn =
+                        self.new_button_with_character_dependency(btn_action, Rc::clone(reactor));
                     popup_buttons.push(btn);
                 }
             }
@@ -812,10 +822,11 @@ impl ActivityPopup {
                     damage,
                 ));
 
-                let victim = self.characters.get(*victim_id);
+                let victim = self.characters.get_rc(*victim_id);
                 for (_subtext, reaction) in victim.usable_on_hit_reactions(*is_within_melee) {
                     let btn_action = ButtonAction::OnHitReaction(reaction);
-                    let btn = self.new_button(btn_action);
+                    let btn =
+                        self.new_button_with_character_dependency(btn_action, Rc::clone(victim));
                     popup_buttons.push(btn);
                 }
             }
@@ -831,7 +842,6 @@ impl ActivityPopup {
                 let btn = self.new_button_with_character_dependency(
                     ButtonAction::OpportunityAttack,
                     self.characters.get_rc(*reactor).clone(),
-                    &self.font,
                 );
                 popup_buttons.push(btn);
             }
@@ -847,7 +857,6 @@ impl ActivityPopup {
                 let btn = self.new_button_with_character_dependency(
                     ButtonAction::OpportunityAttack,
                     self.characters.get_rc(*reactor).clone(),
-                    &self.font,
                 );
                 popup_buttons.push(btn);
             }
@@ -926,7 +935,7 @@ impl ActivityPopup {
 
 pub enum ActivityPopupOutcome {
     ClickedProceed,
-    ChangedAbilityEnhancements,
+    ChangedAbilityChoices,
     ChangedAttackEnhancements,
     ChangedReaction,
     ClickedInvalid,

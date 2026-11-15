@@ -437,8 +437,7 @@ pub async fn run_transition_loop(
                     .next()
                     .unwrap();
                 //let tooltip = button_action_tooltip(&hovered.action);
-                let tooltip = btn.tooltip();
-                draw_button_tooltip(hovered.hovered_pos.unwrap(), &tooltip);
+                btn.draw_tooltip(hovered.hovered_pos.unwrap());
             }
 
             let mut text = TextLine::new("Continue", 36, COL_TEXT_REGULAR, Some(big_font.clone()));

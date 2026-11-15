@@ -2608,6 +2608,10 @@ impl GameGrid {
                         f.push_str(&format!("{n} |<mana>|"));
                         TextEffectStyle::PositiveEffect
                     }
+                    AppliedEffect::GainedMovement(n) => {
+                        f.push_str(&format!("{n} |<boot>|"));
+                        TextEffectStyle::PositiveEffect
+                    }
                     AppliedEffect::LostCondition { condition, .. } => {
                         f.push_str(&format!("|<strikethrough>{}|", condition.name()));
                         texture = Some(condition.status_id());
@@ -4215,9 +4219,6 @@ impl GameGrid {
                         } else {
                             let target_str = if num_targets == 1 {
                                 let char_id = self.target_effect_previews.keys().next().unwrap();
-                                // BUG: This panicked - haven't been able to reproduce.
-                                // Seemed like maybe an enemy that had already died somehow ended up with a
-                                // target effect preview, despite not existing in the characters data structure.
                                 self.characters[char_id].name.clone()
                             } else {
                                 format!("{} targets", num_targets)

@@ -28,9 +28,9 @@ use crate::{
         Character, OnAttackedReaction, OnHitReaction, Party, WeaponType,
     },
     data::{
-        natures_blessing, PassiveSkill, BRACE, CRIPPLING_SHOT, FIREBALL, HEALING_NOVA,
-        LUNGE_ATTACK, MIND_BLAST, OVERWHELMING, QUICK, RAGE, SCREAM, SHACKLED_MIND, SIDE_STEP,
-        SMITE, SWEEP_ATTACK,
+        natures_blessing, quick_attack, PassiveSkill, BRACE, CRIPPLING_SHOT, FIREBALL,
+        HEALING_NOVA, LUNGE_ATTACK, MIND_BLAST, OVERWHELMING, RAGE, SCREAM, SHACKLED_MIND,
+        SIDE_STEP, SMITE, SWEEP_ATTACK,
     },
     non_combat_ui::{NonCombatCharacterUi, PortraitRow},
     resources::{EquipmentIconId, PortraitId},
@@ -380,7 +380,7 @@ impl RewardSelectionUi {
                 .find(|btn| btn.action_button.id == btn_id)
                 .map(|reward_btn| &reward_btn.action_button)
                 .unwrap();
-            draw_button_tooltip(btn_pos, &reward_btn.tooltip());
+            reward_btn.draw_tooltip(btn_pos);
         }
 
         self.bottom_panel.draw_tooltips();
@@ -412,13 +412,13 @@ pub async fn run_victory_loop(
         let mut transition_countdown = None;
 
         let mut candidate_rewards = vec![];
-        for enhancement in vec![QUICK, SMITE, OVERWHELMING, CRIPPLING_SHOT] {
+        for enhancement in vec![quick_attack(), &SMITE, &OVERWHELMING, &CRIPPLING_SHOT] {
             let label = match enhancement.weapon_requirement {
                 Some(WeaponType::Melee) => "Melee attack",
                 Some(WeaponType::Ranged) => "Ranged attack",
                 None => "Attack",
             };
-            candidate_rewards.push((ButtonAction::AttackEnhancement(enhancement), Some(label)));
+            candidate_rewards.push((ButtonAction::AttackEnhancement(*enhancement), Some(label)));
         }
         for ability in [
             &FIREBALL,
@@ -657,7 +657,7 @@ fn can_learn(character: &Character, learning: Learning) -> bool {
         Learning::AttackEnhancement(enhancement) => !character
             .known_attack_enhancements
             .borrow()
-            .contains(&enhancement),
+            .contains(&&enhancement),
         Learning::AbilityEnhancement(enhancement) => {
             character
                 .known_abilities()

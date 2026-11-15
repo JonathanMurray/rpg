@@ -385,7 +385,7 @@ impl TargetUi {
                     &self.buttons.keys()
                 )
             });
-            draw_button_tooltip(*pos, &btn.borrow().tooltip());
+            btn.borrow().draw_tooltip(*pos);
         }
     }
 

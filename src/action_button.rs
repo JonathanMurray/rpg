@@ -52,7 +52,7 @@ use crate::{
 pub struct Tooltip {
     pub header: String,
     pub description: Option<Cow<'static, str>>,
-    pub error: Option<&'static str>,
+    pub error: Option<Cow<'static, str>>,
     pub technical_description: Vec<String>,
     pub keywords: Vec<Keyword>,
     pub icon: Option<IconId>,
@@ -129,9 +129,9 @@ pub fn button_action_tooltip(action: &ButtonAction, character: Option<&Character
     let mut additional_keywords = HashSet::new();
     for keyword in &tooltip.keywords {
         if let Keyword::Cond(condition, _amount) = keyword {
-            for k in condition.related_keywords() {
+            condition.foreach_related_keyword(|k| {
                 additional_keywords.insert(k);
-            }
+            });
         }
     }
     tooltip.keywords.extend(additional_keywords);
@@ -238,10 +238,12 @@ fn attack_enhancement_tooltip(enhancement: &AttackEnhancement) -> Tooltip {
                 enhancement.mana_cost
             )
         ),
-        description: Some(Cow::Owned(enhancement_description(enhancement.description))),
+        description: Some(enhancement.description.into()),
         icon: Some(enhancement.icon),
         ..Default::default()
     };
+
+    t.technical_description.push(ENHANCEMENT_LINE.into());
 
     describe_attack_enhancement_effect(&enhancement.effect, &mut t);
 
@@ -275,8 +277,10 @@ fn describe_attack_enhancement_effect(effect: &AttackEnhancementEffect, t: &mut 
     }
 
     if effect.action_point_discount > 0 {
-        t.technical_description
-            .push(format!("- {} AP cost", effect.action_point_discount));
+        t.technical_description.push(format!(
+            "|<value>-{}| |<ap>| AP cost",
+            effect.action_point_discount
+        ));
     }
     if effect.bonus_damage > 0 {
         t.technical_description
@@ -368,12 +372,7 @@ fn describe_attack_enhancement_effect(effect: &AttackEnhancementEffect, t: &mut 
     }
 }
 
-fn enhancement_description(description: &str) -> String {
-    format!(
-        "(|<enhancement>| |<keyword>Enhancement|)\n\n{}",
-        description
-    )
-}
+const ENHANCEMENT_LINE: &'static str = "|<enhancement>| |<keyword>Enhancement|";
 
 fn ability_enhancement_tooltip(enhancement: &AbilityEnhancement) -> Tooltip {
     let header = format!(
@@ -387,10 +386,12 @@ fn ability_enhancement_tooltip(enhancement: &AbilityEnhancement) -> Tooltip {
     );
     let mut t = Tooltip {
         header,
-        description: Some(Cow::Owned(enhancement_description(enhancement.description))),
+        description: Some(enhancement.description.into()),
         icon: Some(enhancement.icon),
         ..Default::default()
     };
+
+    t.technical_description.push(ENHANCEMENT_LINE.into());
 
     if let Some(effect) = enhancement.spell_effect {
         if effect.roll_bonus > 0 {
@@ -527,6 +528,9 @@ pub fn describe_apply_effect(effect: ApplyEffect, t: &mut Tooltip) {
         ApplyEffect::GainHealth(n) => t
             .technical_description
             .push(format!("  |<value>{}| |<heart>|", n)),
+        ApplyEffect::GainMovement(n) => t
+            .technical_description
+            .push(format!("  |<value>{}| |<boot>|", n)),
         ApplyEffect::Condition(apply_condition) => {
             let mut line = format!("  {}", apply_condition.condition.name_with_icon());
 
@@ -542,18 +546,18 @@ pub fn describe_apply_effect(effect: ApplyEffect, t: &mut Tooltip) {
                 apply_condition.condition,
                 apply_condition.stacks,
             ));
-            for keyword in apply_condition.condition.related_keywords() {
-                t.keywords.push(*keyword);
-            }
+            apply_condition.condition.foreach_related_keyword(|k| {
+                t.keywords.push(k);
+            });
         }
         ApplyEffect::EnterStance(stance) => {
             let condition = stance.condition();
             t.technical_description
                 .push(format!("  {}", condition.name_with_icon()));
             t.keywords.push(Keyword::Cond(condition, None));
-            for keyword in condition.related_keywords() {
-                t.keywords.push(*keyword);
-            }
+            condition.foreach_related_keyword(|k| {
+                t.keywords.push(k);
+            });
         }
 
         ApplyEffect::LoseCondition { condition } => {
@@ -932,7 +936,7 @@ impl ActionTooltip {
                     if self.character.as_ref().unwrap().has_equipped_melee_weapon() {
                         self.tooltip.borrow_mut().error = None;
                     } else {
-                        self.tooltip.borrow_mut().error = Some("Requires melee weapon!");
+                        self.tooltip.borrow_mut().error = Some("Requires melee weapon!".into());
                     }
 
                     self.tooltip_is_based_on_equipped_weapon
@@ -953,24 +957,21 @@ impl ActionTooltip {
                     {
                         self.tooltip.borrow_mut().error = None;
                     } else {
-                        self.tooltip.borrow_mut().error = Some("Requires ranged weapon!");
+                        self.tooltip.borrow_mut().error = Some("Requires ranged weapon!".into());
                     }
 
                     self.tooltip_is_based_on_equipped_weapon
                         .set(equipped_weapon);
                 }
             } else if ability.requires_shield() {
-                let equipped_shield = match &self.character {
-                    Some(ch) => ch.shield(),
-                    None => None,
-                };
+                let equipped_shield = self.character.as_ref().map(|ch| ch.shield()).flatten();
 
                 if self.tooltip_is_based_on_equipped_shield.get() != equipped_shield {
                     //dbg!(&self.tooltip_is_based_on_equipped_shield);
                     if equipped_shield.is_some() {
                         self.tooltip.borrow_mut().error = None;
                     } else {
-                        self.tooltip.borrow_mut().error = Some("Requires shield");
+                        self.tooltip.borrow_mut().error = Some("Requires shield".into());
                     }
 
                     self.tooltip_is_based_on_equipped_shield
@@ -1054,6 +1055,19 @@ impl ActionTooltip {
                 };
                 self.tooltip_is_based_on_equipped_weapon
                     .set(equipped_weapon);
+            }
+        }
+
+        if let ButtonAction::AttackEnhancement(enhancement) = self.action {
+            if let Some(required_cond) = enhancement.condition_requirement {
+                if let Some(ch) = self.character.as_ref() {
+                    if ch.has_condition(&required_cond) {
+                        self.tooltip.borrow_mut().error = None;
+                    } else {
+                        self.tooltip.borrow_mut().error =
+                            Some(format!("|<warning>| Requires {}", required_cond.name()).into());
+                    }
+                }
             }
         }
 
@@ -1235,6 +1249,10 @@ impl ActionButton {
         self.action_tooltip.tooltip()
     }
 
+    pub fn draw_tooltip(&self, pos: (f32, f32)) {
+        draw_button_tooltip(pos, &self.tooltip());
+    }
+
     pub fn toggle_selected(&self) {
         match self.selected.get() {
             ButtonSelected::Yes => self.selected.set(ButtonSelected::No),
@@ -1269,24 +1287,27 @@ impl ActionButton {
     }
 }
 
-fn check_ability_requirement(character: &Character, ability: &Ability) -> Option<&'static str> {
+fn check_ability_requirement(
+    character: &Character,
+    ability: &Ability,
+) -> Option<Cow<'static, str>> {
     if ability.requires_melee_weapon() {
         if character.has_equipped_melee_weapon() {
             None
         } else {
-            Some("Requires melee weapon!")
+            Some("Requires melee weapon!".into())
         }
     } else if ability.requires_ranged_weapon() {
         if character.has_equipped_ranged_weapon() {
             None
         } else {
-            Some("Requires ranged weapon!")
+            Some("Requires ranged weapon!".into())
         }
     } else if ability.requires_shield() {
         if character.shield().is_some() {
             None
         } else {
-            Some("Requires shield")
+            Some("Requires shield".into())
         }
     } else {
         None
@@ -1587,7 +1608,6 @@ impl ButtonAction {
                 BaseAction::Move => "Move",
                 BaseAction::ChangeEquipment => "Change equipment",
                 BaseAction::UseConsumable => "Use consumable",
-                //BaseAction::ToggleQuickActions => "Quick actions",
             },
             ButtonAction::OnAttackedReaction(reaction) => reaction.name,
             ButtonAction::OnHitReaction(reaction) => reaction.name,
@@ -1614,7 +1634,6 @@ impl ButtonAction {
                 BaseAction::Move => IconId::Move,
                 BaseAction::ChangeEquipment => IconId::Equip,
                 BaseAction::UseConsumable => IconId::UseConsumable,
-                //BaseAction::ToggleQuickActions => IconId::QuickActions,
             },
             ButtonAction::AttackEnhancement(enhancement) => enhancement.icon,
             ButtonAction::AbilityEnhancement(enhancement) => enhancement.icon,
@@ -1805,7 +1824,7 @@ pub fn draw_button_tooltip(button_position: (f32, f32), tooltip: &Tooltip) {
             Side::Top,
         ),
         &tooltip.header,
-        tooltip.error,
+        tooltip.error.as_ref(),
         &tooltip.content_lines(detailed),
         &tooltip.keywords,
         None,

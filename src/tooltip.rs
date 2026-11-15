@@ -1,4 +1,7 @@
-use std::sync::atomic::{AtomicBool, AtomicU32};
+use std::{
+    borrow::Cow,
+    sync::atomic::{AtomicBool, AtomicU32},
+};
 
 use macroquad::{
     color::{Color, GRAY, LIGHTGRAY, ORANGE, RED, WHITE, YELLOW},
@@ -173,7 +176,7 @@ pub enum Side {
 pub fn draw_regular_tooltip(
     pos_preference: TooltipPositionPreference,
     header: &str,
-    error: Option<&'static str>,
+    error: Option<&Cow<'static, str>>,
     content_lines: &[String],
 ) -> Rect {
     draw_tooltip(
@@ -190,7 +193,7 @@ pub fn draw_regular_tooltip(
 pub fn draw_tooltip(
     pos_preference: TooltipPositionPreference,
     header: &str,
-    error: Option<&'static str>,
+    error: Option<&Cow<'static, str>>,
     content_lines: &[impl AsRef<str>],
     keywords: &[Keyword],
     header_keyword: Option<Keyword>,
@@ -245,7 +248,7 @@ pub fn draw_tooltip(
         icon.is_some(),
     );
     if let Some(error) = error.as_ref() {
-        measure_width(error, font, font_size, false, false)
+        measure_width(error.as_ref(), font, font_size, false, false)
     }
 
     // The lines provided by the caller can be longer than desired, so we introduce line breaks here to limit
@@ -301,7 +304,7 @@ pub fn draw_tooltip(
             .iter()
             .filter(|line| !line.is_empty())
             .count()
-        + error.map(|_| 1).unwrap_or(0);
+        + error.as_ref().map(|_| 1).unwrap_or(0);
     let num_empty_lines = physical_content_lines
         .iter()
         .filter(|line| line.is_empty())
@@ -441,8 +444,8 @@ pub fn draw_tooltip(
 
     draw_text_line(header, Some(header_color), true, header_status_icon);
 
-    if let Some(error) = error {
-        draw_text_line(error, Some(RED), false, None);
+    if let Some(error) = error.as_ref() {
+        draw_text_line(error.as_ref(), Some(RED), false, None);
     }
     for line in physical_content_lines {
         draw_text_line(line, Some(COL_TEXT_REGULAR), false, None);

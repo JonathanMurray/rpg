@@ -232,6 +232,10 @@ fn ability_usability_problem(
 ) -> Option<UsabilityProblem> {
     if !relevant_character.can_use_ability(ability) {
         // TODO There could be other explanations!
+        println!(
+            "{} cannot use ability {}",
+            relevant_character.name, ability.name
+        );
         return Some(UsabilityProblem::NotEnoughAp);
     }
 
@@ -323,7 +327,7 @@ impl ConfiguredAction {
             } => match target {
                 Some(target_id) => {
                     let target_char = characters.get(*target_id);
-                    if relevant_character.can_attack(*attack) {
+                    if relevant_character.can_attack(*attack, selected_enhancements) {
                         let (_range, reach) = relevant_character.reaches_with_attack(
                             attack.hand,
                             target_char.pos(),
@@ -970,7 +974,7 @@ impl UserInterface {
                 .iter()
                 .find(|btn| btn.id == btn_hovered.id)
             {
-                draw_button_tooltip(btn_hovered.hovered_pos.unwrap(), &btn.tooltip());
+                btn.draw_tooltip(btn_hovered.hovered_pos.unwrap());
             }
         }
 
@@ -1193,21 +1197,24 @@ impl UserInterface {
     }
 
     fn refresh_use_ability_state(&mut self) {
-        // TODO we shouldn't need to "refresh" the line length - that should be handled correctly from inside grid.rs already?
-        //self.refresh_line_ability_target();
-
         let UiState::ConfiguringAction(configured_action) = &*self.state.borrow() else {
             panic!()
         };
         let ConfiguredAction::UseAbility {
-            ability,
+            mut ability,
             selected_enhancements,
+            selected_sub_ability,
             target,
             ..
         } = configured_action
         else {
             panic!()
         };
+
+        if let Some(sub_ability) = selected_sub_ability {
+            // The sub ability is what actually get's performed, so it's the one we should look at.
+            ability = sub_ability;
+        }
 
         self.game_grid.clear_target_effect_previews();
 
@@ -1378,27 +1385,16 @@ impl UserInterface {
                     _ => None,
                 };
 
-                let tooltip = if let Some(a) = consumable_ability {
+                if let Some(a) = consumable_ability {
                     // When the configured ability comes from the "use consumable" base action (that button in the UI)
                     // we have to build a new tooltip here on-the-fly instead of relying on the one tracked by the button.
                     // The "use consumable" button's UI doesn't have any knowledge of the ability, so using that one would
                     // give a useless tooltip
-                    Rc::new(ActionTooltip::new(
+                    relevant_tooltip = Some(ActionTooltip::new(
                         ButtonAction::Action(BaseAction::UseAbility(*a)),
                         None,
-                    ))
-                } else {
-                    let action_button = self.character_uis[&self.active_character_id]
-                        .tracked_action_buttons
-                        .get(&button_action_id(ButtonAction::Action(
-                            configured_action.base_action(),
-                        )))
-                        .unwrap();
-
-                    action_button.action_tooltip.clone()
-                };
-
-                relevant_tooltip = Some(tooltip);
+                    ));
+                }
 
                 if let ConfiguredAction::Attack {
                     selected_enhancements,
@@ -1461,7 +1457,7 @@ impl UserInterface {
         self.player_portraits.set_reacting_character(is_reacting);
 
         self.activity_popup
-            .on_new_state(self.active_character_id, relevant_tooltip.as_deref());
+            .on_new_state(self.active_character_id, relevant_tooltip);
 
         self.maybe_refresh_equipment_state();
 
@@ -2079,6 +2075,7 @@ impl UserInterface {
             }
             AppliedEffect::GainedStamina(n) => format!("gained |<value>{n}| |<stamina>| stamina"),
             AppliedEffect::GainedMana(n) => format!("gained |<value>{n}| |<mana>| mana"),
+            AppliedEffect::GainedMovement(n) => format!("gained |<value>{n}| |<boot>| movement"),
             AppliedEffect::GainedCondition(ApplyCondition {
                 condition,
                 stacks,
@@ -2102,7 +2099,7 @@ impl UserInterface {
             }
             AppliedEffect::EnteredStance(stance) => {
                 format!(
-                    "entered: |<status>{:?}| |<keyword>{}|",
+                    "entered |<status>{:?}| |<keyword>{}|",
                     stance.condition().status_id(),
                     stance.condition().name()
                 )
@@ -2606,7 +2603,7 @@ impl UserInterface {
                 ActivityPopupOutcome::ClickedProceed => {
                     player_choice = Some(self.commit_player_action());
                 }
-                ActivityPopupOutcome::ChangedAbilityEnhancements => {
+                ActivityPopupOutcome::ChangedAbilityChoices => {
                     // TODO update hit chance?
                     self.refresh_use_ability_state();
                 }
@@ -3061,24 +3058,30 @@ fn build_character_ui(
 
                 let btn = Rc::new(new_button(btn_action, Some(character.clone()), true));
 
-                let enhancement_buttons: Vec<Rc<ActionButton>> = ability
-                    .possible_enhancements
-                    .iter()
-                    .filter_map(|enhancement| {
-                        if character.knows_ability_enhancement(enhancement) {
-                            let enhancement_btn = Rc::new(new_button(
-                                ButtonAction::AbilityEnhancement(enhancement),
-                                None,
-                                true,
-                            ));
-                            hoverable_buttons.push(enhancement_btn.clone());
-                            Some(enhancement_btn)
-                        } else {
-                            None
-                        }
-                    })
-                    .collect();
-                ability_buttons_for_character_sheet.push((btn.clone(), enhancement_buttons));
+                let mut sub_buttons: Vec<Rc<ActionButton>> = vec![];
+
+                for enhancement in ability.possible_enhancements {
+                    if character.knows_ability_enhancement(enhancement) {
+                        let enhancement_btn = Rc::new(new_button(
+                            ButtonAction::AbilityEnhancement(enhancement),
+                            None,
+                            true,
+                        ));
+                        hoverable_buttons.push(enhancement_btn.clone());
+                        sub_buttons.push(enhancement_btn);
+                    }
+                }
+
+                for sub_ability in ability.sub_abilities {
+                    let sub_btn = Rc::new(new_button(
+                        ButtonAction::SubAbility(sub_ability),
+                        None,
+                        true,
+                    ));
+                    hoverable_buttons.push(sub_btn.clone());
+                    sub_buttons.push(sub_btn);
+                }
+                ability_buttons_for_character_sheet.push((btn.clone(), sub_buttons));
 
                 hoverable_buttons.push(btn);
             }
@@ -3320,7 +3323,6 @@ fn button_action_id(btn_action: ButtonAction) -> String {
             BaseAction::Move => "MOVE".to_string(),
             BaseAction::ChangeEquipment => "CHANGING_EQUIPMENT".to_string(),
             BaseAction::UseConsumable => "USING_CONSUMABLE".to_string(),
-            //BaseAction::ToggleQuickActions => "TOGGLE_QUICK_ACTIONS".to_string(),
         },
 
         _ => unreachable!(),

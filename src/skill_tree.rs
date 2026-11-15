@@ -31,8 +31,9 @@ use crate::base_ui::{Border, Container, Drawable, Element, LayoutDirection, Styl
 use crate::core::BaseAction;
 
 use crate::data::{
-    natures_blessing, PassiveSkill, BRACE, CRIPPLING_SHOT, FIREBALL, INFLICT_WOUNDS, LUNGE_ATTACK,
-    MIND_BLAST, QUICK, RAGE, SCREAM, SEARING_LIGHT, SHACKLED_MIND, SIDE_STEP, SMITE, SWEEP_ATTACK,
+    natures_blessing, quick_attack, PassiveSkill, BRACE, CRIPPLING_SHOT, FIREBALL, INFLICT_WOUNDS,
+    LUNGE_ATTACK, MIND_BLAST, RAGE, SCREAM, SEARING_LIGHT, SHACKLED_MIND, SIDE_STEP, SMITE,
+    SWEEP_ATTACK,
 };
 use crate::drawing::{draw_dashed_line, draw_dashed_rectangle_lines};
 use crate::game_ui::draw_rectangle_lines2;
@@ -227,7 +228,7 @@ pub async fn run_editor() {
         rows.push(create_ui_row(ability_buttons));
     }
 
-    let attack_enhancements = vec![QUICK, SMITE, CRIPPLING_SHOT];
+    let attack_enhancements = vec![*quick_attack(), SMITE, CRIPPLING_SHOT];
     let atk_enhancement_buttons = attack_enhancements
         .into_iter()
         .map(|e| create_action_btn(ButtonAction::AttackEnhancement(e)))
@@ -515,7 +516,7 @@ pub async fn run_editor() {
 
         if let Some((btn_id, pos)) = hovered_btn_id_pos {
             let btn = &skill_buttons.borrow()[&btn_id];
-            draw_button_tooltip(pos, &btn.tooltip());
+            btn.draw_tooltip(pos);
         }
 
         for attribute in clicked_attributes.borrow_mut().drain(..) {
@@ -746,7 +747,7 @@ pub async fn run_skill_tree_scene() {
                         draw_tooltip(
                             TooltipPositionPreference::RelativeToRect(rect, Side::BottomRight),
                             &tooltip.header,
-                            tooltip.error,
+                            tooltip.error.as_ref(),
                             &tooltip.content_lines(true),
                             &tooltip.keywords,
                             None,
@@ -891,7 +892,7 @@ fn skills_mapping() -> Vec<(Skill, ButtonAction)> {
             (Skill::Heal, ability(natures_blessing())),
             (Skill::SearingLight, ability(&SEARING_LIGHT)),
             (Skill::Fireball, ability(&FIREBALL)),
-            (Skill::Quick, atk_enhancement(QUICK)),
+            (Skill::Quick, atk_enhancement(*quick_attack())),
             (Skill::Smite, atk_enhancement(SMITE)),
             (Skill::CripplingShot, atk_enhancement(CRIPPLING_SHOT)),
             (Skill::HardenedSkin, passive(HardenedSkin)),

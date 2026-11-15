@@ -132,8 +132,8 @@ pub fn build_character_stats_table(
 
     let stats = vec![
         (
-            "Move |<boot>|",
-            "Movement |<boot>|",
+            "Bonus move |<boot>|",
+            "Bonus movement |<boot>|",
             format!("{}", character.base_free_movement.get()),
             vec!["You can move this far every turn without spending |<ap>| AP.".to_string()],
             vec![],
