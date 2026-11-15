@@ -261,17 +261,15 @@ fn weapon_tooltip(weapon: &Weapon) -> Tooltip {
 
 fn bonus_melee_evasion_str(value: u32) -> String {
     format!(
-        "|<value>+{}| |<evasion>| |<stat>Evasion| against melee attacks.",
+        "|<value>+{}| |<evasion>| Evasion against melee attacks.",
         value
     )
 }
 
 fn shield_tooltip(shield: &Shield) -> Tooltip {
     let mut t = Tooltip::new(shield.name);
-    t.technical_description.push(format!(
-        "|<value>+{}| |<evasion>| |<stat>Evasion|",
-        shield.evasion
-    ));
+    t.technical_description
+        .push(format!("|<value>+{}| |<evasion>| Evasion", shield.evasion));
     if shield.armor > 0 {
         t.technical_description
             .push(format!("|<value>+{}| |<shield>| armor", shield.armor));

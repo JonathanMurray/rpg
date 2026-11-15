@@ -2587,6 +2587,11 @@ impl GameGrid {
                             TextEffectStyle::NegativeEffect
                         }
                     }
+                    AppliedEffect::EnteredStance(stance) => {
+                        f.push_str(stance.condition().name());
+                        texture = Some(stance.condition().status_id());
+                        TextEffectStyle::PositiveEffect
+                    }
                     AppliedEffect::LostHealth { damage: dmg, .. } => {
                         f.push_str(&format!("{}", dmg));
                         TextEffectStyle::RegularHit
@@ -4449,10 +4454,6 @@ impl GameGrid {
             }
 
             if pressed_left_mouse && !outcome.committed_action {
-                println!(
-                    "clicked left mouse, hasn't committed action, mouse_state={:?}",
-                    mouse_state
-                );
                 match mouse_state {
                     MouseState::RequiresAllyTarget
                     | MouseState::RequiresEnemyTarget { .. }
@@ -4525,21 +4526,22 @@ impl GameGrid {
                     self.characters[&self.active_character_id]
                         .set_facing_toward(*hovered_route_dst);
 
-                    let cost = self.characters[&self.active_character_id]
+                    let move_cost = self.characters[&self.active_character_id]
                         .cost_to_move(hovered_route_node.distance_from_start);
 
                     if pressed_left_mouse && !outcome.committed_action {
-                        let commit_movement = matches!(
-                            ui_state,
-                            UiState::ConfiguringAction(ConfiguredAction::Move { .. })
-                        );
-                        *ui_state = UiState::ConfiguringAction(ConfiguredAction::Move {
+                        let UiState::ConfiguringAction(ConfiguredAction::Move {
+                            selected_movement_path,
                             cost,
-                            selected_movement_path: path.nodes,
-                        });
-                        outcome.switched_state = Some(NewState::Move { commit_movement });
+                        }) = ui_state
+                        else {
+                            unreachable!()
+                        };
+                        *selected_movement_path = path.nodes;
+                        *cost = move_cost;
+                        outcome.switched_state = Some(NewState::Move);
                     } else {
-                        outcome.hovered_move_path_cost = Some(cost);
+                        outcome.hovered_move_path_cost = Some(move_cost);
                     }
                 }
             } else if let Some(hovered_id) =
@@ -7524,7 +7526,7 @@ pub struct GridOutcome {
 
 #[derive(Debug, Copy, Clone)]
 pub enum NewState {
-    Move { commit_movement: bool },
+    Move,
     Attack,
     ChoosingAction,
 }

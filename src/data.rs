@@ -19,7 +19,7 @@ use crate::{
         EnvironmentEffect, EquipEffect, EquipmentRequirement, Fraction, HandType,
         OnAttackedReaction, OnAttackedReactionEffect, OnAttackedReactionId,
         OnAttackedReactionTarget, OnHitReaction, OnHitReactionEffect, Range, Shield,
-        SpellEnhancementEffect, SpellTargetEffect, SpellTravelAnimation, TargetAcquisition,
+        SpellEnhancementEffect, SpellTargetEffect, SpellTravelAnimation, Stance, TargetAcquisition,
         Trinket, Weapon, WeaponGrip, WeaponRange, WeaponType,
     },
     grid::ParticleShape,
@@ -804,20 +804,6 @@ const TOXIC_GRENADE_ABILITY: Ability = grenade_ability(
             },
         },
     },
-    /*
-    AbilityTarget::Character {
-        acquisition: TargetAcquisition::Enemies,
-        reach: AbilityReach::Range(Range::f32(13.5)),
-        effect: AbilityTargetEffect::Spell(SpellTargetEffect {
-            defense_type: Some(DefenseType::Evasion),
-            damage: Some(AbilityDamage::Fixed(3, DamageType::Regular)),
-            on_hit: &[apply_condition_rounds(Condition::Poisoned, 2)],
-            ..SpellTargetEffect::default()
-        }),
-        circle_effect: None,
-        environment_effect: None,
-    },
-     */
     COL_GREEN_3,
 );
 
@@ -836,12 +822,7 @@ const fn grenade_ability(
         // Extremely low AP cost to incentivize usage
         // The real gameplay cost is the consumable itself
         action_point_cost: 1,
-        mana_cost: 0,
-        stamina_cost: 0,
-        requirement: None,
-
         roll: Some(AbilityRollType::Spell),
-        possible_enhancements: &[],
         target: target,
         audio_visuals: AudioVisuals {
             speech: "Hey, catch!",
@@ -856,6 +837,7 @@ const fn grenade_ability(
             }),
             ..AudioVisuals::default()
         },
+        ..Ability::default()
     }
 }
 
@@ -869,6 +851,75 @@ pub const BAD_SMALL_SHIELD: Shield = Shield {
     on_attacked_reaction: None,
     weight: 2,
 };
+
+pub const CHANGE_STANCE: LazyLock<&'static Ability> = LazyLock::new(|| {
+    leak(Ability {
+        id: AbilityId::ChangeStance,
+        name: "Stances",
+        description: "Enter a new stance. Can be performed once per turn.",
+        icon: IconId::Stances,
+        once_per_turn: true,
+        sub_abilities: &[&STANCE_FURY, &STANCE_BULWARK],
+        target: AbilityTarget::None {
+            self_effect: None,
+            self_circle: None,
+            environment_effect: None,
+        },
+        audio_visuals: AudioVisuals {
+            animation_color: GRAY,
+            animation: AbilityAnimation::CastSpell(SpellTravelAnimation::None),
+            initiate_sound: None,
+            resolve_sound: Some(SoundId::Heal),
+            ..AudioVisuals::default()
+        },
+        ..Ability::default()
+    })
+});
+
+pub const STANCE_FURY: Ability = Ability {
+    id: AbilityId::ChangeStance,
+    name: "Fury",
+    description: "Enter |<keyword>Fury stance|. Only one stance can be active at any time.",
+    icon: IconId::Rage,
+    once_per_turn: true,
+    target: self_buff_target(&[ApplyEffect::EnterStance(Stance::Fury)]),
+    audio_visuals: AudioVisuals {
+        target_reaction: AbilityVisualReaction::Enjoy,
+        ..AudioVisuals::default()
+    },
+    ..Ability::default()
+};
+
+pub const STANCE_BULWARK: Ability = Ability {
+    id: AbilityId::ChangeStance,
+    name: "Bulwark",
+    description: "Enter |<keyword>Bulwark stance|. Only one stance can be active at any time.",
+    icon: IconId::Block,
+    once_per_turn: true,
+    target: self_buff_target(&[ApplyEffect::EnterStance(Stance::Bulwark)]),
+    audio_visuals: AudioVisuals {
+        target_reaction: AbilityVisualReaction::Enjoy,
+        ..AudioVisuals::default()
+    },
+    ..Ability::default()
+};
+
+const fn self_buff_target(on_hit: &'static [ApplyEffect]) -> AbilityTarget {
+    AbilityTarget::None {
+        self_effect: Some(AbilityTargetEffect::Spell(SpellTargetEffect {
+            defense_type: None,
+            damage: None,
+            on_hit,
+            environment_effect: None,
+        })),
+        self_circle: None,
+        environment_effect: None,
+    }
+}
+
+fn leak<T>(a: T) -> &'static T {
+    Box::leak(Box::new(a))
+}
 
 pub const SHIELD_BASH_KNOCKBACK: AbilityEnhancement = AbilityEnhancement {
     name: "Knockback",
@@ -890,7 +941,6 @@ pub fn shield_bash() -> &'static Ability {
     SHIELD_BASH.get_or_init(|| Ability {
         id: AbilityId::ShieldBash,
         name: "Shield bash",
-
         description: format!(
             "Deal |<value>{}| damage and inflict {} for |<value>1| round.",
             damage,
@@ -900,10 +950,8 @@ pub fn shield_bash() -> &'static Ability {
         icon: IconId::ShieldBash,
         action_point_cost: 2,
         stamina_cost: 1,
-        mana_cost: 0,
         requirement: Some(EquipmentRequirement::Shield),
         possible_enhancements: &[&SHIELD_BASH_KNOCKBACK],
-
         roll: Some(AbilityRollType::RollAbilityWithAttackModifier),
         target: AbilityTarget::Character {
             acquisition: TargetAcquisition::Enemies,
@@ -924,21 +972,15 @@ pub fn shield_bash() -> &'static Ability {
             resolve_sound: Some(SoundId::ShieldBash),
             ..AudioVisuals::default()
         },
+        ..Ability::default()
     })
 }
 
 pub const ENEMY_TACKLE: Ability = Ability {
     id: AbilityId::Tackle,
     name: "Tackle",
-
-    description: "",
     icon: IconId::Tackle,
     action_point_cost: 3,
-    stamina_cost: 0,
-    mana_cost: 0,
-    requirement: None,
-    possible_enhancements: &[],
-
     roll: Some(AbilityRollType::RollAbilityWithAttackModifier),
     target: AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
@@ -963,20 +1005,15 @@ pub const ENEMY_TACKLE: Ability = Ability {
         resolve_sound: Some(SoundId::Explosion),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const ENEMY_SLASHING_ATTACK: Ability = Ability {
     id: AbilityId::EnemySlashingAttack,
     name: "Slashing attack",
-
-    description: "",
     icon: IconId::Slashing,
     action_point_cost: 3,
-    stamina_cost: 0,
-    mana_cost: 0,
     requirement: Some(EquipmentRequirement::Weapon(WeaponType::Melee)),
-    possible_enhancements: &[],
-
     roll: Some(AbilityRollType::RollDuringAttack(0)),
     target: AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
@@ -996,6 +1033,7 @@ pub const ENEMY_SLASHING_ATTACK: Ability = Ability {
         resolve_sound: Some(SoundId::Explosion),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const SMALL_SHIELD: Shield = Shield {
@@ -1275,6 +1313,7 @@ pub const SWEEP_ATTACK: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const LUNGE_ATTACK_HEAVY_IMPACT: AbilityEnhancement = AbilityEnhancement {
@@ -1338,6 +1377,7 @@ pub const LUNGE_ATTACK: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const EXECUTE_BLOODLUST: AbilityEnhancement = AbilityEnhancement {
@@ -1384,6 +1424,7 @@ pub const EXECUTE: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const ENEMY_BRACE: Ability = Ability {
@@ -1421,6 +1462,7 @@ pub const ENEMY_BRACE: Ability = Ability {
         resolve_sound: Some(SoundId::BuffBrace),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const BRACE: Ability = Ability {
@@ -1459,6 +1501,7 @@ pub const BRACE: Ability = Ability {
         character_target_effect: Some((FlipbookId::Bonk, 0.3)),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const SCREAM_SHRIEK: AbilityEnhancement = AbilityEnhancement {
@@ -1511,6 +1554,7 @@ pub const SCREAM: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const SHACKLED_MIND: Ability = Ability {
@@ -1576,6 +1620,7 @@ pub const SHACKLED_MIND: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const SHACKLED_MIND_EXPOSE: AbilityEnhancement = AbilityEnhancement {
@@ -1643,6 +1688,7 @@ pub const MIND_BLAST: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const INFLICT_WOUNDS_NECROTIC_INFLUENCE: AbilityEnhancement = AbilityEnhancement {
@@ -1694,6 +1740,7 @@ pub const INFLICT_WOUNDS: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const DRAUG_HAUNT: Ability = Ability {
@@ -1737,6 +1784,7 @@ pub const DRAUG_HAUNT: Ability = Ability {
         character_target_effect: Some((FlipbookId::PurpleMagic, 0.5)),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const DRAUG_CLAW: Ability = Ability {
@@ -1771,6 +1819,7 @@ pub const DRAUG_CLAW: Ability = Ability {
         character_target_effect: Some((FlipbookId::Claws, 0.5)),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const ENEMY_ESCAPE: Ability = Ability {
@@ -1805,6 +1854,7 @@ pub const ENEMY_ESCAPE: Ability = Ability {
 
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const HULDRA_INFECT: Ability = Ability {
@@ -1842,6 +1892,7 @@ pub const HULDRA_INFECT: Ability = Ability {
 
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const HULDRA_INFLICT_HORRORS: Ability = Ability {
@@ -1877,6 +1928,7 @@ pub const HULDRA_INFLICT_HORRORS: Ability = Ability {
 
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub static HULDRA_BLOOD_MAGIC: Ability = Ability {
@@ -1913,6 +1965,7 @@ pub static HULDRA_BLOOD_MAGIC: Ability = Ability {
         target_reaction: AbilityVisualReaction::Enjoy,
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 const fn ally_spell_target(range: Range, apply: &'static [ApplyEffect]) -> AbilityTarget {
@@ -1990,6 +2043,7 @@ pub fn natures_blessing() -> &'static Ability {
                 target_reaction: AbilityVisualReaction::Enjoy,
                 ..AudioVisuals::default()
             },
+            ..Ability::default()
         }
     })
 }
@@ -2034,6 +2088,7 @@ pub const HASTE: Ability = Ability {
         target_magic_sparks: Some(WHITE),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const INSPIRE_BLOODLUST: AbilityEnhancement = AbilityEnhancement {
@@ -2094,6 +2149,7 @@ pub fn inspire() -> &'static Ability {
             target_reaction: AbilityVisualReaction::Enjoy,
             ..AudioVisuals::default()
         },
+        ..Ability::default()
     })
 }
 
@@ -2138,6 +2194,7 @@ pub const ENEMY_INSPIRE: Ability = Ability {
         target_reaction: AbilityVisualReaction::Enjoy,
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const HEALING_NOVA: Ability = Ability {
@@ -2174,6 +2231,7 @@ pub const HEALING_NOVA: Ability = Ability {
         target_magic_sparks: Some(WHITE),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const SPIKE_TRAP: Ability = Ability {
@@ -2212,6 +2270,7 @@ pub const SPIKE_TRAP: Ability = Ability {
         resolve_sound: Some(SoundId::Crit),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const DASH: Ability = Ability {
@@ -2236,6 +2295,7 @@ pub const DASH: Ability = Ability {
         resolve_sound: None,
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const DASH_MOMENTUM: AbilityEnhancement = AbilityEnhancement {
@@ -2288,6 +2348,7 @@ pub const PIERCING_SHOT: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const REACH: AbilityEnhancement = AbilityEnhancement {
@@ -2370,6 +2431,7 @@ pub const FIREBALL: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const FIRE_BOLT: Ability = Ability {
@@ -2416,6 +2478,7 @@ pub const FIRE_BOLT: Ability = Ability {
         circle_center_target_effect: Some((FlipbookId::Poof, 0.5)),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const ICE_BOLT: Ability = Ability {
@@ -2455,6 +2518,7 @@ pub const ICE_BOLT: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 const fn apply_condition(condition: Condition) -> ApplyEffect {
@@ -2515,6 +2579,7 @@ pub const ENEMY_BURNING_ARROW: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const LIGHTNING_BOLT_REACH: AbilityEnhancement = AbilityEnhancement {
@@ -2570,6 +2635,7 @@ pub const LIGHTNING_BOLT: Ability = Ability {
         character_target_effect: Some((FlipbookId::Zap, 0.5)),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const KILL: Ability = Ability {
@@ -2608,6 +2674,7 @@ pub const KILL: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const KILL_SELF: Ability = Ability {
@@ -2642,6 +2709,7 @@ pub const KILL_SELF: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const SEARING_LIGHT_BURN: AbilityEnhancement = AbilityEnhancement {
@@ -2690,6 +2758,7 @@ pub const SEARING_LIGHT: Ability = Ability {
         }),
         ..AudioVisuals::default()
     },
+    ..Ability::default()
 };
 
 pub const HEALTH_POTION: Consumable = Consumable {
@@ -2732,11 +2801,6 @@ const fn potion_ability(
         description,
         icon: IconId::UseConsumable,
         action_point_cost: 1,
-        mana_cost: 0,
-        stamina_cost: 0,
-        requirement: None,
-
-        roll: None,
         possible_enhancements: &[],
         target: AbilityTarget::None {
             self_circle: None,
@@ -2759,6 +2823,7 @@ const fn potion_ability(
             target_reaction: AbilityVisualReaction::Enjoy,
             ..AudioVisuals::default()
         },
+        ..Ability::default()
     }
 }
 

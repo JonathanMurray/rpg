@@ -111,6 +111,7 @@ pub fn button_action_tooltip(action: &ButtonAction, character: Option<&Character
         ButtonAction::Action(base_action) => base_action_tooltip(base_action, character),
         ButtonAction::AttackEnhancement(enhancement) => attack_enhancement_tooltip(enhancement),
         ButtonAction::AbilityEnhancement(enhancement) => ability_enhancement_tooltip(enhancement),
+        ButtonAction::SubAbility(ability) => ability_tooltip(ability, character),
         ButtonAction::OnAttackedReaction(reaction) => on_attacked_reaction_tooltip(reaction),
         ButtonAction::OnHitReaction(reaction) => on_hit_reaction_tooltip(reaction),
         ButtonAction::Proceed => Tooltip {
@@ -161,7 +162,7 @@ fn on_attacked_reaction_tooltip(reaction: &OnAttackedReaction) -> Tooltip {
 
     if reaction.effect.bonus_evasion > 0 {
         technical_description.push(format!(
-            "|<value>+{}| |<evasion>| |<stat>Evasion|",
+            "|<value>+{}| |<evasion>| Evasion",
             reaction.effect.bonus_evasion
         ));
     }
@@ -545,6 +546,15 @@ pub fn describe_apply_effect(effect: ApplyEffect, t: &mut Tooltip) {
                 t.keywords.push(*keyword);
             }
         }
+        ApplyEffect::EnterStance(stance) => {
+            let condition = stance.condition();
+            t.technical_description
+                .push(format!("  {}", condition.name_with_icon()));
+            t.keywords.push(Keyword::Cond(condition, None));
+            for keyword in condition.related_keywords() {
+                t.keywords.push(*keyword);
+            }
+        }
 
         ApplyEffect::LoseCondition { condition } => {
             let line = format!(
@@ -609,6 +619,15 @@ pub fn ability_tooltip(ability: &Ability, character: Option<&Character>) -> Tool
 
         if let Some(ch) = character {
             t.error = check_ability_requirement(ch, ability);
+        }
+    }
+
+    if !ability.sub_abilities.is_empty() {
+        t.technical_description
+            .push("|<faded>Known stances:|".into());
+        for a in ability.sub_abilities {
+            t.technical_description
+                .push(format!("  |<keyword>{}|", a.name));
         }
     }
 
@@ -1089,10 +1108,10 @@ impl ActionButton {
         character: Option<Rc<Character>>,
         font: &Font,
     ) -> Self {
-        let mana_points = action.mana_cost();
-        let stamina_points = action.stamina_cost();
-        let action_points = action.action_point_cost();
-        //let quick_points = action.quick_point_cost();
+        let mana = action.mana_cost();
+        let stamina = action.stamina_cost();
+        let once_per_turn = action.once_per_turn();
+        let ap = action.action_point_cost();
         let icon: IconId = action.icon(character.as_deref());
 
         let size = match action {
@@ -1102,7 +1121,6 @@ impl ActionButton {
         let texture_draw_size = (60.0, 48.0);
 
         let style = Style {
-            //border_color: Some(LIGHTGRAY),
             ..Default::default()
         };
 
@@ -1113,29 +1131,23 @@ impl ActionButton {
 
         let ap_color = Rc::new(Cell::new(COL_GOLD));
 
-        for _ in 0..action_points {
+        for _ in 0..ap {
             ap_circles.push(Element::Circle(Circle {
                 r,
                 color: Rc::clone(&ap_color),
             }))
         }
 
-        /*
-        for _ in 0..quick_points {
-            ap_circles.push(Element::Circle(Circle {
-                r,
-                color: Rc::new(Cell::new(COL_GREEN_2)),
-            }))
-        }
-         */
-
         let mut bottom_resource_text = "".to_string();
 
-        if mana_points > 0 {
-            bottom_resource_text.push_str(&"|<mana_small>|".repeat(mana_points as usize));
+        if mana > 0 {
+            bottom_resource_text.push_str(&"|<mana_small>|".repeat(mana as usize));
         }
-        if stamina_points > 0 {
-            bottom_resource_text.push_str(&"|<stamina_small>|".repeat(stamina_points as usize));
+        if stamina > 0 {
+            bottom_resource_text.push_str(&"|<stamina_small>|".repeat(stamina as usize));
+        }
+        if once_per_turn {
+            bottom_resource_text.push_str("|<cooldown>|");
         }
         if action.costs_arrow() {
             //bottom_resource_text.push_str("Item");
@@ -1560,6 +1572,7 @@ pub enum ButtonAction {
     OnHitReaction(OnHitReaction),
     AttackEnhancement(AttackEnhancement),
     AbilityEnhancement(&'static AbilityEnhancement),
+    SubAbility(&'static Ability),
     OpportunityAttack,
     Proceed,
     Passive(PassiveSkill),
@@ -1580,6 +1593,7 @@ impl ButtonAction {
             ButtonAction::OnHitReaction(reaction) => reaction.name,
             ButtonAction::AttackEnhancement(enhancement) => enhancement.name,
             ButtonAction::AbilityEnhancement(enhancement) => enhancement.name,
+            ButtonAction::SubAbility(ability) => ability.name,
             ButtonAction::OpportunityAttack => "Opportunity attack",
             ButtonAction::Proceed => "Proceed",
             ButtonAction::Passive(skill) => skill.name(),
@@ -1604,6 +1618,7 @@ impl ButtonAction {
             },
             ButtonAction::AttackEnhancement(enhancement) => enhancement.icon,
             ButtonAction::AbilityEnhancement(enhancement) => enhancement.icon,
+            ButtonAction::SubAbility(ability) => ability.icon,
             ButtonAction::OnAttackedReaction(reaction) => reaction.icon,
             ButtonAction::OnHitReaction(reaction) => reaction.icon,
             ButtonAction::Proceed => IconId::Go,
@@ -1619,26 +1634,21 @@ impl ButtonAction {
             ButtonAction::OnHitReaction(reaction) => reaction.action_point_cost as i32,
             ButtonAction::AttackEnhancement(enhancement) => enhancement.action_point_cost as i32,
             ButtonAction::AbilityEnhancement(enhancement) => enhancement.action_point_cost as i32,
+            // The sub ability cost shouldn't show up on buttons in the UI. The main ability presents the cost instead.
+            ButtonAction::SubAbility(..) => 0,
             ButtonAction::Proceed => 0,
             ButtonAction::OpportunityAttack => 1,
             ButtonAction::Passive(..) => 0,
         }
     }
 
-    /*
-    pub fn quick_point_cost(&self) -> u32 {
+    pub fn once_per_turn(&self) -> bool {
         match self {
-            ButtonAction::Action(base_action) => base_action.quick_point_cost(),
-            ButtonAction::OnAttackedReaction(..) => 0,
-            ButtonAction::OnHitReaction(..) => 0,
-            ButtonAction::AttackEnhancement(..) => 0,
-            ButtonAction::AbilityEnhancement(..) => 0,
-            ButtonAction::Proceed => 0,
-            ButtonAction::OpportunityAttack => 0,
-            ButtonAction::Passive(..) => 0,
+            ButtonAction::Action(BaseAction::UseAbility(a)) => a.once_per_turn,
+            ButtonAction::SubAbility(a) => a.once_per_turn,
+            _ => false,
         }
     }
-     */
 
     pub fn costs_arrow(&self) -> bool {
         match self {
@@ -1665,6 +1675,8 @@ impl ButtonAction {
             ButtonAction::OnHitReaction(..) => 0,
             ButtonAction::AttackEnhancement(enhancement) => enhancement.mana_cost,
             ButtonAction::AbilityEnhancement(enhancement) => enhancement.mana_cost,
+            // The sub ability cost shouldn't show up on buttons in the UI. The main ability presents the cost instead.
+            ButtonAction::SubAbility(..) => 0,
             ButtonAction::Proceed => 0,
             ButtonAction::OpportunityAttack => 0,
             ButtonAction::Passive(..) => 0,
@@ -1678,6 +1690,8 @@ impl ButtonAction {
             ButtonAction::OnHitReaction(reaction) => reaction.stamina_cost,
             ButtonAction::AttackEnhancement(enhancement) => enhancement.stamina_cost,
             ButtonAction::AbilityEnhancement(enhancement) => enhancement.stamina_cost,
+            // The sub ability cost shouldn't show up on buttons in the UI. The main ability presents the cost instead.
+            ButtonAction::SubAbility(..) => 0,
             ButtonAction::Proceed => 0,
             ButtonAction::OpportunityAttack => OPPORTUNITY_ATTACK_STAMINA_COST,
             ButtonAction::Passive(..) => 0,
@@ -1687,28 +1701,35 @@ impl ButtonAction {
     pub fn unwrap_ability(&self) -> &Ability {
         match self {
             ButtonAction::Action(BaseAction::UseAbility(ability)) => ability,
-            _ => panic!(),
+            unexpected => panic!("{:?}", unexpected),
         }
     }
 
     pub fn unwrap_ability_enhancement(&self) -> &'static AbilityEnhancement {
         match self {
             ButtonAction::AbilityEnhancement(enhancement) => enhancement,
-            _ => panic!(),
+            unexpected => panic!("{:?}", unexpected),
+        }
+    }
+
+    pub fn unwrap_sub_ability(&self) -> &'static Ability {
+        match self {
+            ButtonAction::SubAbility(ability) => ability,
+            unexpected => panic!("{:?}", unexpected),
         }
     }
 
     pub fn unwrap_attack_enhancement(&self) -> AttackEnhancement {
         match self {
             ButtonAction::AttackEnhancement(enhancement) => *enhancement,
-            _ => panic!(),
+            unexpected => panic!("{:?}", unexpected),
         }
     }
 
     pub fn unwrap_on_attacked_reaction(&self) -> OnAttackedReaction {
         match self {
             ButtonAction::OnAttackedReaction(reaction) => *reaction,
-            _ => panic!(),
+            unexpected => panic!("{:?}", unexpected),
         }
     }
 

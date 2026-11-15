@@ -323,8 +323,18 @@ impl ActivityPopup {
         if configuring_action {
             let font_size = 12;
             let font = &self.big_font;
-            let msg = "Enhancement";
-            let text_dim = measure_text_with_font_tags(msg, Some(&font), font_size, 1.0);
+
+            let mut header = "Enhancement";
+
+            if let UiState::ConfiguringAction(ConfiguredAction::UseAbility { ability, .. }) =
+                &*self.ui_state.borrow()
+            {
+                if !ability.sub_abilities.is_empty() {
+                    header = "Choose one:";
+                }
+            }
+
+            let text_dim = measure_text_with_font_tags(header, Some(&font), font_size, 1.0);
             let msg_x = x + width / 2.0 - text_dim.width / 2.0;
             let msg_y = y - height - 7.0;
             let pad = 2.0;
@@ -337,7 +347,7 @@ impl ActivityPopup {
             );
             let color = WHITE;
             draw_text_with_font_tags(
-                msg,
+                header,
                 msg_x,
                 msg_y,
                 TextParams {
@@ -362,12 +372,15 @@ impl ActivityPopup {
 
     fn are_choice_buttons_mutually_exclusive(&self) -> bool {
         let state: &UiState = &self.ui_state.borrow();
-        matches!(
-            state,
-            UiState::ReactingToAttack { .. }
-                | UiState::ReactingToHit { .. }
-                | UiState::ConfiguringAction(ConfiguredAction::Move { .. })
-        )
+        match state {
+            UiState::ReactingToAttack { .. } => true,
+            UiState::ReactingToHit { .. } => true,
+            UiState::ConfiguringAction(ConfiguredAction::UseAbility { ability, .. }) => {
+                // When an ability has sub abilities, exactly one of them must be chosen.
+                !ability.sub_abilities.is_empty()
+            }
+            _ => false,
+        }
     }
 
     pub fn update(&mut self) -> Option<ActivityPopupOutcome> {
@@ -424,15 +437,24 @@ impl ActivityPopup {
                                 changed_attack_enhancements = true;
                             }
                             ConfiguredAction::UseAbility {
+                                ability,
                                 selected_enhancements,
+                                selected_sub_ability,
                                 ..
                             } => {
-                                *selected_enhancements = selected_button_actions
-                                    .iter()
-                                    .map(|action| action.unwrap_ability_enhancement())
-                                    .collect();
+                                if !ability.sub_abilities.is_empty() {
+                                    assert!(selected_button_actions.len() < 2);
+                                    *selected_sub_ability = selected_button_actions
+                                        .first()
+                                        .map(|action| action.unwrap_sub_ability());
+                                } else {
+                                    *selected_enhancements = selected_button_actions
+                                        .iter()
+                                        .map(|action| action.unwrap_ability_enhancement())
+                                        .collect();
 
-                                changed_ability_enhancements = true;
+                                    changed_ability_enhancements = true;
+                                }
                             }
                             _ => unreachable!(),
                         },
@@ -511,15 +533,6 @@ impl ActivityPopup {
     }
 
     pub fn reserved_and_hovered_action_points(&self) -> (i32, i32) {
-        /*
-        let enabled_quick_actions = self
-            .characters
-            .get(self.relevant_character_id)
-            .enabled_quick_actions
-            .get();
-
-             */
-
         if self.current_movement_cost > 0 {
             return (self.current_movement_cost as i32, 0);
         }
@@ -530,31 +543,16 @@ impl ActivityPopup {
             _ => None,
         };
 
-        let mut reserved_from_action = base_action
+        let reserved_from_action = base_action
             .as_ref()
             .map(|action| action.base_ap_cost())
             .unwrap_or(0);
-
-        /*
-        if !enabled_quick_actions {
-            reserved_from_action += base_action
-                .as_ref()
-                .map(|action| action.base_action().quick_point_cost() as i32)
-                .unwrap_or(0);
-        }
-         */
 
         let mut reserved_from_choices: i32 = 0;
 
         for action in self.selected_choices() {
             reserved_from_choices += action.action_point_cost();
             reserved_from_choices -= action.action_point_discount() as i32;
-
-            /*
-            if !enabled_quick_actions {
-                reserved_from_choices += action.quick_point_cost() as i32;
-            }
-             */
         }
         let mut additional_hovered_from_choices = 0;
         if let Some(id) = self.hovered_choice_button_id {
@@ -743,6 +741,18 @@ impl ActivityPopup {
                                 popup_buttons.push(btn);
                             }
                         }
+
+                        for sub_ability in ability.sub_abilities {
+                            let btn = self.new_button(ButtonAction::SubAbility(sub_ability));
+
+                            /*
+                            btn.enabled.set(
+                                character.can_use_ability_enhancement(ability, enhancement),
+                            );
+                             */
+
+                            popup_buttons.push(btn);
+                        }
                     }
 
                     ConfiguredAction::Move { .. } => {}
@@ -769,7 +779,7 @@ impl ActivityPopup {
                     attacker.name, defender.name
                 ));
                 lines.push(format!(
-                    "|<red_dice>| |<stat>Attack| {} vs |<evasion>| |<stat>Evasion| {}",
+                    "|<red_dice>| |<stat>Attack| {} vs |<evasion>| Evasion {}",
                     plus_minus(attacker.attack_modifier(*hand)),
                     defender.evasion()
                 ));

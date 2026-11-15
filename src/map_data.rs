@@ -14,15 +14,15 @@ use crate::{
     data::{
         ADRENALIN_POTION, ARCANE_BOW, ARCANE_RING, ASSASSINS_VIAL, BAD_BOW, BAD_DAGGER, BAD_RAPIER,
         BAD_SMALL_SHIELD, BAD_SWORD, BAD_WAR_HAMMER, BARBED_ARROWS, BATTLEMAGE_SIGIL, BOSS_AXE,
-        BRACE, CHAIN_MAIL, CHEAT_BOW, COLD_ARROWS, DASH, DASH_MOMENTUM, DRAUG_CLAW, DRAUG_HAUNT,
-        DRAUG_NECKLACE, DRUID_COAT, ENEMY_BRACE, ENEMY_BURNING_ARROW, ENEMY_ESCAPE, ENEMY_INSPIRE,
-        ENEMY_TACKLE, ENERGY_POTION, ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST,
-        FIRE_ARROWS, FIRE_BOLT, HEALING_NOVA, HULDRA_BLOOD_MAGIC, HULDRA_INFECT, HUNGERING_BLADE,
-        HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL, KILL_SELF, LIGHTNING_BOLT,
-        LIGHTNING_BOLT_REACH, LIQUID_FIRE, LUNGE_ATTACK, MANA_POTION, NECROTIC_BAND,
-        PENETRATING_ARROWS, RUBY, SAPHIRE, SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD,
-        SPIKE_SHIELD, SPIKE_TRAP, STAFF, STAFF_OF_PRESERVATION, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
-        WAR_AXE, WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
+        BRACE, CHAIN_MAIL, CHANGE_STANCE, CHEAT_BOW, COLD_ARROWS, DASH, DASH_MOMENTUM, DRAUG_CLAW,
+        DRAUG_HAUNT, DRAUG_NECKLACE, DRUID_COAT, ENEMY_BRACE, ENEMY_BURNING_ARROW, ENEMY_ESCAPE,
+        ENEMY_INSPIRE, ENEMY_TACKLE, ENERGY_POTION, ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE,
+        EXECUTE_BLOODLUST, FIRE_ARROWS, FIRE_BOLT, HEALING_NOVA, HULDRA_BLOOD_MAGIC, HULDRA_INFECT,
+        HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL, KILL_SELF,
+        LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE, LUNGE_ATTACK, MANA_POTION,
+        NECROTIC_BAND, PENETRATING_ARROWS, RUBY, SAPHIRE, SHACKLED_MIND_EXPOSE, SLASHING_RAPIER,
+        SMALL_SHIELD, SPIKE_SHIELD, SPIKE_TRAP, STAFF, STAFF_OF_PRESERVATION, STANCE_BULWARK,
+        STANCE_FURY, SWEEP_ATTACK_PUSH, TOXIC_GRENADE, WAR_AXE, WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
     },
     grid::{ControlPoint, GameGrid},
     pathfind::{Elevation, Occupation, PathfindGrid, Surface},
@@ -617,27 +617,16 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
         (2, 10),
     );
     test_fighter.set_weapon(HandType::MainHand, *SWORD);
-    test_fighter.set_shield(SPIKE_SHIELD);
     test_fighter.armor_piece.set(Some(LEATHER_ARMOR));
-    test_fighter.learn_passive(PassiveSkill::Reaper);
-    test_fighter.learn_ability(&LIGHTNING_BOLT);
-    test_fighter.learn_ability_enhancement(&SWEEP_ATTACK_PUSH);
     // TODO: lunge attack, not working properly? Weird targetting and resulted in a
     // stackoverflow when trying to commit it
     test_fighter.learn_ability(shield_bash());
     test_fighter.learn_ability_enhancement(&SHIELD_BASH_KNOCKBACK);
-    test_fighter.learn_ability(&SWEEP_ATTACK);
-    test_fighter.learn_ability_enhancement(&SWEEP_ATTACK_PUSH);
-    // TODO
-    //bob.learn_ability(&KILL);
-    test_fighter.learn_ability(inspire());
-    test_fighter.learn_ability_enhancement(&INSPIRE_BLOODLUST);
-    //bob.learn_attack_enhancement(EMPOWER);
+    test_fighter.learn_ability(&CHANGE_STANCE);
+    test_fighter.learn_ability(&DASH);
+    test_fighter.learn_ability_enhancement(&DASH_MOMENTUM);
     test_fighter.health.lose(10);
     test_fighter.try_gain_equipment(EquipmentEntry::Consumable(HEALTH_POTION));
-    test_fighter.try_gain_equipment(EquipmentEntry::Consumable(ADRENALIN_POTION));
-    test_fighter.try_gain_equipment(EquipmentEntry::Trinket(RUBY));
-    test_fighter.trinket.set(Some(SAPHIRE));
     test_fighter
 }
 

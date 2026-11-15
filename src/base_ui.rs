@@ -530,6 +530,7 @@ pub static FONT_SYMBOLS: LazyLock<HashMap<&'static str, (f32, (u32, u32))>> = La
         ("<weak_hit>", (12.0, (3, 5))),
         ("<strong_hit>", (12.0, (4, 5))),
         ("<critical_hit>", (12.0, (5, 5))),
+        ("<cooldown>", (14.0, (6, 5))),
     ])
 });
 

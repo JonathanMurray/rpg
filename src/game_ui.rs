@@ -173,6 +173,7 @@ pub enum ConfiguredAction {
     UseAbility {
         ability: &'static Ability,
         selected_enhancements: Vec<&'static AbilityEnhancement>,
+        selected_sub_ability: Option<&'static Ability>,
         target: ActionTarget,
         equipment_idx_to_consume: Option<usize>,
     },
@@ -199,6 +200,7 @@ pub enum UsabilityProblem {
     SelectDestination,
     DragItem,
     SelectConsumable,
+    SelectSubAbility,
 }
 
 impl UsabilityProblem {
@@ -214,6 +216,7 @@ impl UsabilityProblem {
             UsabilityProblem::SelectDestination => "Select destination",
             UsabilityProblem::DragItem => "Drag an item",
             UsabilityProblem::SelectConsumable => "Select a consumable",
+            UsabilityProblem::SelectSubAbility => "Select ability",
         }
     }
 }
@@ -225,10 +228,17 @@ fn ability_usability_problem(
     ability: &'static Ability,
     target: &ActionTarget,
     selected_enhancements: &[&AbilityEnhancement],
+    selected_sub_ability: &Option<&'static Ability>,
 ) -> Option<UsabilityProblem> {
     if !relevant_character.can_use_ability(ability) {
         // TODO There could be other explanations!
         return Some(UsabilityProblem::NotEnoughAp);
+    }
+
+    if !ability.sub_abilities.is_empty() {
+        if selected_sub_ability.is_none() {
+            return Some(UsabilityProblem::SelectSubAbility);
+        }
     }
 
     let usability_check_reach_and_line_of_sight = |point: TargetPoint| -> Option<UsabilityProblem> {
@@ -345,6 +355,7 @@ impl ConfiguredAction {
                 target,
                 ability,
                 selected_enhancements,
+                selected_sub_ability,
                 ..
             } => ability_usability_problem(
                 relevant_character,
@@ -353,6 +364,7 @@ impl ConfiguredAction {
                 ability,
                 target,
                 selected_enhancements,
+                selected_sub_ability,
             ),
             ConfiguredAction::Move { .. } => {
                 None
@@ -400,6 +412,7 @@ impl ConfiguredAction {
             BaseAction::UseAbility(ability) => Some(Self::UseAbility {
                 ability,
                 selected_enhancements: vec![],
+                selected_sub_ability: None,
                 target: ActionTarget::None,
                 equipment_idx_to_consume: None,
             }),
@@ -999,27 +1012,25 @@ impl UserInterface {
 
         if let Some(grid_switched_to) = outcome.switched_state {
             self.on_new_state();
-            if let NewState::Move { commit_movement } = grid_switched_to {
-                if commit_movement {
-                    let UiState::ConfiguringAction(ConfiguredAction::Move {
-                        selected_movement_path,
-                        cost,
-                    }) = &*self.state.borrow()
-                    else {
-                        unreachable!()
-                    };
-                    let total_distance = selected_movement_path.last().unwrap().distance_from_start;
-                    let positions = selected_movement_path
-                        .iter()
-                        .map(|node| node.position)
-                        .collect();
+            if let NewState::Move = grid_switched_to {
+                let UiState::ConfiguringAction(ConfiguredAction::Move {
+                    selected_movement_path,
+                    cost,
+                }) = &*self.state.borrow()
+                else {
+                    unreachable!()
+                };
+                let total_distance = selected_movement_path.last().unwrap().distance_from_start;
+                let positions = selected_movement_path
+                    .iter()
+                    .map(|node| node.position)
+                    .collect();
 
-                    player_chose = Some(PlayerChose::Action(Some(Box::new(Action::Move {
-                        total_distance,
-                        positions,
-                        extra_cost: *cost,
-                    }))));
-                }
+                player_chose = Some(PlayerChose::Action(Some(Box::new(Action::Move {
+                    total_distance,
+                    positions,
+                    extra_cost: *cost,
+                }))));
             }
         }
 
@@ -2089,6 +2100,13 @@ impl UserInterface {
 
                 line
             }
+            AppliedEffect::EnteredStance(stance) => {
+                format!(
+                    "entered: |<status>{:?}| |<keyword>{}|",
+                    stance.condition().status_id(),
+                    stance.condition().name()
+                )
+            }
             AppliedEffect::LostCondition { condition } => {
                 format!("lost {}", condition.name_with_icon())
             }
@@ -2226,8 +2244,11 @@ impl UserInterface {
         };
         let mut line = format!("|{}| {} |<keyword>{}|", actor_name_tag, verb, ability.name);
         if let Some(o) = &target_outcome {
-            let target_name_tag = self.characters.get(o.target_id).name_tag();
-            line.push_str(&format!(" on |{}|", target_name_tag));
+            // For abilities that always target self, we don't want the log to say "A used X on A"
+            if ability.requires_target() {
+                let target_name_tag = self.characters.get(o.target_id).name_tag();
+                line.push_str(&format!(" on |{}|", target_name_tag));
+            }
             self.log
                 .add_with_details(line, &o.detail_lines, LogStyle::Regular);
         } else {
@@ -2824,14 +2845,27 @@ impl UserInterface {
                     &ConfiguredAction::UseAbility {
                         ability,
                         selected_enhancements,
+                        selected_sub_ability,
                         target,
                         equipment_idx_to_consume,
-                    } => Some(Action::UseAbility {
-                        ability,
-                        enhancements: selected_enhancements.clone(),
-                        target: target.clone(),
-                        equipment_index_to_consume: *equipment_idx_to_consume,
-                    }),
+                    } => {
+                        if let Some(a) = selected_sub_ability {
+                            assert!(selected_enhancements.is_empty());
+                            Some(Action::UseAbility {
+                                ability: a,
+                                enhancements: vec![],
+                                target: target.clone(),
+                                equipment_index_to_consume: None,
+                            })
+                        } else {
+                            Some(Action::UseAbility {
+                                ability,
+                                enhancements: selected_enhancements.clone(),
+                                target: target.clone(),
+                                equipment_index_to_consume: *equipment_idx_to_consume,
+                            })
+                        }
+                    }
                     &ConfiguredAction::Move {
                         cost,
                         selected_movement_path,

@@ -26,7 +26,7 @@ use rpg::core::{ArrowStack, BaseAction, Character, EquipmentEntry, Party, Player
 
 use rpg::data::{
     natures_blessing, PassiveSkill, ARCANE_BOW, ARCANE_POTION, BARBED_ARROWS, BATTLEMAGE_SIGIL,
-    CRIPPLING_SHOT, DRAUG_NECKLACE, ENERGY_POTION, EXPLODING_ARROWS, HEALTH_POTION,
+    CHANGE_STANCE, CRIPPLING_SHOT, DRAUG_NECKLACE, ENERGY_POTION, EXPLODING_ARROWS, HEALTH_POTION,
     HUNGERING_BLADE, INSPIRE_BLOODLUST, LEATHER_ARMOR, LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS,
     NATURES_BLESSING_ENERGIZE, NECROTIC_BAND, PIERCING_SHOT, SPIKE_TRAP, STAFF_OF_PRESERVATION,
     SWEEP_ATTACK, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
@@ -168,7 +168,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                     (
                         PlayerId::Bob,
                         CharacterGrowth::of(
-                            vec![ButtonAction::Action(BaseAction::UseAbility(&SWEEP_ATTACK))],
+                            vec![ButtonAction::Action(BaseAction::UseAbility(*CHANGE_STANCE))],
                             vec![EquipmentEntry::Armor(LEATHER_ARMOR)],
                         ),
                     ),
@@ -193,7 +193,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                     (
                         PlayerId::Bob,
                         CharacterGrowth::of(
-                            vec![ButtonAction::AbilityEnhancement(&SWEEP_ATTACK_PUSH)],
+                            vec![ButtonAction::Action(BaseAction::UseAbility(&SWEEP_ATTACK))],
                             vec![EquipmentEntry::Trinket(NECROTIC_BAND)],
                         ),
                     ),
@@ -212,6 +212,16 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                 FightId::Huldra,
                 vec![
                     (
+                        PlayerId::Bob,
+                        CharacterGrowth::of(
+                            vec![ButtonAction::AbilityEnhancement(&SWEEP_ATTACK_PUSH)],
+                            vec![
+                                EquipmentEntry::Weapon(HUNGERING_BLADE),
+                                EquipmentEntry::Consumable(TOXIC_GRENADE),
+                            ],
+                        ),
+                    ),
+                    (
                         PlayerId::Alice,
                         CharacterGrowth::of(
                             vec![
@@ -226,16 +236,6 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                         CharacterGrowth::of(
                             vec![ButtonAction::AbilityEnhancement(&MASSIVE_RADIUS)],
                             vec![EquipmentEntry::Consumable(ARCANE_POTION)],
-                        ),
-                    ),
-                    (
-                        PlayerId::Bob,
-                        CharacterGrowth::of(
-                            vec![],
-                            vec![
-                                EquipmentEntry::Weapon(HUNGERING_BLADE),
-                                EquipmentEntry::Consumable(TOXIC_GRENADE),
-                            ],
                         ),
                     ),
                 ],

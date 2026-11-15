@@ -324,6 +324,7 @@ pub enum IconId {
     Bless,
     BloodMagic,
     SpikeTrap,
+    Stances,
 
     Inferno,
     Energize,
@@ -1505,6 +1506,7 @@ fn icon_cell(icon: IconId) -> (i32, i32) {
         IconId::MeleeAttack => (6, 8),
         IconId::RangedAttack => (6, 7),
         IconId::SpikeTrap => (6, 6),
+        IconId::Stances => (0, 10),
         IconId::PiercingShot => (7, 7),
         IconId::Block => (8, 7),
         IconId::Brace => (5, 2),

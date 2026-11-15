@@ -896,6 +896,15 @@ impl CoreGame {
                     actor.spend_stamina(enhancement.stamina_cost);
                 }
 
+                {
+                    let mut abilities_on_cd = actor.abilities_on_cooldown.borrow_mut();
+                    assert!(!abilities_on_cd.contains(&ability.id));
+                    if ability.once_per_turn {
+                        println!("Setting on cooldown: {:?}", ability.id);
+                        abilities_on_cd.insert(ability.id);
+                    }
+                }
+
                 self.perform_spend_ap(actor, ap_cost).await;
 
                 if actor.has_condition(&Condition::SpellFinesse) && spent_mana_on_enhancements {
@@ -1536,7 +1545,11 @@ impl CoreGame {
                     Err(line) => line,
                 }
             }
-
+            ApplyEffect::EnterStance(stance) => {
+                let line = self.character_enter_stance(stance, receiver);
+                actual_effect = Some(AppliedEffect::EnteredStance(stance));
+                line
+            }
             ApplyEffect::LoseCondition { condition } => {
                 let prev_stacks = receiver.get_condition_stacks(condition);
                 let did_clear = receiver.clear_condition(condition);
@@ -1602,16 +1615,27 @@ impl CoreGame {
         self.round_index * self.round_length + t_in_round
     }
 
+    fn character_enter_stance(&self, stance: Stance, character: &Character) -> String {
+        let stances = [Stance::Fury, Stance::Bulwark];
+        for s in stances {
+            character.lose_condition(s.condition());
+        }
+        let did_receive = character.receive_condition(stance.condition(), None, None);
+        assert!(did_receive);
+
+        format!(
+            "  |{}| entered {}",
+            character.name_tag(),
+            stance.condition().name_with_icon()
+        )
+    }
+
     fn apply_condition_on_character(
         &self,
         apply_condition: ApplyCondition,
         receiver: &Character,
     ) -> Result<String, String> {
-        let cond_str = format!(
-            "|<status>{:?}| |<keyword>{}|",
-            apply_condition.condition.status_id(),
-            apply_condition.condition.name()
-        );
+        let cond_str = apply_condition.condition.name_with_icon();
 
         if apply_condition.stacks == Some(0) || apply_condition.duration_rounds == Some(0) {
             return Err(format!("  {} was not applied", cond_str));
@@ -2866,7 +2890,7 @@ impl CoreGame {
         if total_bonus_evasion > 0 {
             if game.is_some() {
                 detail_lines.push(format!(
-                    "|<evasion>| |<stat>Evasion|: {} {} = |<value>{}|",
+                    "|<evasion>| Evasion: {} {} = |<value>{}|",
                     base_evasion,
                     evasion_str,
                     base_evasion + total_bonus_evasion
@@ -2925,7 +2949,7 @@ impl CoreGame {
             };
 
             detail_lines.push(format!(
-                "{} {} (|<red_dice>|<stat>Attack|)| {}-{} (|<evasion>|<stat>Evasion|) = |<value>{}|",
+                "{} {} (|<red_dice>|<stat>Attack|)| {}-{} (|<evasion>|Evasion) = |<value>{}|",
                 unmodified_roll,
                 plus_minus(attack_modifier),
                 attack_bonus_str,
@@ -3161,6 +3185,18 @@ impl CoreGame {
                     detail_lines.push(dmg_str);
                     actual_health_lost =
                         game.character_lose_health(defender, damage, Some(DamageType::Regular));
+
+                    if actual_health_lost > 0 {
+                        if defender.has_condition(&Condition::StanceFury) {
+                            let gained = defender.stamina.gain(1);
+                            detail_lines.push(format!(
+                                "|{}| gained {} |<stamina>| stamina |<faded>(Fury stance)|",
+                                attacker.name_tag(),
+                                gained
+                            ));
+                            applied_to_target.push(AppliedEffect::GainedStamina(gained));
+                        }
+                    }
 
                     if weapon.is_melee() {
                         let defender_thorns = defender.thorns();
@@ -3565,6 +3601,8 @@ impl CoreGame {
     async fn perform_start_of_turn_character(&self, character: &Character) {
         //println!("START OF TURN: {}", character.name);
 
+        character.abilities_on_cooldown.borrow_mut().clear();
+
         let surface = self.pathfind_grid.surface(character.pos());
         if let Some(surface) = surface {
             self.on_enter_or_start_turn_in_surface(character, surface)
@@ -3757,8 +3795,6 @@ impl CoreGame {
             .action_points
             .gain(character.end_of_turn_ap_gain());
 
-        conditions.borrow_mut().remove(&Condition::MainHandExertion);
-        conditions.borrow_mut().remove(&Condition::OffHandExertion);
         conditions.borrow_mut().remove(&Condition::ReaperApCooldown);
         character.regain_stamina();
         character.regain_full_free_movement();
@@ -3819,33 +3855,23 @@ fn modify_effect_by_hit_type(
     hit_type: HitType,
     reduced_to_nothing: &mut bool,
 ) {
+    let mut modify = |n| modify_stacks_by_hit_type(n, hit_type, reduced_to_nothing);
     match effect {
-        ApplyEffect::LoseActionPoints(ref mut n) => {
-            modify_stacks_by_hit_type(n, hit_type, reduced_to_nothing);
-        }
-        ApplyEffect::GainActionPoints(ref mut n) => {
-            modify_stacks_by_hit_type(n, hit_type, reduced_to_nothing);
-        }
-        ApplyEffect::GainStamina(ref mut n) => {
-            modify_stacks_by_hit_type(n, hit_type, reduced_to_nothing)
-        }
-        ApplyEffect::GainMana(ref mut n) => {
-            modify_stacks_by_hit_type(n, hit_type, reduced_to_nothing)
-        }
-        ApplyEffect::LoseHealth(ref mut n, ..) => {
-            modify_stacks_by_hit_type(n, hit_type, reduced_to_nothing)
-        }
-        ApplyEffect::GainHealth(ref mut n) => {
-            modify_stacks_by_hit_type(n, hit_type, reduced_to_nothing)
-        }
+        ApplyEffect::LoseActionPoints(ref mut n) => modify(n),
+        ApplyEffect::GainActionPoints(ref mut n) => modify(n),
+        ApplyEffect::GainStamina(ref mut n) => modify(n),
+        ApplyEffect::GainMana(ref mut n) => modify(n),
+        ApplyEffect::LoseHealth(ref mut n, ..) => modify(n),
+        ApplyEffect::GainHealth(ref mut n) => modify(n),
         ApplyEffect::Condition(ref mut apply_condition) => {
             if let Some(stacks) = &mut apply_condition.stacks {
-                modify_stacks_by_hit_type(stacks, hit_type, reduced_to_nothing);
+                modify(stacks);
             }
             if let Some(rounds) = &mut apply_condition.duration_rounds {
-                modify_stacks_by_hit_type(rounds, hit_type, reduced_to_nothing);
+                modify(rounds);
             }
         }
+        ApplyEffect::EnterStance(..) => {}
         ApplyEffect::LoseCondition { .. } => {}
         ApplyEffect::Pushed(amount) => {
             if hit_type == HitType::Miss {
@@ -5025,6 +5051,7 @@ pub enum AppliedEffect {
     GainedStamina(u32),
     GainedMana(u32),
     GainedCondition(ApplyCondition),
+    EnteredStance(Stance),
     LostCondition {
         condition: Condition,
     },
@@ -5045,6 +5072,7 @@ impl AppliedEffect {
             AppliedEffect::GainedCondition(apply_condition) => {
                 apply_condition.condition.is_positive()
             }
+            AppliedEffect::EnteredStance(..) => true,
             AppliedEffect::LostCondition { condition } => !condition.is_positive(),
             AppliedEffect::WasPushed(_) => false,
             AppliedEffect::Escaped => true,
@@ -5069,6 +5097,7 @@ impl AppliedEffect {
             ApplyEffect::LoseCondition { condition } => Self::LostCondition { condition },
             ApplyEffect::Pushed(n) => Self::WasPushed(n),
             ApplyEffect::Escape => Self::Escaped,
+            ApplyEffect::EnterStance(stance) => Self::EnteredStance(stance),
         }
     }
 }
@@ -5082,6 +5111,7 @@ pub enum ApplyEffect {
     GainStamina(u32),
     GainMana(u32),
     Condition(ApplyCondition),
+    EnterStance(Stance),
     LoseCondition { condition: Condition },
     Pushed(u32),
     Escape,
@@ -5107,6 +5137,7 @@ impl ApplyEffect {
             ApplyEffect::LoseCondition { .. } => todo!(),
             ApplyEffect::Pushed(n) => *n *= factor,
             ApplyEffect::Escape => {}
+            ApplyEffect::EnterStance(..) => {}
         }
     }
 }
@@ -5206,12 +5237,9 @@ pub enum Condition {
     Bleeding,
     Burning,
     Blinded,
-    Braced,
     Raging,
     Distracted,
     Weakened,
-    MainHandExertion,
-    OffHandExertion,
     Encumbered,
     NearDeath,
     Dead,
@@ -5237,6 +5265,8 @@ pub enum Condition {
     ArcaneBlessing,
     SpellFinesse,
     Frosty,
+    StanceFury,
+    StanceBulwark,
 }
 
 impl Condition {
@@ -5248,12 +5278,9 @@ impl Condition {
             Bleeding => "Bleeding",
             Burning => "Burning",
             Blinded => "Blinded",
-            Braced => "Braced",
             Raging => "Raging",
             Distracted => "Distracted",
             Weakened => "Weakened",
-            MainHandExertion => "Exerted (main-hand)",
-            OffHandExertion => "Exerted (off-hand)",
             Encumbered => "Encumbered",
             NearDeath => "Near-death",
             Dead => "Dead",
@@ -5279,6 +5306,8 @@ impl Condition {
             ArcaneBlessing => "Arcane blessing",
             SpellFinesse => "Spell finesse",
             Frosty => "Frosty",
+            StanceFury => "Fury stance",
+            StanceBulwark => "Bulwark stance",
         }
     }
 
@@ -5293,7 +5322,7 @@ impl Condition {
     pub const fn description(&self) -> &'static str {
         use Condition::*;
         match self {
-            Dazed => "|<value>-5| |<evasion>| |<stat>Evasion|.\n|<value>-5| |<red_dice>| |<stat>Attack|.",
+            Dazed => "|<value>-5| |<evasion>| Evasion.\n|<value>-5| |<red_dice>| |<stat>Attack|.",
             Blinded => "The miss chance of attacks and certain abilities is increased to |<value>25%| (from |<value>5%|).\nAutomatically |<keyword>Flanked| when attacked.",
             Raging => "|<keyword>Advantage| on melee attacks (until end of turn).",
             Slowed => "|<value>-2| |<ap>| AP per turn.",
@@ -5304,12 +5333,9 @@ impl Condition {
             Protected => "Receives |<value>x| less |<sword>| damage from the next attack.",
             Bleeding => "|<trigger>End of turn:| lose |<value>x| health |<heart>|.\nHalved every turn.",
             Burning => "|<trigger>End of turn:| deals |<value>x| |<fire>|fire damage.\n|<value>50%| spreads to adjacent.",
-            Braced => "|<value>+3| |<evasion>| |<stat>Evasion| against the next attack.",
-            Distracted => "|<value>-6| |<evasion>| |<stat>Evasion| against the next attack.",
+            Distracted => "|<value>-6| |<evasion>| Evasion against the next attack.",
             Weakened => "|<value>-x| to all defenses and dice rolls.",
-            MainHandExertion => "-x on further similar actions.",
-            OffHandExertion => "-x on further similar actions.",
-            Encumbered => "|<value>-x| |<evasion>| |<stat>Evasion|.\n|<value>-x| on |<mixed_dice>| |<stat>Attack/Spell|.",
+            Encumbered => "|<value>-x| |<evasion>| Evasion.\n|<value>-x| on |<mixed_dice>| |<stat>Attack/Spell|.",
             NearDeath => "|<value>-2| |<ap>| AP per turn.",
             Dead => "This character is dead.",
             ReaperApCooldown => "Can not gain more resources from |<keyword>Reaper| this turn.",
@@ -5329,6 +5355,8 @@ impl Condition {
             ArcaneBlessing => "|<keyword>Advantage| on your next |<blue_dice>| |<stat>Spell| roll.",
             SpellFinesse => "After spending mana on a spell enhancement, regain |<value>1| |<mana>| mana.",
             Frosty =>  "|<value>-1| |<ap>| AP per turn.\nResistant: |<value>-25%| |<fire>||<faded>fire dmg|.",
+            StanceFury => "Gain |<value>1| |<stamina>| stamina each time you take attack damage.",
+            StanceBulwark => "|<value>+1| |<shield>| armor.\n|<value>+5| |<toughness>| Toughness.\nCannot move.",
         }
     }
 
@@ -5336,7 +5364,6 @@ impl Condition {
         use Condition::*;
         match self {
             Protected => true,
-            Braced => true,
             Dazed => false,
             Bleeding => false,
             Burning => false,
@@ -5344,8 +5371,6 @@ impl Condition {
             Raging => true,
             Distracted => false,
             Weakened => false,
-            MainHandExertion => false,
-            OffHandExertion => false,
             Encumbered => false,
             NearDeath => false,
             Dead => false,
@@ -5371,6 +5396,74 @@ impl Condition {
             ArcaneBlessing => true,
             SpellFinesse => true,
             Frosty => false,
+            StanceFury | StanceBulwark => true,
+        }
+    }
+
+    const fn movement_speed_modifier(&self) -> Option<f32> {
+        match self {
+            Condition::Hindered => Some(-0.5),
+            Self::StanceBulwark => Some(-1.0),
+            _ => None,
+        }
+    }
+
+    const fn spell_modifier(&self, condition_state: &ConditionState) -> Option<u32> {
+        match self {
+            Self::Inspired => Some(3),
+            Self::CriticalCharge => Some(3),
+            Self::ThrillOfBattle => Some(3),
+            Self::ArcaneSurge => {
+                let stacks = condition_state.stacks.unwrap();
+                Some(stacks)
+            }
+            _ => None,
+        }
+    }
+
+    const fn attack_modifier(&self) -> Option<i32> {
+        match self {
+            Self::Inspired => Some(3),
+            Self::Dazed => Some(-5),
+            Self::ThrillOfBattle => Some(3),
+            _ => None,
+        }
+    }
+
+    const fn defense_modifier(
+        &self,
+        defense_type: DefenseType,
+        condition_state: &ConditionState,
+    ) -> Option<i32> {
+        match (self, defense_type) {
+            (Self::Exposed, _) => Some(-(EXPOSED_DEFENSE_PENALTY as i32)),
+            (Self::Weakened, _) => Some(-(condition_state.stacks.unwrap() as i32)),
+            (Self::StanceBulwark, DefenseType::Toughness) => Some(BULWARK_TOUGHNESS_BONUS as i32),
+            (Self::Distracted, DefenseType::Evasion) => Some(-(DISTRACTED_EVASION_PENALTY as i32)),
+            (Self::Dazed, DefenseType::Evasion) => Some(-(DAZED_EVASION_PENALTY as i32)),
+            (Self::Encumbered, DefenseType::Evasion) => {
+                Some(-(condition_state.stacks.unwrap() as i32))
+            }
+            _ => None,
+        }
+    }
+
+    const fn armor_modifier(&self) -> Option<ArmorModifier> {
+        match self {
+            Self::StanceBulwark => Some(ArmorModifier::AddFlat(1)),
+            Self::Exposed => Some(ArmorModifier::AddMult(-0.5)),
+            _ => None,
+        }
+    }
+
+    const fn ap_modifier(&self) -> Option<i32> {
+        match self {
+            Self::Adrenalin => Some(1),
+            Self::NearDeath => Some(-(NEAR_DEATH_AP_PENALTY as i32)),
+            Self::Slowed => Some(-(SLOWED_AP_PENALTY as i32)),
+            Self::Frosty => Some(-(FROSTY_AP_PENALTY as i32)),
+            Self::Hastened => Some(HASTENED_AP_BONUS as i32),
+            _ => None,
         }
     }
 
@@ -5386,7 +5479,6 @@ impl Condition {
         use Condition::*;
         match self {
             Protected => StatusId::Protected,
-            Braced => StatusId::Protected,
             Dazed => StatusId::Dazed,
             Bleeding => StatusId::Bleeding,
             Burning => StatusId::Burning,
@@ -5414,6 +5506,8 @@ impl Condition {
             ArcaneBlessing => StatusId::Advantage,
             SpellFinesse => StatusId::Mana,
             ArcaneSurge => StatusId::Advantage,
+            StanceFury => StatusId::Rage,
+            StanceBulwark => StatusId::Protected,
             _ => {
                 if self.is_positive() {
                     StatusId::PlaceholderPositive
@@ -5435,11 +5529,32 @@ impl Condition {
     }
 }
 
+enum ArmorModifier {
+    AddFlat(u32),
+    AddMult(f32),
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub enum Stance {
+    Fury,
+    Bulwark,
+}
+
+impl Stance {
+    pub const fn condition(&self) -> Condition {
+        match self {
+            Stance::Fury => Condition::StanceFury,
+            Stance::Bulwark => Condition::StanceBulwark,
+        }
+    }
+}
+
 const BRACED_DEFENSE_BONUS: u32 = 3;
-const DISTRACTED_DEFENSE_PENALTY: u32 = 6;
+const DISTRACTED_EVASION_PENALTY: u32 = 6;
 const DAZED_EVASION_PENALTY: u32 = 5;
 //const POISONED_TOUGHNESS_PENALTY: u32 = 5;
 const EXPOSED_DEFENSE_PENALTY: u32 = 3;
+const BULWARK_TOUGHNESS_BONUS: u32 = 5;
 //const INSPIRED_WILL_BONUS: u32 = 3;
 const INSPIRED_MOVE_BONUS: f32 = 3.0;
 const SLOWED_AP_PENALTY: u32 = 2;
@@ -5856,7 +5971,7 @@ impl AudioVisuals {
     pub const fn default() -> Self {
         Self {
             animation_color: BLACK,
-            animation: AbilityAnimation::MeleeWeaponAttack,
+            animation: AbilityAnimation::CastSpell(SpellTravelAnimation::None),
             initiate_sound: None,
             resolve_sound: None,
             charge_fx: None,
@@ -5878,11 +5993,13 @@ pub struct Ability {
     pub action_point_cost: u32,
     pub mana_cost: u32,
     pub stamina_cost: u32,
+    pub once_per_turn: bool,
     pub requirement: Option<EquipmentRequirement>,
 
     pub roll: Option<AbilityRollType>,
     pub target: AbilityTarget,
     pub possible_enhancements: &'static [&'static AbilityEnhancement],
+    pub sub_abilities: &'static [&'static Ability],
     pub audio_visuals: AudioVisuals,
 }
 
@@ -5972,6 +6089,29 @@ impl Ability {
             AbilityTargetEffect::PerformAttack(..) => Some(DamageType::Regular),
         }
     }
+
+    pub const fn default() -> Self {
+        Self {
+            id: AbilityId::Undefined,
+            name: "",
+            description: "",
+            icon: IconId::Undefined,
+            action_point_cost: 0,
+            mana_cost: 0,
+            stamina_cost: 0,
+            once_per_turn: false,
+            requirement: None,
+            roll: None,
+            target: AbilityTarget::None {
+                self_effect: None,
+                self_circle: None,
+                environment_effect: None,
+            },
+            possible_enhancements: &[],
+            sub_abilities: &[],
+            audio_visuals: AudioVisuals::default(),
+        }
+    }
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -5982,8 +6122,10 @@ pub enum EquipmentRequirement {
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum AbilityId {
+    Undefined,
     Tackle,
     ShieldBash,
+    ChangeStance,
     SweepAttack,
     LungeAttack,
     Brace,
@@ -6183,8 +6325,8 @@ pub enum AbilityTarget {
     },
 
     None {
-        self_circle: Option<CircleEffect>,
         self_effect: Option<AbilityTargetEffect>,
+        self_circle: Option<CircleEffect>,
         environment_effect: Option<EnvironmentEffect>,
     },
 }
@@ -6529,9 +6671,9 @@ pub enum DefenseType {
 impl DefenseType {
     pub fn text_with_icon(&self) -> &'static str {
         match self {
-            DefenseType::Will => "|<will>| |<stat>Will|",
-            DefenseType::Evasion => "|<evasion>| |<stat>Evasion|",
-            DefenseType::Toughness => "|<toughness>||<stat>Toughness|",
+            DefenseType::Will => "|<will>| Will",
+            DefenseType::Evasion => "|<evasion>| Evasion",
+            DefenseType::Toughness => "|<toughness>|Toughness",
         }
     }
 }
@@ -6787,8 +6929,9 @@ pub struct Character {
     pub known_actions: RefCell<Vec<BaseAction>>,
     pub known_attacked_reactions: RefCell<Vec<OnAttackedReaction>>,
     pub known_on_hit_reactions: RefCell<Vec<OnHitReaction>>,
-    pub known_ability_enhancements: RefCell<Vec<&'static AbilityEnhancement>>,
+    known_ability_enhancements: RefCell<Vec<&'static AbilityEnhancement>>,
     pub known_passive_skills: RefCell<Vec<PassiveSkill>>,
+    abilities_on_cooldown: RefCell<HashSet<AbilityId>>,
 
     // TODO: simplify - remove is_engaged_by and only rely on each character to track who it's engaging instead?
     // Too errorprone and cumbersome to track both directions. Most likely not worth the micro-optimization
@@ -6885,6 +7028,7 @@ impl Character {
             known_on_hit_reactions: Default::default(),
             known_ability_enhancements: Default::default(),
             known_passive_skills: Default::default(),
+            abilities_on_cooldown: Default::default(),
             is_engaged_by: Default::default(),
             engagement_target: Default::default(),
             changed_equipment_listeners: Default::default(),
@@ -6928,25 +7072,15 @@ impl Character {
     }
 
     pub fn end_of_turn_ap_gain(&self) -> u32 {
-        let mut gain_ap = ACTION_POINTS_PER_TURN;
-        if self.has_condition(&Condition::Adrenalin) {
-            gain_ap += 1;
-        }
-        if self.has_condition(&Condition::NearDeath) {
-            gain_ap = gain_ap.saturating_sub(NEAR_DEATH_AP_PENALTY);
+        let mut gain_ap = ACTION_POINTS_PER_TURN as i32;
+
+        for (cond, _state) in &self.conditions.borrow().map {
+            if let Some(modifier) = cond.ap_modifier() {
+                gain_ap += modifier;
+            }
         }
 
-        if self.has_condition(&Condition::Slowed) {
-            gain_ap = gain_ap.saturating_sub(SLOWED_AP_PENALTY);
-        }
-        if self.has_condition(&Condition::Frosty) {
-            gain_ap = gain_ap.saturating_sub(FROSTY_AP_PENALTY);
-        }
-
-        if self.has_condition(&Condition::Hastened) {
-            gain_ap += HASTENED_AP_BONUS;
-        }
-        gain_ap
+        gain_ap.max(0) as u32
     }
 
     pub fn set_facing_toward(&self, position: Position) {
@@ -7139,16 +7273,18 @@ impl Character {
     }
 
     pub fn move_speed_modifier(&self) -> f32 {
-        let mut modifier = 1.0;
-        if self.has_condition(&Condition::Hindered) {
-            modifier -= 0.5;
+        let mut total_modifier = 1.0;
+        for (condition, _state) in self.conditions.borrow().map.iter() {
+            if let Some(modifier) = condition.movement_speed_modifier() {
+                total_modifier += modifier;
+            }
         }
 
         if self.knows_passive(PassiveSkill::Undead) {
-            modifier -= 0.35;
+            total_modifier -= 0.35;
         }
 
-        modifier
+        total_modifier
     }
 
     pub fn move_distance_per_resource(&self) -> f32 {
@@ -7769,6 +7905,10 @@ impl Character {
     }
 
     pub fn can_use_ability(&self, ability: &Ability) -> bool {
+        if self.abilities_on_cooldown.borrow().contains(&ability.id) {
+            return false;
+        }
+
         let ap = self.action_points.current();
         if ability.requires_shield() && self.shield().is_none() {
             return false;
@@ -8132,17 +8272,11 @@ impl Character {
 
         self.for_equip_effects(|_name, equip| res += equip.bonus_spell_modifier);
 
-        let conditions = self.conditions.borrow();
-        if conditions.has(&Condition::Inspired) {
-            res += 3;
+        for (condition, state) in &self.conditions.borrow().map {
+            if let Some(modifier) = condition.spell_modifier(state) {
+                res += modifier;
+            }
         }
-        if conditions.has(&Condition::CriticalCharge) {
-            res += 3;
-        }
-        if conditions.has(&Condition::ThrillOfBattle) {
-            res += 3;
-        }
-        res += conditions.get_stacks(&Condition::ArcaneSurge);
 
         res
     }
@@ -8154,37 +8288,8 @@ impl Character {
     pub fn evasion(&self) -> u32 {
         let mut res = self.base_evasion() as i32;
         res += self.shield().map(|shield| shield.evasion).unwrap_or(0) as i32;
-        res += self.evasion_from_conditions();
+        res += self.defense_from_conditions(DefenseType::Evasion);
         res.max(0) as u32
-    }
-
-    pub fn evasion_from_conditions(&self) -> i32 {
-        let mut res: i32 = 0;
-
-        let conditions = self.conditions.borrow();
-        if conditions.has(&Condition::Braced) {
-            res += BRACED_DEFENSE_BONUS as i32;
-        }
-
-        if conditions.has(&Condition::Distracted) {
-            res -= DISTRACTED_DEFENSE_PENALTY as i32;
-        }
-        if self.has_condition(&Condition::Dazed) {
-            res -= DAZED_EVASION_PENALTY as i32;
-        }
-
-        res -= conditions.get_stacks(&Condition::Encumbered) as i32;
-
-        if conditions.has(&Condition::Exposed) {
-            res -= EXPOSED_DEFENSE_PENALTY as i32;
-        }
-
-        let weakened = conditions.get_stacks(&Condition::Weakened);
-        if weakened > 0 {
-            res -= weakened as i32;
-        }
-
-        res
     }
 
     fn evasion_from_agility(&self) -> u32 {
@@ -8212,33 +8317,23 @@ impl Character {
 
     pub fn will(&self) -> u32 {
         let mut res = self.intellect() as i32 * 2;
-        res += self.will_from_conditions();
+        res += self.defense_from_conditions(DefenseType::Will);
         res.max(0) as u32
-    }
-
-    pub fn will_from_conditions(&self) -> i32 {
-        let mut res: i32 = 0;
-        let conditions = self.conditions.borrow();
-        if conditions.has(&Condition::Exposed) {
-            res -= EXPOSED_DEFENSE_PENALTY as i32;
-        }
-        res -= conditions.get_stacks(&Condition::Weakened) as i32;
-        res
     }
 
     pub fn toughness(&self) -> u32 {
         let mut res = self.strength() as i32 * 2;
-        res += self.toughness_from_conditions();
+        res += self.defense_from_conditions(DefenseType::Toughness);
         res.max(0) as u32
     }
 
-    pub fn toughness_from_conditions(&self) -> i32 {
+    pub fn defense_from_conditions(&self, defense_type: DefenseType) -> i32 {
         let mut res: i32 = 0;
-        let conditions = self.conditions.borrow();
-        if conditions.has(&Condition::Exposed) {
-            res -= EXPOSED_DEFENSE_PENALTY as i32;
+        for (cond, state) in &self.conditions.borrow().map {
+            if let Some(modifier) = cond.defense_modifier(defense_type, state) {
+                res += modifier;
+            }
         }
-        res -= conditions.get_stacks(&Condition::Weakened) as i32;
         res
     }
 
@@ -8258,24 +8353,33 @@ impl Character {
     }
 
     pub fn protection_from_armor(&self) -> u32 {
-        let mut protection = self.base_armor();
+        let protection = self.base_armor();
+        let from_conditions = self.armor_from_conditions(protection);
+        ((protection as i32) + from_conditions).max(0) as u32
+    }
 
-        if self.has_condition(&Condition::Exposed) {
-            protection /= 2;
+    fn armor_from_conditions(&self, base_armor: u32) -> i32 {
+        let mut res = 0;
+        for (cond, _state) in &self.conditions.borrow().map {
+            if let Some(modifier) = cond.armor_modifier() {
+                match modifier {
+                    ArmorModifier::AddFlat(n) => res += n as i32,
+                    ArmorModifier::AddMult(x) => res += (x * base_armor as f32) as i32,
+                }
+            }
         }
 
-        protection
+        res
     }
 
     pub fn armor_str(&self) -> String {
         let protection = self.base_armor();
-
-        if self.has_condition(&Condition::Exposed) {
-            let reduction = protection - protection / 2;
-            format!("{} |<keyword>-{}|", protection, reduction)
-        } else {
-            protection.to_string()
+        let mut s = protection.to_string();
+        let from_conditions = self.armor_from_conditions(protection);
+        if from_conditions != 0 {
+            s.push_str(&format!(" |<keyword>{}|", plus_minus(from_conditions)));
         }
+        s
     }
 
     pub fn base_attack_modifier(&self, hand: HandType) -> u32 {
@@ -8298,16 +8402,10 @@ impl Character {
     pub fn attack_modifier(&self, hand: HandType) -> i32 {
         let mut res = self.base_attack_modifier(hand) as i32;
 
-        let conditions = self.conditions.borrow();
-        if conditions.has(&Condition::Inspired) {
-            res += 3;
-        }
-
-        if conditions.has(&Condition::Dazed) {
-            res -= 5;
-        }
-        if conditions.has(&Condition::ThrillOfBattle) {
-            res += 3;
+        for (cond, _state) in &self.conditions.borrow().map {
+            if let Some(modifier) = cond.attack_modifier() {
+                res += modifier;
+            }
         }
 
         res
@@ -8328,13 +8426,6 @@ impl Character {
             res.push(("Empowered", empowered));
         }
         res
-    }
-
-    fn hand_exertion(&self, hand_type: HandType) -> u32 {
-        match hand_type {
-            HandType::MainHand => self.get_condition_stacks(Condition::MainHandExertion),
-            HandType::OffHand => self.get_condition_stacks(Condition::OffHandExertion),
-        }
     }
 
     fn outgoing_ability_roll_bonus(
@@ -8399,13 +8490,7 @@ impl Character {
                 bonuses.push((name, RollBonusContributor::FlatAmount(effect.roll_modifier)));
             }
         }
-        let exertion_penalty = self.hand_exertion(hand_type) as i32;
-        if exertion_penalty > 0 {
-            bonuses.push((
-                "Exerted",
-                RollBonusContributor::FlatAmount(-exertion_penalty),
-            ));
-        }
+
         if self.has_condition(&Condition::Dazed) {
             // applied from attack_modifer()
             bonuses.push(("Dazed", RollBonusContributor::OtherNegative));
@@ -8526,15 +8611,14 @@ impl Character {
     ) -> Vec<(&'static str, RollBonusContributor)> {
         let mut terms = vec![];
         if self.has_condition(&Condition::Dazed) {
+            // Reduced evasion
             terms.push(("Dazed", RollBonusContributor::OtherPositive));
         }
         let conditions = self.conditions.borrow();
         if conditions.has(&Condition::Weakened) {
             terms.push(("Weakened", RollBonusContributor::OtherPositive));
         }
-        if conditions.has(&Condition::Braced) {
-            terms.push(("Braced", RollBonusContributor::OtherNegative));
-        }
+
         if conditions.has(&Condition::Distracted) {
             terms.push(("Distracted", RollBonusContributor::OtherPositive));
         }
@@ -8639,11 +8723,13 @@ impl Character {
                 }
             }
         } else {
+            if let Some(speed_modifier) = condition.movement_speed_modifier() {
+                self.remaining_movement.set(
+                    self.remaining_movement.get() + self.base_free_movement.get() * speed_modifier,
+                );
+            }
+
             match condition {
-                Condition::Hindered => {
-                    self.remaining_movement
-                        .set(self.remaining_movement.get() - self.base_free_movement.get() * 0.5);
-                }
                 Condition::Slowed => {
                     self.action_points.lose(SLOWED_AP_PENALTY);
                 }

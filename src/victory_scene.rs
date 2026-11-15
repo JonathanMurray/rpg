@@ -691,12 +691,13 @@ fn apply_learning(learning: Learning, character: &Character) {
 fn action_to_reward_choice(btn_action: ButtonAction) -> Learning {
     match btn_action {
         ButtonAction::Action(BaseAction::UseAbility(ability)) => Learning::Ability(ability),
-        ButtonAction::Action(..) => unreachable!(),
         ButtonAction::OnAttackedReaction(reaction) => Learning::OnAttackedReaction(reaction),
         ButtonAction::OnHitReaction(reaction) => Learning::OnHitReaction(reaction),
         ButtonAction::AttackEnhancement(enhancement) => Learning::AttackEnhancement(enhancement),
         ButtonAction::AbilityEnhancement(enhancement) => Learning::AbilityEnhancement(enhancement),
         ButtonAction::Passive(skill) => Learning::Passive(skill),
+        ButtonAction::Action(..) => unreachable!(),
+        ButtonAction::SubAbility(ability) => unreachable!(),
         ButtonAction::OpportunityAttack | ButtonAction::Proceed => unreachable!(),
     }
 }

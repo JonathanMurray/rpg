@@ -65,7 +65,7 @@ pub fn build_character_stats_table(
                 "|<heart>| |<value>2|",
                 "|<stamina>| |<value>1|",
                 "|<red_dice>| |<value>+1| |<faded>(melee attack)|",
-                "|<toughness>| |<stat>Toughness| |<value>2|",
+                "|<toughness>| |<value>2| Toughness",
                 "|<weight>| |<value>2| |<faded>(capacity)|",
             ][..],
         ),
@@ -78,7 +78,7 @@ pub fn build_character_stats_table(
                 "|<stamina>| |<value>1|",
                 "|<boot>| |<value>0.5|",
                 "|<red_dice>| |<value>+1| |<faded>(ranged attack)|",
-                "|<evasion>| |<stat>Evasion| |<value>1|",
+                "|<evasion>| |<value>1| Evasion",
             ],
         ),
         (
@@ -88,8 +88,8 @@ pub fn build_character_stats_table(
             &[
                 "Each point grants:",
                 "|<mixed_dice>| |<value>+1| |<faded>(spell & attack)|",
-                "|<will>| |<stat>Will| |<value>2|",
-                "|<evasion>| |<stat>Evasion| |<value>0.5|",
+                "|<will>| |<value>2| Will",
+                "|<evasion>| |<value>0.5| Evasion",
             ],
         ),
         (

@@ -349,6 +349,7 @@ impl CharacterSheet {
                     *ui_state = UiState::ConfiguringAction(ConfiguredAction::UseAbility {
                         ability,
                         selected_enhancements: vec![],
+                        selected_sub_ability: None,
                         target: ActionTarget::None,
                         equipment_idx_to_consume: Some(idx),
                     });

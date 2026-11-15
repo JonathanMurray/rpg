@@ -84,7 +84,7 @@ impl Keyword {
             Keyword::OpportunityAttack => "|<reaction>| |<keyword>Reaction|\n\nAttack an enemy that drops their guard.".to_string(),
             Keyword::Advantage => "Roll extra |<mixed_dice>| dice and take the highest / lowest result".to_string(),
             Keyword::Pushed => {
-                "|<range>| Distance: |<value>x| |<faded>(resisted by |<toughness>||<stat>Toughness|<faded>)|\n|<trigger>On collision:| take |<value>1| damage per remaining distance.".to_string()
+                "|<range>| Distance: |<value>x| |<faded>(resisted by |<toughness>|Toughness<faded>)|\n|<trigger>On collision:| take |<value>1| damage per remaining distance.".to_string()
             }
             Keyword::StrongWeak => {
                 "Modified damage or effectiveness, triggered by certain |<mixed_dice>| dice outcomes.\n|<strong_hit>| |<trigger>16 or higher:| |<value>+50%|.\n|<weak_hit>| |<trigger>5 or lower:| |<value>-50%|.".to_string()
