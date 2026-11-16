@@ -924,6 +924,10 @@ impl ActionTooltip {
         }
     }
 
+    pub fn set_error_on_tooltip(&self, error: impl Into<Cow<'static, str>>) {
+        self.tooltip.borrow_mut().error = Some(error.into())
+    }
+
     pub fn tooltip(&self) -> Ref<'_, Tooltip> {
         if let ButtonAction::Action(BaseAction::UseAbility(ability)) = self.action {
             if ability.requires_melee_weapon() {

@@ -148,14 +148,14 @@ impl CoreGame {
             let mut turn_ended = false;
 
             if let Some(action) = action {
-                let mut killed_by_action = HashSet::new();
+                let mut killed_by_action: HashMap<CharacterId, Position> = HashMap::new();
                 let action_outcome = self.perform_action(*action).await?;
 
                 if let ActionOutcome::AttackHit { victim_id, damage } = action_outcome {
                     let victim = self.characters.get(victim_id);
 
                     if victim.is_dead() {
-                        killed_by_action.insert(victim.id());
+                        killed_by_action.insert(victim.id(), victim.pos());
                     }
 
                     let character = self.active_character();
@@ -183,31 +183,53 @@ impl CoreGame {
                         let victim = self.characters.get(victim_id);
 
                         if victim.is_dead() {
-                            killed_by_action.insert(victim.id());
+                            killed_by_action.insert(victim.id(), victim.pos());
                         }
                     }
                 }
 
+                let active_char = self.active_character();
+
+                for stance in active_char.recently_exited_stances.borrow_mut().drain(..) {
+                    if let Some(effect) = stance.on_exit_self_effect() {
+                        self.perform_apply_effect(effect, active_char, stance.condition().name())
+                            .await;
+                    }
+                }
+
                 if !killed_by_action.is_empty() {
-                    let num_killed = killed_by_action.len() as u32;
-                    let character = self.active_character();
-                    if let Some((sta, ap)) = character.reaper_resource_gains() {
+                    //let num_killed = killed_by_action.len() as u32;
+                    let active_char = self.active_character();
+                    if let Some((sta, ap)) = active_char.reaper_resource_gains() {
                         // Defer until after death animations
-                        character
+                        active_char
                             .deferred_on_kill_self_effects
                             .borrow_mut()
                             .push(("Reaper".into(), ApplyEffect::GainStamina(sta)));
-                        character
+                        active_char
                             .deferred_on_kill_self_effects
                             .borrow_mut()
                             .push(("Reaper".into(), ApplyEffect::GainActionPoints(ap)));
                     }
 
-                    if let Some((amount, cause)) = character.healing_on_kill() {
-                        character
+                    if let Some((amount, cause)) = active_char.healing_on_kill() {
+                        active_char
                             .deferred_on_kill_self_effects
                             .borrow_mut()
                             .push((cause.into(), ApplyEffect::GainHealth(amount)));
+                    }
+
+                    for char in self.characters.iter() {
+                        if char.has_condition(&Condition::StanceBerserk) {
+                            for (_ch_id, death_pos) in &killed_by_action {
+                                if are_entities_within_melee(char.pos(), *death_pos) {
+                                    char.deferred_on_kill_self_effects.borrow_mut().push((
+                                        "Bloodlust stance".into(),
+                                        ApplyEffect::GainActionPoints(2),
+                                    ));
+                                }
+                            }
+                        }
                     }
                 }
             } else {
@@ -313,16 +335,7 @@ impl CoreGame {
                     for (label, apply_effect) in
                         ch.deferred_on_kill_self_effects.borrow_mut().drain(..)
                     {
-                        let (applied, line) =
-                            self.do_apply_effect(apply_effect, Some(ch), None, ch);
-                        if let Some(applied) = applied {
-                            self.ui_handle_event(GameEvent::CharacterEffectWasApplied {
-                                character: ch.id(),
-                                applied_effect: applied,
-                                source: label,
-                            })
-                            .await;
-                        }
+                        self.perform_apply_effect(apply_effect, ch, label).await;
                     }
                 }
             }
@@ -1008,6 +1021,23 @@ impl CoreGame {
         }
     }
 
+    async fn perform_apply_effect(
+        &self,
+        apply_effect: ApplyEffect,
+        character: &Character,
+        source: impl Into<Cow<'static, str>>,
+    ) {
+        let (applied, line) = self.do_apply_effect(apply_effect, Some(character), None, character);
+        if let Some(applied) = applied {
+            self.ui_handle_event(GameEvent::CharacterEffectWasApplied {
+                character: character.id(),
+                applied_effect: applied,
+                source: source.into(),
+            })
+            .await;
+        }
+    }
+
     async fn perform_spend_ap(&self, character: &Character, amount: u32) {
         character.spend_ap(amount);
 
@@ -1624,7 +1654,13 @@ impl CoreGame {
 
     fn character_enter_stance(&self, stance: Stance, character: &Character) -> String {
         for s in Stance::all() {
-            character.lose_condition(s.condition());
+            let exited = character.lose_condition(s.condition());
+            if exited {
+                // If we applied the effect from here, it would be difficult to propagate
+                // that information upward (in order to show it in the UI), so instead we defer
+                // it to after the action.
+                character.recently_exited_stances.borrow_mut().push(*s);
+            }
         }
         let did_receive = character.receive_condition(stance.condition(), None, None);
         assert!(did_receive);
@@ -5280,6 +5316,8 @@ pub enum Condition {
     StanceFury,
     StanceBulwark,
     StanceAggressive,
+    StanceContemplation,
+    StanceBerserk,
 }
 
 impl Condition {
@@ -5320,8 +5358,11 @@ impl Condition {
             SpellFinesse => "Spell finesse",
             Frosty => "Frosty",
             StanceFury => "Fury stance",
+
             StanceBulwark => "Bulwark stance",
             StanceAggressive => "Aggressive stance",
+            StanceContemplation => "Contemplation stance",
+            StanceBerserk => "Bloodlust stance",
         }
     }
 
@@ -5370,9 +5411,11 @@ impl Condition {
             SpellFinesse => "After spending mana on a spell enhancement, regain |<value>1| |<mana>| mana.",
             Frosty =>  "|<value>-1| |<ap>| AP per turn.\nResistant: |<value>-25%| |<fire>||<faded>fire dmg|.",
 
-            StanceFury => "Gain |<value>1| |<stamina>| stamina each time you take attack damage.",
+            StanceFury => "When you take attack damage, gain |<value>1| |<stamina>| stamina.",
             StanceBulwark => "|<value>+1| |<shield>| armor.\n|<value>+5| |<toughness>| Toughness.\nCannot move.",
-            StanceAggressive => "Unlocks |<keyword>Quick strike|.\n|<value>-5| |<evasion>| Evasion."
+            StanceAggressive => "|<keyword>Quick strike| is unlocked.\n|<value>-5| |<evasion>| Evasion.",
+            StanceContemplation => "Upon exiting this stance, gain |<value>2| |<ap>| AP.",
+            StanceBerserk => "When a character dies next to you, gain |<value>2| |<ap>| AP.",
         }
     }
 
@@ -5413,7 +5456,9 @@ impl Condition {
             SpellFinesse => true,
             Frosty => false,
 
-            StanceFury | StanceBulwark | StanceAggressive => true,
+            StanceFury | StanceBulwark | StanceAggressive | StanceContemplation | StanceBerserk => {
+                true
+            }
         }
     }
 
@@ -5532,6 +5577,7 @@ impl Condition {
             StanceFury => StatusId::Rage,
             StanceBulwark => StatusId::Protected,
             StanceAggressive => StatusId::Blade,
+            StanceBerserk => StatusId::Rage,
 
             _ => {
                 if self.is_positive() {
@@ -5565,19 +5611,31 @@ pub enum Stance {
     Fury,
     Bulwark,
     Aggressive,
+    Contemplation,
+    Berserk,
 }
 
 impl Stance {
     pub const fn all() -> &'static [Stance] {
         use Stance::*;
-        &[Fury, Bulwark, Aggressive]
+        &[Fury, Bulwark, Aggressive, Contemplation, Berserk]
     }
 
     pub const fn condition(&self) -> Condition {
+        use Stance::*;
         match self {
-            Stance::Fury => Condition::StanceFury,
-            Stance::Bulwark => Condition::StanceBulwark,
-            Stance::Aggressive => Condition::StanceAggressive,
+            Fury => Condition::StanceFury,
+            Bulwark => Condition::StanceBulwark,
+            Aggressive => Condition::StanceAggressive,
+            Contemplation => Condition::StanceContemplation,
+            Berserk => Condition::StanceBerserk,
+        }
+    }
+
+    pub const fn on_exit_self_effect(&self) -> Option<ApplyEffect> {
+        match self {
+            Stance::Contemplation => Some(ApplyEffect::GainActionPoints(2)),
+            _ => None,
         }
     }
 }
@@ -6014,6 +6072,7 @@ pub struct Ability {
     pub stamina_cost: u32,
     pub once_per_turn: bool,
     pub requirement: Option<EquipmentRequirement>,
+    pub forbidden_condition: Option<Condition>,
 
     pub roll: Option<AbilityRollType>,
     pub target: AbilityTarget,
@@ -6120,6 +6179,7 @@ impl Ability {
             stamina_cost: 0,
             once_per_turn: false,
             requirement: None,
+            forbidden_condition: None,
             roll: None,
             target: AbilityTarget::None {
                 self_effect: None,
@@ -6961,6 +7021,7 @@ pub struct Character {
 
     changed_equipment_listeners: RefCell<Vec<Weak<ChangedEquipmentSignal>>>,
     recently_received_damage_types: RefCell<HashSet<DamageType>>,
+    recently_exited_stances: RefCell<Vec<Stance>>,
     deferred_on_kill_self_effects: RefCell<Vec<(Cow<'static, str>, ApplyEffect)>>,
 
     pub facing: Cell<CharacterFacing>,
@@ -7053,6 +7114,7 @@ impl Character {
             engagement_target: Default::default(),
             changed_equipment_listeners: Default::default(),
             recently_received_damage_types: Default::default(),
+            recently_exited_stances: Default::default(),
             deferred_on_kill_self_effects: Default::default(),
             facing: Cell::new(CharacterFacing::West),
             push_vector: Cell::new(None),
@@ -7936,6 +7998,12 @@ impl Character {
     pub fn can_use_ability(&self, ability: &Ability) -> bool {
         if self.abilities_on_cooldown.borrow().contains(&ability.id) {
             return false;
+        }
+
+        if let Some(forbidden_condition) = ability.forbidden_condition {
+            if self.has_condition(&forbidden_condition) {
+                return false;
+            }
         }
 
         let ap = self.action_points.current();

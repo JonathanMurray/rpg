@@ -641,26 +641,7 @@ impl ActivityPopup {
         (reserved_sta, reserved_sta + hovered_sta)
     }
 
-    /*
-    fn new_button(&self, btn_action: ButtonAction) -> ActionButton {
-        let mut btn = ActionButton::new(
-            btn_action,
-            Some(Rc::clone(&self.choice_button_events)),
-            self.next_button_id.get(),
-            None,
-            &self.font,
-        );
-        btn.set_parent_bg_color(BG_COLOR);
-        self.next_button_id.set(self.next_button_id.get() + 1);
-        btn
-    }
-     */
-
-    fn new_button_with_character_dependency(
-        &self,
-        btn_action: ButtonAction,
-        character: Rc<Character>,
-    ) -> ActionButton {
+    fn new_btn(&self, btn_action: ButtonAction, character: Rc<Character>) -> ActionButton {
         let mut btn = ActionButton::new(
             btn_action,
             Some(Rc::clone(&self.choice_button_events)),
@@ -715,7 +696,7 @@ impl ActivityPopup {
                             character.known_attack_enhancements(attack.hand);
 
                         for (_label, enhancement) in known_attack_enhancements {
-                            let btn = self.new_button_with_character_dependency(
+                            let btn = self.new_btn(
                                 ButtonAction::AttackEnhancement(enhancement),
                                 Rc::clone(&character),
                             );
@@ -735,31 +716,29 @@ impl ActivityPopup {
                         let character = self.characters.get_rc(active_character_id);
                         for enhancement in ability.possible_enhancements.iter() {
                             if character.knows_ability_enhancement(enhancement) {
-                                let btn = self.new_button_with_character_dependency(
+                                let btn = self.new_btn(
                                     ButtonAction::AbilityEnhancement(enhancement),
                                     Rc::clone(&character),
                                 );
-
                                 btn.enabled.set(
                                     character.can_use_ability_enhancement(ability, enhancement),
                                 );
-
                                 popup_buttons.push(btn);
                             }
                         }
 
                         for sub_ability in ability.sub_abilities {
-                            let btn = self.new_button_with_character_dependency(
+                            let btn = self.new_btn(
                                 ButtonAction::SubAbility(sub_ability),
                                 Rc::clone(&character),
                             );
 
-                            /*
-                            btn.enabled.set(
-                                character.can_use_ability_enhancement(ability, enhancement),
-                            );
-                             */
-
+                            let can_use = character.can_use_ability(sub_ability);
+                            if !can_use {
+                                // HACK: This error message assumes that the sub ability is a stance (which all sub abilities are, as of yet)
+                                btn.action_tooltip.set_error_on_tooltip("Already active");
+                            }
+                            btn.enabled.set(can_use);
                             popup_buttons.push(btn);
                         }
                     }
@@ -799,8 +778,7 @@ impl ActivityPopup {
                     .usable_on_attacked_reactions(*is_within_melee, defender_id == reactor_id)
                 {
                     let btn_action = ButtonAction::OnAttackedReaction(reaction);
-                    let btn =
-                        self.new_button_with_character_dependency(btn_action, Rc::clone(reactor));
+                    let btn = self.new_btn(btn_action, Rc::clone(reactor));
                     popup_buttons.push(btn);
                 }
             }
@@ -825,8 +803,7 @@ impl ActivityPopup {
                 let victim = self.characters.get_rc(*victim_id);
                 for (_subtext, reaction) in victim.usable_on_hit_reactions(*is_within_melee) {
                     let btn_action = ButtonAction::OnHitReaction(reaction);
-                    let btn =
-                        self.new_button_with_character_dependency(btn_action, Rc::clone(victim));
+                    let btn = self.new_btn(btn_action, Rc::clone(victim));
                     popup_buttons.push(btn);
                 }
             }
@@ -839,7 +816,7 @@ impl ActivityPopup {
                     self.characters.get(*reactor).name
                 ));
 
-                let btn = self.new_button_with_character_dependency(
+                let btn = self.new_btn(
                     ButtonAction::OpportunityAttack,
                     self.characters.get_rc(*reactor).clone(),
                 );
@@ -854,7 +831,7 @@ impl ActivityPopup {
                     self.characters.get(*reactor).name
                 ));
 
-                let btn = self.new_button_with_character_dependency(
+                let btn = self.new_btn(
                     ButtonAction::OpportunityAttack,
                     self.characters.get_rc(*reactor).clone(),
                 );

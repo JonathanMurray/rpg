@@ -240,8 +240,20 @@ fn ability_usability_problem(
     }
 
     if !ability.sub_abilities.is_empty() {
-        if selected_sub_ability.is_none() {
-            return Some(UsabilityProblem::SelectSubAbility);
+        match selected_sub_ability {
+            Some(sub_ability) => {
+                if !relevant_character.can_use_ability(sub_ability) {
+                    // TODO There could be other explanations!
+                    println!(
+                        "{} cannot use sub ability {}",
+                        relevant_character.name, sub_ability.name
+                    );
+                    return Some(UsabilityProblem::NotEnoughAp);
+                }
+            }
+            None => {
+                return Some(UsabilityProblem::SelectSubAbility);
+            }
         }
     }
 
@@ -828,8 +840,6 @@ impl UserInterface {
             WHITE,
         );
 
-        self.activity_popup.draw(ui_x0 + 64.0, ui_y - 1.0);
-
         let may_show_end_turn_button = matches!(
             &*self.state.borrow(),
             UiState::ChoosingAction | UiState::ConfiguringAction(..)
@@ -911,6 +921,8 @@ impl UserInterface {
         let log_x = screen_width() - self.log.width();
         let log_y = screen_height() - 300.0; //TODO
         self.log.draw(log_x, log_y);
+
+        self.activity_popup.draw(ui_x0 + 64.0, ui_y - 1.0);
 
         self.log.draw_tooltips(log_x, log_y);
 

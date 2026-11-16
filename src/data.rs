@@ -861,7 +861,14 @@ pub const CHANGE_STANCE: LazyLock<&'static Ability> = LazyLock::new(|| {
         description: "Enter a new stance. Can be performed once per turn.",
         icon: IconId::Stances,
         once_per_turn: true,
-        sub_abilities: &[&STANCE_FURY, &STANCE_BULWARK, &STANCE_AGGRESSIVE],
+        action_point_cost: 1,
+        sub_abilities: &[
+            &STANCE_FURY,
+            &STANCE_BULWARK,
+            &STANCE_AGGRESSIVE,
+            &STANCE_CONTEMPLATION,
+            &STANCE_BERSERK,
+        ],
         target: AbilityTarget::None {
             self_effect: None,
             self_circle: None,
@@ -880,9 +887,16 @@ pub const CHANGE_STANCE: LazyLock<&'static Ability> = LazyLock::new(|| {
 
 pub const STANCE_FURY: Ability = stance_ability(
     "Fury",
-    "Enter |<keyword>Fury stance|.",
+    "|<keyword>Daze| surrounding enemies, and enter |<keyword>Fury stance|.",
     IconId::Rage,
     &[ApplyEffect::EnterStance(Stance::Fury)],
+    Stance::Fury,
+    Some(CircleEffect::new(
+        Range::Melee,
+        TargetAcquisition::Enemies,
+        uncontested_spell_effect(&[apply_condition_rounds(Condition::Dazed, 1)]),
+        None,
+    )),
 );
 
 pub const STANCE_BULWARK: Ability = stance_ability(
@@ -890,6 +904,8 @@ pub const STANCE_BULWARK: Ability = stance_ability(
     "Enter |<keyword>Bulwark stance|.",
     IconId::Block,
     &[ApplyEffect::EnterStance(Stance::Bulwark)],
+    Stance::Bulwark,
+    None,
 );
 
 pub const STANCE_AGGRESSIVE: Ability = stance_ability(
@@ -900,13 +916,38 @@ pub const STANCE_AGGRESSIVE: Ability = stance_ability(
         ApplyEffect::GainMovement(3),
         ApplyEffect::EnterStance(Stance::Aggressive),
     ],
+    Stance::Aggressive,
+    None,
+);
+
+pub const STANCE_CONTEMPLATION: Ability = stance_ability(
+    "Contemplation",
+    "Enter |<keyword>Contemplation stance|.",
+    IconId::Focus,
+    &[ApplyEffect::EnterStance(Stance::Contemplation)],
+    Stance::Contemplation,
+    None,
+);
+
+pub const STANCE_BERSERK: Ability = stance_ability(
+    "Berserk",
+    "Receive |<value>2| |<keyword>Bleeding|, and enter |<keyword>Berserk stance|.",
+    IconId::Execute,
+    &[
+        apply_condition_stacks(Condition::Bleeding, 2),
+        ApplyEffect::EnterStance(Stance::Berserk),
+    ],
+    Stance::Berserk,
+    None,
 );
 
 const fn stance_ability(
     name: &'static str,
     description: &'static str,
     icon: IconId,
-    apply_effects: &'static [ApplyEffect],
+    self_effects: &'static [ApplyEffect],
+    stance: Stance,
+    self_circle: Option<CircleEffect>,
 ) -> Ability {
     Ability {
         id: AbilityId::ChangeStance,
@@ -914,24 +955,34 @@ const fn stance_ability(
         description,
         icon,
         once_per_turn: true,
-        target: self_buff_target(apply_effects),
+        action_point_cost: 1,
+        // Cannot enter stance that you're already in
+        forbidden_condition: Some(stance.condition()),
+        target: self_buff_target(self_effects, self_circle),
+        // TODO
         audio_visuals: AudioVisuals {
             target_reaction: AbilityVisualReaction::Enjoy,
+            target_magic_sparks: Some(WHITE),
+            animation: AbilityAnimation::SpinAttack,
+            resolve_sound: Some(SoundId::BuffBrace),
             ..AudioVisuals::default()
         },
         ..Ability::default()
     }
 }
 
-const fn self_buff_target(apply_effects: &'static [ApplyEffect]) -> AbilityTarget {
+const fn self_buff_target(
+    self_effects: &'static [ApplyEffect],
+    self_circle: Option<CircleEffect>,
+) -> AbilityTarget {
     AbilityTarget::None {
         self_effect: Some(AbilityTargetEffect::Spell(SpellTargetEffect {
             defense_type: None,
             damage: None,
-            on_hit: apply_effects,
+            on_hit: self_effects,
             environment_effect: None,
         })),
-        self_circle: None,
+        self_circle,
         environment_effect: None,
     }
 }
@@ -2033,7 +2084,7 @@ pub fn natures_blessing() -> &'static Ability {
                 Condition::Poisoned.name_with_icon()
             )
             .leak(),
-            icon: IconId::Bless,
+            icon: IconId::NaturesBlessing,
             action_point_cost: 1,
             mana_cost: 1,
             stamina_cost: 0,

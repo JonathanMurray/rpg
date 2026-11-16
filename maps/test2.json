@@ -298,17 +298,6 @@
       "name": null
     },
     {
-      "type_": "Skeleton",
-      "pos": [
-        16,
-        22
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
       "type_": "Ghoul2",
       "pos": [
         7,
@@ -322,7 +311,29 @@
     {
       "type_": "Ghoul2",
       "pos": [
-        13,
+        10,
+        25
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Ghoul2",
+      "pos": [
+        7,
+        22
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Alice",
+      "pos": [
+        22,
         28
       ],
       "health": null,
