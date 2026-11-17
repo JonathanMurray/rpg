@@ -1,21 +1,16 @@
 use std::collections::HashMap;
-use std::env;
 use std::rc::Rc;
-use std::str::FromStr;
 
-use macroquad::color::LIGHTGRAY;
 use macroquad::miniquad::window::{
-    self, screen_size, set_fullscreen, set_window_position, set_window_size,
+    self, screen_size, set_fullscreen,
 };
 
-use macroquad::text::{draw_text, measure_text};
 use macroquad::texture::get_screen_data;
 use macroquad::time::get_time;
 use macroquad::window::{
-    clear_background, next_frame, request_new_screen_size, screen_height, screen_width,
+    next_frame, request_new_screen_size,
 };
 use macroquad::{
-    color::BLACK,
     miniquad,
     rand::{self},
     window::Conf,
@@ -26,9 +21,9 @@ use rpg::core::{ArrowStack, BaseAction, Character, EquipmentEntry, Party, Player
 
 use rpg::data::{
     natures_blessing, PassiveSkill, ARCANE_BOW, ARCANE_POTION, BARBED_ARROWS, BATTLEMAGE_SIGIL,
-    CHANGE_STANCE, CRIPPLING_SHOT, DRAUG_NECKLACE, ENERGY_POTION, EXPLODING_ARROWS, HEALTH_POTION,
+    CHANGE_STANCE, CRIPPLING_SHOT, EXPLODING_ARROWS,
     HUNGERING_BLADE, INSPIRE_BLOODLUST, LEATHER_ARMOR, LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS,
-    NATURES_BLESSING_ENERGIZE, NECROTIC_BAND, PIERCING_SHOT, SPIKE_TRAP, STAFF_OF_PRESERVATION,
+    NATURES_BLESSING_ENERGIZE, NECROTIC_BAND, PIERCING_SHOT, STAFF_OF_PRESERVATION,
     SWEEP_ATTACK, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
 };
 use rpg::drawing::{draw_loading_text, draw_loading_text_progress};
@@ -37,7 +32,7 @@ use rpg::init_fight_map::{init_fight_map, FightId};
 use rpg::map_data::{make_medium_clara, make_starting_party, make_test_archer, make_test_fighter};
 use rpg::resources::load_and_init_static_resources;
 use rpg::resources::{init_core_game, GameResources};
-use rpg::sounds::{self, SoundPlayer};
+use rpg::sounds::SoundPlayer;
 use rpg::transition_scene::{run_transition_loop, CharacterGrowth};
 
 use clap::Parser;

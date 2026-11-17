@@ -1,6 +1,5 @@
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::env;
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
 
@@ -10,7 +9,7 @@ use macroquad::input::{
     KeyCode, MouseButton,
 };
 use macroquad::math::Rect;
-use macroquad::miniquad::window::{screen_size, set_window_position};
+use macroquad::miniquad::window::screen_size;
 use macroquad::shapes::draw_rectangle;
 use macroquad::text::{draw_text, draw_text_ex, measure_text, Font, TextParams};
 use macroquad::texture::{draw_texture_ex, DrawTextureParams, Texture2D};
@@ -26,15 +25,15 @@ use rpg::drawing::{draw_loading_text, draw_loading_text_progress};
 use rpg::game_ui::{draw_rectangle_lines2, UiState};
 use rpg::game_ui_connection::{QuitEvent, QUIT_WITH_ESCAPE};
 use rpg::grid::{ControlPoint, GameGrid};
-use rpg::init_fight_map::{FightId, GameInitState};
+use rpg::init_fight_map::GameInitState;
 use rpg::map_data::{create_character, create_game_grid, CharacterData, CharacterType, MapData};
 use rpg::pathfind::{Elevation, Occupation};
 use rpg::resources::{
-    self, draw_character_sprite, init_core_game, EquipmentSpriteId, GameResources, SpriteHighlight,
+    draw_character_sprite, init_core_game, EquipmentSpriteId, GameResources, SpriteHighlight,
 };
 use rpg::resources::{
-    load_and_init_static_resources, terrain_atlas_area, CharacterSpriteId, LiquidType, Sprite,
-    TerrainId, WallOrientation, WaterOrientation,
+    load_and_init_static_resources, terrain_atlas_area, LiquidType, Sprite,
+    TerrainId, WaterOrientation,
 };
 use rpg::sounds::SoundPlayer;
 
