@@ -4,6 +4,7 @@ use std::{
     sync::{LazyLock, OnceLock},
 };
 
+use const_format::{formatc, formatcp};
 use macroquad::{
     color::{
         Color, BLACK, BLUE, BROWN, DARKGRAY, GRAY, GREEN, LIME, PURPLE, RED, SKYBLUE, WHITE, YELLOW,
@@ -887,7 +888,10 @@ pub const CHANGE_STANCE: LazyLock<&'static Ability> = LazyLock::new(|| {
 
 pub const STANCE_FURY: Ability = stance_ability(
     "Fury",
-    "|<keyword>Daze| surrounding enemies, and enter |<keyword>Fury stance|.",
+    formatc!(
+        "|<keyword>Daze| surrounding enemies, and enter |<condition>{:?}|.",
+        Condition::StanceFury
+    ),
     IconId::Rage,
     &[ApplyEffect::EnterStance(Stance::Fury)],
     Stance::Fury,
@@ -901,19 +905,24 @@ pub const STANCE_FURY: Ability = stance_ability(
 
 pub const STANCE_BULWARK: Ability = stance_ability(
     "Bulwark",
-    "Enter |<keyword>Bulwark stance|.",
+    formatc!("Enter |<condition>{:?}|.", Condition::StanceBulwark),
     IconId::Block,
     &[ApplyEffect::EnterStance(Stance::Bulwark)],
     Stance::Bulwark,
     None,
 );
 
+const AGGRESSIVE_MOVE_BONUS: u32 = 3;
 pub const STANCE_AGGRESSIVE: Ability = stance_ability(
     "Aggressive",
-    "Gain |<value>3| |<boot>| movement, and enter |<keyword>Aggressive stance|.",
+    formatc!(
+        "Gain |<value>{dist}| |<boot>| movement, and enter |<condition>{cond:?}|.",
+        dist = AGGRESSIVE_MOVE_BONUS,
+        cond = Condition::StanceAggressive
+    ),
     IconId::MeleeAttack,
     &[
-        ApplyEffect::GainMovement(3),
+        ApplyEffect::GainMovement(AGGRESSIVE_MOVE_BONUS),
         ApplyEffect::EnterStance(Stance::Aggressive),
     ],
     Stance::Aggressive,
@@ -922,19 +931,28 @@ pub const STANCE_AGGRESSIVE: Ability = stance_ability(
 
 pub const STANCE_CONTEMPLATION: Ability = stance_ability(
     "Contemplation",
-    "Enter |<keyword>Contemplation stance|.",
+    formatc!(
+        "Enter |<condition>{cond:?}|.",
+        cond = Condition::StanceContemplation
+    ),
     IconId::Focus,
     &[ApplyEffect::EnterStance(Stance::Contemplation)],
     Stance::Contemplation,
     None,
 );
 
+const BERSERK_BLEEDING_STACKS: u32 = 2;
 pub const STANCE_BERSERK: Ability = stance_ability(
     "Berserk",
-    "Receive |<value>2| |<keyword>Bleeding|, and enter |<keyword>Berserk stance|.",
+    formatc!(
+        "Receive |<value>{stacks}| |<condition>{bleeding:?}|, and enter |<condition>{cond:?}|.",
+        stacks = BERSERK_BLEEDING_STACKS,
+        bleeding = Condition::Bleeding,
+        cond = Condition::StanceBerserk
+    ),
     IconId::Execute,
     &[
-        apply_condition_stacks(Condition::Bleeding, 2),
+        apply_condition_stacks(Condition::Bleeding, BERSERK_BLEEDING_STACKS),
         ApplyEffect::EnterStance(Stance::Berserk),
     ],
     Stance::Berserk,
@@ -1321,16 +1339,6 @@ pub const SIDE_STEP: OnAttackedReaction = OnAttackedReaction {
     required_attack_type: None,
     used_hand: None,
     target: OnAttackedReactionTarget::OnlySelf,
-};
-
-pub const RAGE: OnHitReaction = OnHitReaction {
-    name: "Rage",
-    description: Condition::Raging.description(),
-    icon: IconId::Rage,
-    action_point_cost: 1,
-    stamina_cost: 1,
-    effect: OnHitReactionEffect::Rage,
-    required_attack_type: None,
 };
 
 pub const SWEEP_ATTACK_PRECISE: AbilityEnhancement = AbilityEnhancement {

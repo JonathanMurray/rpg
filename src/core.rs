@@ -7,9 +7,11 @@ use std::fmt::{self, Display};
 use std::rc::{Rc, Weak};
 use std::sync::OnceLock;
 
+use const_format::{formatc, formatcp, ConstDebug};
 use indexmap::IndexMap;
 use macroquad::color::{Color, BLACK};
 use macroquad::texture::Texture2D;
+use serde::{Deserialize, Serialize};
 
 use crate::bot::BotBehaviour;
 use crate::core::AppliedEffect::GainedActionPoints;
@@ -225,7 +227,7 @@ impl CoreGame {
                                 if are_entities_within_melee(char.pos(), *death_pos) {
                                     char.deferred_on_kill_self_effects.borrow_mut().push((
                                         "Bloodlust stance".into(),
-                                        ApplyEffect::GainActionPoints(2),
+                                        ApplyEffect::GainActionPoints(STANCE_BERSERK_AP_AMOUNT),
                                     ));
                                 }
                             }
@@ -5278,7 +5280,7 @@ fn apply_protected_bonus_against_attack(
     *dmg_calculation = *dmg_calculation - (stacks as i32);
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Hash, Eq)]
+#[derive(Debug, ConstDebug, Copy, Clone, PartialEq, Hash, Eq, Deserialize, Serialize)]
 pub enum Condition {
     Protected,
     Dazed,
@@ -5412,10 +5414,10 @@ impl Condition {
             Frosty =>  "|<value>-1| |<ap>| AP per turn.\nResistant: |<value>-25%| |<fire>||<faded>fire dmg|.",
 
             StanceFury => "When you take attack damage, gain |<value>1| |<stamina>| stamina.",
-            StanceBulwark => "|<value>+1| |<shield>| armor.\n|<value>+5| |<toughness>| Toughness.\nCannot move.",
-            StanceAggressive => "|<keyword>Quick strike| is unlocked.\n|<value>-5| |<evasion>| Evasion.",
-            StanceContemplation => "Upon exiting this stance, gain |<value>2| |<ap>| AP.",
-            StanceBerserk => "When a character dies next to you, gain |<value>2| |<ap>| AP.",
+            StanceBulwark => formatcp!("|<value>+ {STANCE_BULWARK_ARMOR_BONUS} | |<shield>| armor.\n|<value>+ {STANCE_BULWARK_TOUGHNESS_BONUS}| |<toughness>| Toughness.\nCannot move.",),
+            StanceAggressive => formatcp!("|<keyword>Quick strike| is unlocked.\n|<value>-{}| |<evasion>| Evasion.", STANCE_AGGRESSIVE_EVASION_PENALTY),
+            StanceContemplation => formatcp!("Upon exiting this stance, gain |<value>{}| |<ap>| AP.", STANCE_CONTEMPLATION_AP_AMOUNT),
+            StanceBerserk => formatcp!("When a character dies next to you, gain |<value>{}| |<ap>| AP.", STANCE_BERSERK_AP_AMOUNT),
         }
     }
 
@@ -5634,11 +5636,16 @@ impl Stance {
 
     pub const fn on_exit_self_effect(&self) -> Option<ApplyEffect> {
         match self {
-            Stance::Contemplation => Some(ApplyEffect::GainActionPoints(2)),
+            Stance::Contemplation => Some(ApplyEffect::GainActionPoints(
+                STANCE_CONTEMPLATION_AP_AMOUNT,
+            )),
             _ => None,
         }
     }
 }
+
+const STANCE_BERSERK_AP_AMOUNT: u32 = 2;
+const STANCE_CONTEMPLATION_AP_AMOUNT: u32 = 2;
 
 const BRACED_DEFENSE_BONUS: u32 = 3;
 const DISTRACTED_EVASION_PENALTY: u32 = 6;
@@ -5646,6 +5653,7 @@ const DAZED_EVASION_PENALTY: u32 = 5;
 //const POISONED_TOUGHNESS_PENALTY: u32 = 5;
 const EXPOSED_DEFENSE_PENALTY: u32 = 3;
 const STANCE_BULWARK_TOUGHNESS_BONUS: u32 = 5;
+const STANCE_BULWARK_ARMOR_BONUS: u32 = 1;
 const STANCE_AGGRESSIVE_EVASION_PENALTY: u32 = 5;
 
 //const INSPIRED_WILL_BONUS: u32 = 3;

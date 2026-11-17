@@ -21,6 +21,7 @@ use std::{
 };
 
 use crate::{
+    core::Condition,
     drawing::draw_rounded_rectangle_lines,
     game_ui::draw_rectangle_lines2,
     game_ui_connection::DEBUG,
@@ -556,28 +557,28 @@ pub fn measure_text_with_font_tags(
             }
         } else if consume_prefix_tag("<status>", &mut part) {
             w += FONT_STATUS_W;
+        } else if consume_prefix_tag("<condition>", &mut part) {
+            let cond = parse_condition(part);
+            w += FONT_STATUS_W;
+            measure_text_part(
+                font,
+                font_size,
+                font_scale,
+                &mut w,
+                &mut h,
+                &mut offset_y,
+                &format!("<keyword> {}", cond.name()),
+            );
         } else {
-            let font_size = font_size;
-            let _ = consume_prefix_tag("<value>", &mut part)
-                || consume_prefix_tag("<trigger>", &mut part)
-                || consume_prefix_tag("<keyword>", &mut part)
-                || consume_prefix_tag("<faded>", &mut part)
-                || consume_prefix_tag("<stat>", &mut part)
-                || consume_prefix_tag("<name>", &mut part)
-                || consume_prefix_tag("<strikethrough>", &mut part);
-
-            if !part.is_empty() {
-                let dim = measure_text(part, font, font_size, font_scale);
-
-                if let Some(prev_offset_y) = offset_y {
-                    offset_y = Some(dim.offset_y.max(prev_offset_y))
-                } else {
-                    offset_y = Some(dim.offset_y);
-                }
-
-                w += dim.width;
-                h = h.max(dim.height);
-            }
+            measure_text_part(
+                font,
+                font_size,
+                font_scale,
+                &mut w,
+                &mut h,
+                &mut offset_y,
+                part,
+            );
         }
     }
 
@@ -585,6 +586,38 @@ pub fn measure_text_with_font_tags(
         width: w,
         height: h,
         offset_y: offset_y.unwrap_or(0.0),
+    }
+}
+
+fn measure_text_part(
+    font: Option<&Font>,
+    font_size: u16,
+    font_scale: f32,
+    w: &mut f32,
+    h: &mut f32,
+    offset_y: &mut Option<f32>,
+    mut part: &str,
+) {
+    let font_size = font_size;
+    let _ = consume_prefix_tag("<value>", &mut part)
+        || consume_prefix_tag("<trigger>", &mut part)
+        || consume_prefix_tag("<keyword>", &mut part)
+        || consume_prefix_tag("<faded>", &mut part)
+        || consume_prefix_tag("<stat>", &mut part)
+        || consume_prefix_tag("<name>", &mut part)
+        || consume_prefix_tag("<strikethrough>", &mut part);
+
+    if !part.is_empty() {
+        let dim = measure_text(part, font, font_size, font_scale);
+
+        if let Some(prev_offset_y) = *offset_y {
+            *offset_y = Some(dim.offset_y.max(prev_offset_y))
+        } else {
+            *offset_y = Some(dim.offset_y);
+        }
+
+        *w += dim.width;
+        *h = h.max(dim.height);
     }
 }
 
@@ -631,6 +664,17 @@ pub fn draw_text_with_font_tags(
     let mut x0 = x;
     let mut h: f32 = 0.0;
     let parts = line.split("|").filter(|p| !p.is_empty());
+
+    let draw_status = |status_id: StatusId, x0: &mut f32| {
+        draw_status_icon(
+            status_id,
+            *x0,
+            y - FONT_STATUS_W,
+            Some((FONT_STATUS_W, FONT_STATUS_W)),
+        );
+        *x0 += FONT_STATUS_W;
+    };
+
     for mut part in parts {
         if let Some((symbol_w, symbol_index)) = FONT_SYMBOLS.get(part) {
             if render_tags {
@@ -638,72 +682,100 @@ pub fn draw_text_with_font_tags(
             }
             x0 += symbol_w;
         } else if consume_prefix_tag("<status>", &mut part) {
-            // Serde needs a json string value (with quotes)
-            let part = format!("\"{}\"", part);
-            let status_id: StatusId = serde_json::from_str(&part).unwrap();
-            draw_status_icon(
-                status_id,
-                x0,
-                y - FONT_STATUS_W,
-                Some((FONT_STATUS_W, FONT_STATUS_W)),
+            let status_id = parse_status_id(part);
+            draw_status(status_id, &mut x0);
+        } else if consume_prefix_tag("<condition>", &mut part) {
+            let cond = parse_condition(part);
+            let status_id = cond.status_id();
+            draw_status(status_id, &mut x0);
+
+            draw_text_part(
+                &params,
+                render_tags,
+                &mut x0,
+                y,
+                &mut h,
+                &format!("<keyword> {}", cond.name()),
             );
-            x0 += FONT_STATUS_W;
         } else {
-            let mut params = params.clone();
-            let mut strikethrough = false;
-            let mut depth = false;
-            if consume_prefix_tag("<value>", &mut part) {
-                if render_tags {
-                    params.color = WHITE; // Color::new(0.9, 0.7, 1.0, 1.0);
-                    depth = true;
-                    //params.font_size = (params.font_size as f32 * 1.5).floor() as u16;
-                }
-            } else if consume_prefix_tag("<trigger>", &mut part) {
-                if render_tags {
-                    params.color = WHITE;
-                }
-            } else if consume_prefix_tag("<keyword>", &mut part) {
-                if render_tags {
-                    params.color = ORANGE;
-                }
-            } else if consume_prefix_tag("<faded>", &mut part) {
-                if render_tags {
-                    params.color = COL_TEXT_FADED;
-                }
-            } else if consume_prefix_tag("<stat>", &mut part) {
-                if render_tags {
-                    params.color = COL_LIGHT_BLUE;
-                }
-            } else if consume_prefix_tag("<name>", &mut part) {
-                if render_tags {
-                    params.color = character_name_color(part);
-                }
-            } else if consume_prefix_tag("<strikethrough>", &mut part) {
-                strikethrough = true;
-            }
+            draw_text_part(&params, render_tags, &mut x0, y, &mut h, part);
 
             if part.is_empty() {
                 eprintln!("WARN: Unexpected empty tag in line: {:?}", line);
             }
-
-            let part_dimensions = draw_text_crisp(part, x0, y, params.clone());
-
-            h = h.max(part_dimensions.height);
-
-            if depth {
-                draw_text_crisp(part, x0 + 1.0, y, params);
-            }
-
-            if strikethrough && render_tags {
-                let y0 = y - part_dimensions.offset_y + part_dimensions.height / 2.0;
-                draw_line(x0, y0, x0 + part_dimensions.width, y0, 2.0, WHITE);
-            }
-
-            x0 += part_dimensions.width;
         }
     }
     let w = x0 - x;
     (w, h)
+}
+
+fn parse_status_id(part: &str) -> StatusId {
+    // Serde needs a json string value (with quotes)
+    let part = format!("\"{}\"", part);
+    serde_json::from_str(&part).unwrap()
+}
+
+fn parse_condition(part: &str) -> Condition {
+    // Serde needs a json string value (with quotes)
+    let part = format!("\"{}\"", part);
+    serde_json::from_str(&part).unwrap()
+}
+
+fn draw_text_part(
+    params: &TextParams<'_>,
+    render_tags: bool,
+    x: &mut f32,
+    y: f32,
+    h: &mut f32,
+    mut part: &str,
+) {
+    let mut params = params.clone();
+    let mut strikethrough = false;
+    let mut depth = false;
+    if consume_prefix_tag("<value>", &mut part) {
+        if render_tags {
+            params.color = WHITE; // Color::new(0.9, 0.7, 1.0, 1.0);
+            depth = true;
+            //params.font_size = (params.font_size as f32 * 1.5).floor() as u16;
+        }
+    } else if consume_prefix_tag("<trigger>", &mut part) {
+        if render_tags {
+            params.color = WHITE;
+        }
+    } else if consume_prefix_tag("<keyword>", &mut part) {
+        if render_tags {
+            params.color = ORANGE;
+        }
+    } else if consume_prefix_tag("<faded>", &mut part) {
+        if render_tags {
+            params.color = COL_TEXT_FADED;
+        }
+    } else if consume_prefix_tag("<stat>", &mut part) {
+        if render_tags {
+            params.color = COL_LIGHT_BLUE;
+        }
+    } else if consume_prefix_tag("<name>", &mut part) {
+        if render_tags {
+            params.color = character_name_color(part);
+        }
+    } else if consume_prefix_tag("<strikethrough>", &mut part) {
+        strikethrough = true;
+    }
+
+    let part_dimensions = draw_text_crisp(part, *x, y, params.clone());
+
+    *h = h.max(part_dimensions.height);
+
+    if depth {
+        draw_text_crisp(part, *x + 1.0, y, params);
+    }
+
+    if strikethrough && render_tags {
+        let y0 = y - part_dimensions.offset_y + part_dimensions.height / 2.0;
+        draw_line(*x, y0, *x + part_dimensions.width, y0, 2.0, WHITE);
+    }
+
+    *x += part_dimensions.width;
 }
 
 pub fn character_name_color(name: &str) -> Color {

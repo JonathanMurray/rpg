@@ -29,8 +29,8 @@ use crate::{
     },
     data::{
         natures_blessing, quick_attack, PassiveSkill, BRACE, CRIPPLING_SHOT, FIREBALL,
-        HEALING_NOVA, LUNGE_ATTACK, MIND_BLAST, OVERWHELMING, RAGE, SCREAM, SHACKLED_MIND,
-        SIDE_STEP, SMITE, SWEEP_ATTACK,
+        HEALING_NOVA, LUNGE_ATTACK, MIND_BLAST, OVERWHELMING, SCREAM, SHACKLED_MIND, SIDE_STEP,
+        SMITE, SWEEP_ATTACK,
     },
     non_combat_ui::{NonCombatCharacterUi, PortraitRow},
     resources::{EquipmentIconId, PortraitId},
@@ -449,10 +449,6 @@ pub async fn run_victory_loop(
                 ButtonAction::OnAttackedReaction(reaction),
                 Some("On attacked"),
             ));
-        }
-        {
-            let reaction = RAGE;
-            candidate_rewards.push((ButtonAction::OnHitReaction(reaction), Some("On hit")));
         }
         for passive in [
             PassiveSkill::HardenedSkin,
