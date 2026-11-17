@@ -1,15 +1,11 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use macroquad::miniquad::window::{
-    self, screen_size, set_fullscreen,
-};
+use macroquad::miniquad::window::{self, screen_size, set_fullscreen};
 
 use macroquad::texture::get_screen_data;
 use macroquad::time::get_time;
-use macroquad::window::{
-    next_frame, request_new_screen_size,
-};
+use macroquad::window::{next_frame, request_new_screen_size};
 use macroquad::{
     miniquad,
     rand::{self},
@@ -21,10 +17,10 @@ use rpg::core::{ArrowStack, BaseAction, Character, EquipmentEntry, Party, Player
 
 use rpg::data::{
     natures_blessing, PassiveSkill, ARCANE_BOW, ARCANE_POTION, BARBED_ARROWS, BATTLEMAGE_SIGIL,
-    CHANGE_STANCE, CRIPPLING_SHOT, EXPLODING_ARROWS,
-    HUNGERING_BLADE, INSPIRE_BLOODLUST, LEATHER_ARMOR, LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS,
-    NATURES_BLESSING_ENERGIZE, NECROTIC_BAND, PIERCING_SHOT, STAFF_OF_PRESERVATION,
-    SWEEP_ATTACK, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
+    CHANGE_STANCE, CRIPPLING_SHOT, EXPLODING_ARROWS, HUNGERING_BLADE, INSPIRE_BLOODLUST,
+    LEATHER_ARMOR, LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS, NATURES_BLESSING_ENERGIZE,
+    NECROTIC_BAND, PIERCING_SHOT, STAFF_OF_PRESERVATION, SWEEP_ATTACK, SWEEP_ATTACK_PUSH,
+    TOXIC_GRENADE,
 };
 use rpg::drawing::{draw_loading_text, draw_loading_text_progress};
 use rpg::game_over_scene::run_game_over_scene;

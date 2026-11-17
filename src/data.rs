@@ -142,7 +142,7 @@ pub const DAGGER: Weapon = Weapon {
     ..Weapon::default()
 };
 
-pub const SLASHING: LazyLock<AttackEnhancement> = LazyLock::new(|| AttackEnhancement {
+pub static SLASHING: LazyLock<AttackEnhancement> = LazyLock::new(|| AttackEnhancement {
     name: "Slashing",
     description: format!(
         "Inflict |<value>4| {}.",
@@ -177,7 +177,7 @@ pub const ENEMY_SLASHING: AttackEnhancement = AttackEnhancement {
     ..AttackEnhancement::default()
 };
 
-pub const BAD_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
+pub static BAD_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
     name: "Sword",
     range: WeaponRange::Melee,
     action_point_cost: 3,
@@ -195,7 +195,7 @@ pub const BAD_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
     ..Weapon::default()
 });
 
-pub const ENSLAVED_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
+pub static ENSLAVED_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
     name: "Enslaved Sword",
     range: WeaponRange::Melee,
     action_point_cost: 4,
@@ -213,7 +213,7 @@ pub const ENSLAVED_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
     ..Weapon::default()
 });
 
-pub const ENSLAVED_RAPIER: LazyLock<Weapon> = LazyLock::new(|| Weapon {
+pub static ENSLAVED_RAPIER: LazyLock<Weapon> = LazyLock::new(|| Weapon {
     name: "Enslaved Rapier",
     range: WeaponRange::Melee,
     action_point_cost: 4,
@@ -231,7 +231,7 @@ pub const ENSLAVED_RAPIER: LazyLock<Weapon> = LazyLock::new(|| Weapon {
     ..Weapon::default()
 });
 
-pub const SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
+pub static SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
     name: "Sword",
     range: WeaponRange::Melee,
     action_point_cost: 3,
@@ -304,7 +304,7 @@ pub const HUNGERING_BLADE: Weapon = Weapon {
     ..Weapon::default()
 };
 
-pub const ZERO_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
+pub static ZERO_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
     name: "Useless sword",
     range: WeaponRange::Melee,
     action_point_cost: 0,
@@ -855,7 +855,7 @@ pub const BAD_SMALL_SHIELD: Shield = Shield {
     weight: 2,
 };
 
-pub const CHANGE_STANCE: LazyLock<&'static Ability> = LazyLock::new(|| {
+pub static CHANGE_STANCE: LazyLock<&'static Ability> = LazyLock::new(|| {
     leak(Ability {
         id: AbilityId::ChangeStance,
         name: "Stances",

@@ -32,8 +32,8 @@ use rpg::resources::{
     draw_character_sprite, init_core_game, EquipmentSpriteId, GameResources, SpriteHighlight,
 };
 use rpg::resources::{
-    load_and_init_static_resources, terrain_atlas_area, LiquidType, Sprite,
-    TerrainId, WaterOrientation,
+    load_and_init_static_resources, terrain_atlas_area, LiquidType, Sprite, TerrainId,
+    WaterOrientation,
 };
 use rpg::sounds::SoundPlayer;
 
@@ -319,7 +319,7 @@ async fn main() {
                     EditorAction::PlaceCharacter(id) => {
                         draw_rectangle_lines2(rect.x, rect.y, rect.w, rect.h, 3.0, YELLOW);
                         draw_text(
-                            &format!("{:?}", id),
+                            format!("{:?}", id),
                             snapped_mouse_screen_pos.0,
                             snapped_mouse_screen_pos.1,
                             16.0,
@@ -336,7 +336,7 @@ async fn main() {
                             YELLOW,
                         );
                         draw_text(
-                            &format!("{:?}", control_point),
+                            format!("{:?}", control_point),
                             snapped_mouse_screen_pos.0,
                             snapped_mouse_screen_pos.1,
                             16.0,
@@ -619,8 +619,7 @@ async fn run_fight(
     let active_character_id = game_grid
         .characters
         .values()
-        .filter(|ch| ch.player_controlled())
-        .next()
+        .find(|ch| ch.player_controlled())
         .unwrap()
         .id();
 
@@ -651,11 +650,11 @@ async fn run_fight(
     }
 
     // Restore the original map state, so that we can keep editing
-    *game_grid = create_game_grid(&map_data, sound_player, &resources, party);
+    *game_grid = create_game_grid(map_data, sound_player, &resources, party);
 }
 
 fn draw_debug_text(file_text: &str, font: &Font, y: f32, font_size: u16) {
-    let dim = measure_text(&file_text, Some(font), font_size, 1.0);
+    let dim = measure_text(file_text, Some(font), font_size, 1.0);
     draw_rectangle(
         screen_width() / 2.0 - dim.width / 2.0,
         y,
@@ -664,12 +663,12 @@ fn draw_debug_text(file_text: &str, font: &Font, y: f32, font_size: u16) {
         BLACK,
     );
     draw_text_ex(
-        &file_text,
+        file_text,
         screen_width() / 2.0 - dim.width / 2.0,
         y + 20.0,
         TextParams {
             font: Some(font),
-            font_size: font_size,
+            font_size,
             color: WHITE,
             ..Default::default()
         },
@@ -1040,7 +1039,7 @@ impl Sidebar {
 
     fn draw_icon_text(&self, text: &str, icon_pos: (f32, f32)) {
         let font_size = 16;
-        let text_dim = measure_text(&text, None, font_size, 1.0);
+        let text_dim = measure_text(text, None, font_size, 1.0);
         draw_text_crisp(
             text,
             icon_pos.0 + ICON_W / 2.0 - text_dim.width / 2.0,
