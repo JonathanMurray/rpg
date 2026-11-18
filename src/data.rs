@@ -914,18 +914,16 @@ pub const STANCE_BULWARK: Ability = stance_ability(
     None,
 );
 
-const AGGRESSIVE_MOVE_BONUS: u32 = 5;
 pub const STANCE_AGGRESSIVE: Ability = stance_ability(
     "Aggressive",
     formatc!(
-        "Gain |<value>{dist}| |<boot>| movement, and enter |<condition>{cond:?}|.",
-        dist = AGGRESSIVE_MOVE_BONUS,
+        "Enter |<condition>{cond:?}|.",
         cond = Condition::StanceAggressive
     ),
     IconId::MeleeAttack,
     &[
-        ApplyEffect::GainMovement(AGGRESSIVE_MOVE_BONUS),
         ApplyEffect::EnterStance(Stance::Aggressive),
+        apply_condition(Condition::OneQuickDash),
     ],
     Stance::Aggressive,
     None,
@@ -1194,7 +1192,7 @@ pub fn quick_attack() -> &'static AttackEnhancement {
         )
         .leak(),
         icon: IconId::QuickStrike,
-        stamina_cost: 2,
+        stamina_cost: 1,
         weapon_requirement: Some(WeaponType::Melee),
         condition_requirement: Some(required_cond),
         effect: AttackEnhancementEffect {

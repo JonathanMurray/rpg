@@ -145,7 +145,6 @@ impl TargetUi {
                         Some(Rc::clone(&self.button_events)),
                         next_btn_id,
                         Some(Rc::clone(char)),
-                        &self.simple_font,
                     );
                     next_btn_id += 1;
 

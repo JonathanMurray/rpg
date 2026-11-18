@@ -116,7 +116,6 @@ impl RewardSelectionUi {
                         Some(Rc::clone(&event_queue)),
                         id,
                         Some(Rc::clone(&character)),
-                        &simple_font,
                     ),
                     context,
                 };

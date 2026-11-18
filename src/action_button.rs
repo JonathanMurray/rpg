@@ -6,14 +6,16 @@ use std::{
 };
 
 use macroquad::{
-    color::{Color, BLACK, GOLD, GREEN, LIGHTGRAY, ORANGE, WHITE, YELLOW},
+    color::{
+        Color, BLACK, DARKGRAY, GOLD, GRAY, GREEN, LIGHTGRAY, MAGENTA, ORANGE, RED, WHITE, YELLOW,
+    },
     input::{
         is_key_down, is_mouse_button_pressed, mouse_position,
         KeyCode::{self, D},
         MouseButton,
     },
     math::Rect,
-    shapes::draw_rectangle,
+    shapes::{draw_circle, draw_circle_lines, draw_line, draw_rectangle},
     text::{measure_text, Font, TextParams},
     texture::draw_texture,
     time::get_time,
@@ -21,8 +23,9 @@ use macroquad::{
 
 use crate::{
     base_ui::{
-        draw_debug, draw_font_symbol, draw_text_crisp, Align, Circle, Container, Drawable, Element,
-        LayoutDirection, SimpleTooltip, Style, TextLine, FONT_SYMBOLS,
+        draw_debug, draw_font_symbol, draw_text_crisp, draw_text_with_font_tags,
+        measure_text_with_font_tags, Align, Circle, Container, Drawable, Element, LayoutDirection,
+        SimpleTooltip, Style, TextLine, FONT_SYMBOLS,
     },
     core::{
         Ability, AbilityDamage, AbilityEnhancement, AbilityReach, AbilityRollType, AbilityTarget,
@@ -38,8 +41,9 @@ use crate::{
     game_ui::draw_rectangle_lines2,
     pathfind::Surface,
     resources::{
-        draw_icon, IconId, UI_ACTION_BUTTON_BG_TEXTURE, UI_ACTION_BUTTON_SMALL_BG_TEXTURE,
-        UI_ACTION_BUTTON_SMALL_TEXTURE, UI_ACTION_BUTTON_TEXTURE,
+        draw_icon, IconId, SIMPLE_FONT, UI_ACTION_BUTTON_BG_TEXTURE,
+        UI_ACTION_BUTTON_SMALL_BG_TEXTURE, UI_ACTION_BUTTON_SMALL_TEXTURE,
+        UI_ACTION_BUTTON_TEXTURE,
     },
     tooltip::{draw_tooltip, Keyword, Side, TooltipPositionPreference},
     util::{
@@ -190,12 +194,6 @@ fn on_attacked_reaction_tooltip(reaction: &OnAttackedReaction) -> Tooltip {
         header.push_str(&format!(" ({})", granted_from));
     }
 
-    let header = format!(
-        "{}{}",
-        header,
-        empty_cost_string(reaction.action_point_cost, reaction.stamina_cost, 0)
-    );
-
     Tooltip {
         header,
         description: Some(Cow::Borrowed(reaction.description)),
@@ -215,11 +213,7 @@ fn on_hit_reaction_tooltip(reaction: &OnHitReaction) -> Tooltip {
         technical_description.push("  Dazed (2+)".to_string());
     }
     Tooltip {
-        header: format!(
-            "{}{}",
-            reaction.name,
-            empty_cost_string(reaction.action_point_cost, reaction.stamina_cost, 0)
-        ),
+        header: reaction.name.into(),
         description: Some(Cow::Borrowed(reaction.description)),
         technical_description,
         icon: Some(reaction.icon),
@@ -229,15 +223,7 @@ fn on_hit_reaction_tooltip(reaction: &OnHitReaction) -> Tooltip {
 
 fn attack_enhancement_tooltip(enhancement: &AttackEnhancement) -> Tooltip {
     let mut t = Tooltip {
-        header: format!(
-            "{}{}",
-            enhancement.name,
-            empty_cost_string(
-                enhancement.action_point_cost,
-                enhancement.stamina_cost,
-                enhancement.mana_cost
-            )
-        ),
+        header: enhancement.name.into(),
         description: Some(enhancement.description.into()),
         icon: Some(enhancement.icon),
         ..Default::default()
@@ -375,15 +361,7 @@ fn describe_attack_enhancement_effect(effect: &AttackEnhancementEffect, t: &mut 
 const ENHANCEMENT_LINE: &'static str = "|<enhancement>| |<keyword>Enhancement|";
 
 fn ability_enhancement_tooltip(enhancement: &AbilityEnhancement) -> Tooltip {
-    let header = format!(
-        "{}{}",
-        enhancement.name,
-        empty_cost_string(
-            enhancement.action_point_cost,
-            enhancement.stamina_cost,
-            enhancement.mana_cost
-        )
-    );
+    let header = enhancement.name.into();
     let mut t = Tooltip {
         header,
         description: Some(enhancement.description.into()),
@@ -582,17 +560,7 @@ pub fn describe_apply_effect(effect: ApplyEffect, t: &mut Tooltip) {
 }
 
 pub fn ability_tooltip(ability: &Ability, character: Option<&Character>) -> Tooltip {
-    let header = format!(
-        "{}{}",
-        ability.name,
-        empty_cost_string(
-            ability.action_point_cost,
-            ability.stamina_cost,
-            ability.mana_cost
-        )
-    );
-
-    let mut t = Tooltip::new(header);
+    let mut t = Tooltip::new(ability.name);
     t.description = Some(Cow::Borrowed(ability.description));
     t.icon = Some(ability.icon);
 
@@ -1088,7 +1056,6 @@ pub struct ActionButton {
     pub texture_draw_size: (f32, f32),
     style: Style,
     pub hover_border_color: Color,
-    ap_row: Container,
     hovered: Cell<bool>,
 
     // Enabled = can be used
@@ -1108,9 +1075,8 @@ pub struct ActionButton {
 
     pub hotkey: RefCell<Option<(KeyCode, Font)>>,
     pub context: Option<ButtonContext>,
-    ap_color: Rc<Cell<Color>>,
     parent_bg_color: Option<Color>,
-    bottom_resource_text: Option<Element>,
+    resource_row: Option<ResourceRow>,
 }
 
 pub const REGULAR_ACTION_BUTTON_SIZE: (f32, f32) = (64.0, 64.0);
@@ -1124,12 +1090,11 @@ impl ActionButton {
         event_queue: Option<Rc<RefCell<Vec<InternalUiEvent>>>>,
         id: u32,
         character: Option<Rc<Character>>,
-        font: &Font,
     ) -> Self {
         let mana = action.mana_cost();
         let stamina = action.stamina_cost();
         let once_per_turn = action.once_per_turn();
-        let ap = action.action_point_cost();
+        let ap = action.action_point_cost() as u32;
         let icon: IconId = action.icon(character.as_deref());
 
         let size = match action {
@@ -1143,59 +1108,7 @@ impl ActionButton {
         };
 
         let hover_border_color = YELLOW;
-
-        let r = 2.5;
-        let mut ap_circles = vec![];
-
-        let ap_color = Rc::new(Cell::new(COL_GOLD));
-
-        for _ in 0..ap {
-            ap_circles.push(Element::Circle(Circle {
-                r,
-                color: Rc::clone(&ap_color),
-            }))
-        }
-
-        let mut bottom_resource_text = "".to_string();
-
-        if mana > 0 {
-            bottom_resource_text.push_str(&"|<mana_small>|".repeat(mana as usize));
-        }
-        if stamina > 0 {
-            bottom_resource_text.push_str(&"|<stamina_small>|".repeat(stamina as usize));
-        }
-        if once_per_turn {
-            bottom_resource_text.push_str("|<cooldown>|");
-        }
-        if action.costs_arrow() {
-            //bottom_resource_text.push_str("Item");
-        }
-
-        let padding = if ap_circles.is_empty() { 0.0 } else { 4.0 };
-        let ap_row = Container {
-            children: ap_circles,
-            margin: 4.0,
-            layout_dir: LayoutDirection::Horizontal,
-            align: Align::Center,
-            style: Style {
-                padding,
-                //bg_color: Some(Color::new(0.1, 0.1, 0.1, 0.9)),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let bottom_resource_text = if !bottom_resource_text.is_empty() {
-            Some(Element::Text(TextLine::new(
-                bottom_resource_text,
-                16,
-                WHITE,
-                Some(font.clone()),
-            )))
-        } else {
-            None
-        };
-
+        let resource_row = ResourceRow::new(ap, mana, stamina, once_per_turn);
         let activated = None;
 
         Self {
@@ -1206,8 +1119,7 @@ impl ActionButton {
             texture_draw_size,
             style,
             hover_border_color,
-            ap_row,
-            bottom_resource_text,
+            resource_row,
             hovered: Cell::new(false),
             enabled: Cell::new(true),
             selected: Cell::new(ButtonSelected::No),
@@ -1219,7 +1131,6 @@ impl ActionButton {
             action_tooltip: Rc::new(ActionTooltip::new(action, character)),
             hotkey: RefCell::new(None),
             context: None,
-            ap_color,
             parent_bg_color: None,
         }
     }
@@ -1234,8 +1145,15 @@ impl ActionButton {
     }
 
     pub fn set_has_enough_ap(&self, has_enough_ap: bool) {
-        let color = if has_enough_ap { COL_GOLD } else { COL_RED };
-        self.ap_color.set(color);
+        if let Some(row) = &self.resource_row {
+            row.has_enough_ap.set(has_enough_ap);
+        }
+    }
+
+    pub fn set_override_ap_cost(&self, ap_cost: Option<u32>) {
+        if let Some(row) = &self.resource_row {
+            row.override_ap_cost.set(ap_cost);
+        }
     }
 
     pub fn change_scale(&mut self, scale_factor: f32) {
@@ -1291,6 +1209,97 @@ impl ActionButton {
     }
 }
 
+struct ResourceRow {
+    ap: u32,
+    text: String,
+    size: (f32, f32),
+    has_enough_ap: Cell<bool>,
+    override_ap_cost: Cell<Option<u32>>,
+}
+
+impl ResourceRow {
+    fn new(ap: u32, mana: u32, stamina: u32, once_per_turn: bool) -> Option<Self> {
+        if ap == 0 && mana == 0 && stamina == 0 && !once_per_turn {
+            return None;
+        }
+        let mut text = "".to_string();
+
+        if mana > 0 {
+            text.push_str(&"|<mana_small>|".repeat(mana as usize));
+        }
+        if stamina > 0 {
+            text.push_str(&"|<stamina_small>|".repeat(stamina as usize));
+        }
+        if once_per_turn {
+            text.push_str("|<cooldown>|");
+        }
+
+        Some(Self {
+            ap,
+            text,
+            size: (REGULAR_ACTION_BUTTON_SIZE.0, 13.0),
+            has_enough_ap: Cell::new(true),
+            override_ap_cost: Cell::new(None),
+        })
+    }
+}
+
+impl Drawable for ResourceRow {
+    fn draw(&self, x: f32, y: f32) {
+        draw_rectangle(
+            x,
+            y,
+            self.size.0,
+            self.size.1,
+            Color::new(0.1, 0.1, 0.1, 0.6),
+        );
+
+        let left_pad = 4.0;
+        let ap_r = 2.5;
+        let ap_margin = 4.0;
+        let ap_color = if self.has_enough_ap.get() {
+            COL_GOLD
+        } else {
+            COL_RED
+        };
+        let y0 = y + self.size.1 / 2.0;
+        let override_ap = self.override_ap_cost.get();
+        for i in 0..self.ap {
+            let x0 = x + left_pad + ap_r + i as f32 * (2.0 * ap_r + ap_margin);
+
+            let show = !override_ap.map(|ap| i >= ap).unwrap_or(false);
+
+            if show {
+                draw_circle(x0, y0, ap_r, ap_color);
+                draw_circle_lines(x0, y0, ap_r, 1.0, DARKGRAY);
+            } else {
+                draw_circle(x0, y0, ap_r, BLACK);
+                draw_circle_lines(x0, y0, ap_r, 1.0, GRAY);
+            }
+        }
+
+        let font = SIMPLE_FONT.get().unwrap();
+        let font_size = 16;
+        let dim = measure_text_with_font_tags(&self.text, Some(font), font_size, 1.0);
+        let right_pad = 3.0;
+        draw_text_with_font_tags(
+            &self.text,
+            x + self.size.0 - dim.width - right_pad,
+            y + 12.0,
+            TextParams {
+                font: Some(font),
+                font_size,
+                ..Default::default()
+            },
+            true,
+        );
+    }
+
+    fn size(&self) -> (f32, f32) {
+        self.size
+    }
+}
+
 fn check_ability_requirement(
     character: &Character,
     ability: &Ability,
@@ -1318,11 +1327,6 @@ fn check_ability_requirement(
     }
 }
 
-fn empty_cost_string(action_points: u32, stamina: u32, mana: u32) -> String {
-    // TODO let's try without showing cost in tooltip
-    "".to_string()
-}
-
 impl Drawable for ActionButton {
     fn draw(&self, mut x: f32, mut y: f32) {
         x = x.floor();
@@ -1330,7 +1334,7 @@ impl Drawable for ActionButton {
 
         let (w, h) = self.size;
 
-        let ap_row_size = self.ap_row.size();
+        //let ap_row_size = self.ap_row.size();
 
         let (mouse_x, mouse_y) = mouse_position();
 
@@ -1392,7 +1396,7 @@ impl Drawable for ActionButton {
 
         let faded_icon = !self.enabled.get();
 
-        let has_bottom_row = ap_row_size.1 > 0.0 || self.bottom_resource_text.is_some();
+        let has_bottom_row = self.resource_row.is_some(); //ap_row_size.1 > 0.0 || self.bottom_resource_text.is_some();
 
         let mut icon_y = y;
         // For actions that have no explicit cost, the cost bar is not drawn at the bottom,
@@ -1427,25 +1431,8 @@ impl Drawable for ActionButton {
 
         // When viewed in the skill tree (editor), we can be so zoomed out that the bottom row doesn't fit well. In that case, don't show it.
         if self.size.0 > 45.0 {
-            let bottom_row_h_pad = 2.0;
-
-            if has_bottom_row {
-                let row_h = 13.0;
-                draw_rectangle(
-                    x + 1.0,
-                    y + h - bottom_row_h_pad - row_h,
-                    w - 2.0,
-                    row_h,
-                    Color::new(0.1, 0.1, 0.1, 0.6),
-                );
-            }
-
-            self.ap_row.draw(
-                x + 2.0, // + w - bottom_row_size.0 - 2.0,
-                y + h - bottom_row_h_pad - ap_row_size.1,
-            );
-            if let Some(text) = &self.bottom_resource_text {
-                text.draw(x + w - text.size().0, y + h - text.size().1 - 3.0);
+            if let Some(row) = &self.resource_row {
+                row.draw(x + 2.0, y + h - 2.0 - row.size.1);
             }
         }
 
@@ -1650,13 +1637,13 @@ impl ButtonAction {
         }
     }
 
-    pub fn action_point_cost(&self) -> i32 {
+    pub fn action_point_cost(&self) -> u32 {
         match self {
             ButtonAction::Action(base_action) => base_action.action_point_cost(),
-            ButtonAction::OnAttackedReaction(reaction) => reaction.action_point_cost as i32,
-            ButtonAction::OnHitReaction(reaction) => reaction.action_point_cost as i32,
-            ButtonAction::AttackEnhancement(enhancement) => enhancement.action_point_cost as i32,
-            ButtonAction::AbilityEnhancement(enhancement) => enhancement.action_point_cost as i32,
+            ButtonAction::OnAttackedReaction(reaction) => reaction.action_point_cost,
+            ButtonAction::OnHitReaction(reaction) => reaction.action_point_cost,
+            ButtonAction::AttackEnhancement(enhancement) => enhancement.action_point_cost,
+            ButtonAction::AbilityEnhancement(enhancement) => enhancement.action_point_cost,
             // The sub ability cost shouldn't show up on buttons in the UI. The main ability presents the cost instead.
             ButtonAction::SubAbility(..) => 0,
             ButtonAction::Proceed => 0,

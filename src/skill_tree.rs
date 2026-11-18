@@ -96,7 +96,6 @@ pub async fn run_editor() {
                 Some(Rc::clone(&grid_events)),
                 n.id,
                 None,
-                &font,
             );
             btn.hover_border_color = LIGHTGRAY;
 
@@ -213,7 +212,6 @@ pub async fn run_editor() {
             Some(Rc::clone(&ui_events)),
             btn_id,
             None,
-            &font,
         )))
     };
 
@@ -829,7 +827,6 @@ fn draw_skill_node(
         Some(Rc::clone(grid_events)),
         0,
         None,
-        font,
     );
     btn.change_scale(icon_w / 60.0);
     btn.hover_border_color = LIGHTGRAY;

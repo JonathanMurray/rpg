@@ -13,6 +13,7 @@ use macroquad::color::{Color, BLACK};
 use macroquad::texture::Texture2D;
 use serde::{Deserialize, Serialize};
 
+use crate::action_button::ButtonAction;
 use crate::bot::BotBehaviour;
 use crate::core::AppliedEffect::GainedActionPoints;
 use crate::d20::{roll_d20_with_advantage, DiceRollBonus};
@@ -924,7 +925,7 @@ impl CoreGame {
             } => {
                 let actor = self.characters.get_rc(self.active_character_id);
 
-                let mut ap_cost = ability.action_point_cost;
+                let mut ap_cost = actor.ability_ap_cost(ability);
 
                 actor.spend_mana(ability.mana_cost);
                 actor.spend_stamina(ability.stamina_cost);
@@ -950,13 +951,11 @@ impl CoreGame {
                 self.perform_spend_ap(actor, ap_cost).await;
 
                 if actor.has_condition(&Condition::SpellFinesse) && spent_mana_on_enhancements {
-                    let amount = 1;
-                    actor.gain_mana(amount);
-                    self.ui_handle_event(GameEvent::CharacterEffectWasApplied {
-                        character: actor.id(),
-                        applied_effect: AppliedEffect::GainedMana(amount),
-                        source: "Spell Finesse".into(),
-                    })
+                    self.perform_apply_effect(
+                        ApplyEffect::GainMana(1),
+                        actor,
+                        Condition::SpellFinesse.name(),
+                    )
                     .await;
                     actor.lose_condition(Condition::SpellFinesse);
                 }
@@ -969,6 +968,17 @@ impl CoreGame {
                     ActionPerformanceMode::Real(self),
                 )
                 .await;
+
+                if ability.id == AbilityId::Dash {
+                    self.perform_apply_effect(
+                        ApplyEffect::LoseCondition {
+                            condition: Condition::OneQuickDash,
+                        },
+                        actor,
+                        Condition::StanceAggressive.name(),
+                    )
+                    .await;
+                }
 
                 let mut enemies_hit = vec![];
                 for event in ability_resolved_events {
@@ -3743,43 +3753,31 @@ impl CoreGame {
             self.on_enter_or_start_turn_in_surface(character, surface)
                 .await;
         }
-        let mut applied_to_self = vec![];
+        let mut apply_to_self = vec![];
         character.for_equip_effects(|name, equip| {
             //dbg!(equip.start_of_turn_apply_self);
             if let Some(apply_effect) = equip.start_of_turn_apply_self {
-                let (applied, _line) =
-                    self.do_apply_effect(apply_effect, Some(character), None, character);
-
-                if let Some(applied) = applied {
-                    applied_to_self.push((name, applied));
-                }
+                apply_to_self.push((name, apply_effect));
             }
             if let Some((circumstance, apply_effect)) = equip.start_of_turn_maybe_apply_self {
                 match circumstance {
                     Circumstance::AdjacentToMultipleEnemies => {
                         if self.calculate_num_adjacent_enemies(character) >= 2 {
-                            let (applied, _line) = self.do_apply_effect(
-                                apply_effect,
-                                Some(character),
-                                None,
-                                character,
-                            );
-
-                            if let Some(applied) = applied {
-                                applied_to_self.push((name, applied));
-                            }
+                            apply_to_self.push((name, apply_effect));
                         }
                     }
                 }
             }
         });
-        for (name, applied) in applied_to_self {
-            self.ui_handle_event(GameEvent::CharacterEffectWasApplied {
-                character: character.id(),
-                applied_effect: applied,
-                source: name.into(),
-            })
-            .await;
+        if character.has_condition(&Condition::StanceAggressive) {
+            apply_to_self.push((
+                Condition::StanceAggressive.name(),
+                apply_condition(Condition::OneQuickDash),
+            ));
+        }
+        for (name, apply_effect) in apply_to_self {
+            self.perform_apply_effect(apply_effect, character, name)
+                .await;
         }
     }
 
@@ -3931,6 +3929,7 @@ impl CoreGame {
             .gain(character.end_of_turn_ap_gain());
 
         conditions.borrow_mut().remove(&Condition::ReaperApCooldown);
+        conditions.borrow_mut().remove(&Condition::OneQuickDash);
         character.regain_stamina();
         character.regain_full_free_movement();
 
@@ -5391,6 +5390,7 @@ pub enum Condition {
     Exposed,
     Hindered,
     ReaperApCooldown,
+    OneQuickDash,
     BloodRage,
     CriticalCharge,
     ThrillOfBattle,
@@ -5437,6 +5437,7 @@ impl Condition {
             Exposed => "Exposed",
             Hindered => "Hindered",
             ReaperApCooldown => "Reaper",
+            OneQuickDash => "Quick Dash",
             BloodRage => "Blood rage",
             CriticalCharge => "Critical charge",
             ThrillOfBattle => "Thrill of battle",
@@ -5480,7 +5481,9 @@ impl Condition {
             Raging => "|<keyword>Advantage| on melee attacks (until end of turn).",
             Slowed => "|<value>-2| |<ap>| AP per turn.",
             Hastened => "|<value>+1| |<ap>| AP per turn.",
-            Inspired => "|<value>+3| |<boot>|<stat>Movement|\n|<value>+3| |<mixed_dice>| |<stat>Attack/Spell|",
+            Inspired => formatcp!(
+                "|<value>+{INSPIRED_MOVE_BONUS}| |<boot>| Bonus move\n|<value>+{INSPIRED_ROLL_BONUS}| |<mixed_dice>| |<stat>Attack/Spell|"
+            ),
             Exposed => "|<value>-3| to all defenses (|<toughness>|<evasion>|<will>|).\n|<value>-50%| |<shield>| armor.",
             Hindered => "|<value>-50%| movement.",
             Protected => "Receives |<value>x| less |<sword>| damage from the next attack.",
@@ -5492,6 +5495,7 @@ impl Condition {
             NearDeath => "|<value>-2| |<ap>| AP per turn.",
             Dead => "This character is dead.",
             ReaperApCooldown => "Can not gain more resources from |<keyword>Reaper| this turn.",
+            OneQuickDash => "Your next |<keyword>Dash| costs |<value>0| |<ap>| AP.",
             BloodRage => "|<value>+25%| attack damage (passive skill).",
             CriticalCharge => "|<value>+3| |<blue_dice>| |<stat>Spell| (passive skill).",
             ThrillOfBattle => "|<value>+5| |<mixed_dice>| |<stat>Attack/Spell| (passive skill).",
@@ -5510,8 +5514,10 @@ impl Condition {
             Frosty =>  "|<value>-1| |<ap>| AP per turn.\nResistant: |<value>-25%| |<fire>||<faded>fire dmg|.",
 
             StanceFury => formatc!("When you take attack damage, gain |<value>1| |<stamina>| stamina and |<value>1| |<condition>{:?}|.", Condition::EmpoweredAttack),
-            StanceBulwark => formatcp!("|<value>+ {STANCE_BULWARK_ARMOR_BONUS} | |<shield>| armor.\n|<value>+ {STANCE_BULWARK_TOUGHNESS_BONUS}| |<toughness>| Toughness.\nCannot move.",),
-            StanceAggressive => formatcp!("|<keyword>Quick strike| is unlocked.\n|<value>-{}| |<evasion>| Evasion.", STANCE_AGGRESSIVE_EVASION_PENALTY),
+            StanceBulwark => formatcp!("|<value>+ {STANCE_BULWARK_TOUGHNESS_BONUS}| |<toughness>| Toughness.\n|<reaction>| |<keyword>Block| is no longer limited to one use per turn.\nCannot move.",),
+            StanceAggressive => formatcp!(
+                "|<keyword>Quick strike| is unlocked.\n|<keyword>Dash| costs |<value>0| |<ap>| AP once per turn.", 
+            ),
             StanceContemplation => formatcp!("Upon exiting this stance, gain |<value>{}| |<ap>| AP.", STANCE_CONTEMPLATION_AP_AMOUNT),
             StanceBerserk => formatcp!("When a character dies next to you, gain |<value>{}| |<ap>| AP.", STANCE_BERSERK_AP_AMOUNT),
             StanceWind => "|<value>+25%| chance to dodge incoming attacks. When an adjacent enemy misses you, you may |<keyword>Opportunity attack|.",
@@ -5539,6 +5545,7 @@ impl Condition {
             Exposed => false,
             Hindered => false,
             ReaperApCooldown => false,
+            OneQuickDash => true,
             BloodRage => true,
             CriticalCharge => true,
             ThrillOfBattle => true,
@@ -5571,7 +5578,7 @@ impl Condition {
 
     const fn spell_modifier(&self, condition_state: &ConditionState) -> Option<u32> {
         match self {
-            Self::Inspired => Some(3),
+            Self::Inspired => Some(INSPIRED_ROLL_BONUS),
             Self::CriticalCharge => Some(3),
             Self::ThrillOfBattle => Some(3),
             Self::ArcaneSurge => {
@@ -5584,7 +5591,7 @@ impl Condition {
 
     const fn attack_modifier(&self) -> Option<i32> {
         match self {
-            Self::Inspired => Some(3),
+            Self::Inspired => Some(INSPIRED_ROLL_BONUS as i32),
             Self::Dazed => Some(-5),
             Self::ThrillOfBattle => Some(3),
             _ => None,
@@ -5606,9 +5613,6 @@ impl Condition {
             }
             (Self::StanceBulwark, DefenseType::Toughness) => {
                 Some(STANCE_BULWARK_TOUGHNESS_BONUS as i32)
-            }
-            (Self::StanceAggressive, DefenseType::Evasion) => {
-                Some(-(STANCE_AGGRESSIVE_EVASION_PENALTY as i32))
             }
             _ => None,
         }
@@ -5672,7 +5676,7 @@ impl Condition {
             ArcaneBlessing => StatusId::Advantage,
             SpellFinesse => StatusId::Mana,
             ArcaneSurge => StatusId::Advantage,
-
+            OneQuickDash => StatusId::Boot,
             StanceFury => StatusId::Rage,
             StanceBulwark => StatusId::Protected,
             StanceAggressive => StatusId::Blade,
@@ -5764,17 +5768,13 @@ const STANCE_BERSERK_AP_AMOUNT: u32 = 2;
 const STANCE_CONTEMPLATION_AP_AMOUNT: u32 = 2;
 const STANCE_ACROBAT_MOVE_AMOUNT: u32 = 4;
 
-const BRACED_DEFENSE_BONUS: u32 = 3;
 const DISTRACTED_EVASION_PENALTY: u32 = 6;
 const DAZED_EVASION_PENALTY: u32 = 5;
-//const POISONED_TOUGHNESS_PENALTY: u32 = 5;
 const EXPOSED_DEFENSE_PENALTY: u32 = 3;
 const STANCE_BULWARK_TOUGHNESS_BONUS: u32 = 5;
-const STANCE_BULWARK_ARMOR_BONUS: u32 = 1;
-const STANCE_AGGRESSIVE_EVASION_PENALTY: u32 = 5;
 
-//const INSPIRED_WILL_BONUS: u32 = 3;
-const INSPIRED_MOVE_BONUS: f32 = 3.0;
+const INSPIRED_ROLL_BONUS: u32 = 5;
+const INSPIRED_MOVE_BONUS: u32 = 3;
 const SLOWED_AP_PENALTY: u32 = 2;
 const NEAR_DEATH_AP_PENALTY: u32 = 2;
 const FROSTY_AP_PENALTY: u32 = 1;
@@ -6080,10 +6080,10 @@ pub struct AttackAction {
 }
 
 impl BaseAction {
-    pub fn action_point_cost(&self) -> i32 {
+    pub fn action_point_cost(&self) -> u32 {
         match self {
-            BaseAction::Attack(attack) => attack.action_point_cost as i32,
-            BaseAction::UseAbility(ability) => ability.action_point_cost as i32,
+            BaseAction::Attack(attack) => attack.action_point_cost,
+            BaseAction::UseAbility(ability) => ability.action_point_cost,
             BaseAction::Move => 0,
             BaseAction::ChangeEquipment => 1,
             BaseAction::UseConsumable => 0,
@@ -7500,7 +7500,7 @@ impl Character {
 
     pub fn free_movement_per_turn(&self) -> f32 {
         let mut bonus = if self.has_condition(&Condition::Inspired) {
-            INSPIRED_MOVE_BONUS
+            INSPIRED_MOVE_BONUS as f32
         } else {
             0.0
         };
@@ -7780,9 +7780,7 @@ impl Character {
         self.action_points.current.set(ACTION_POINTS_PER_TURN);
         self.regain_full_free_movement();
         self.on_health_changed();
-        self.has_taken_a_turn_this_round.set(false);
-        self.has_used_main_hand_reaction_this_round.set(false);
-        self.has_used_off_hand_reaction_this_round.set(false);
+        self.on_new_round();
 
         self.set_current_game_time(0);
         assert!(
@@ -8108,7 +8106,7 @@ impl Character {
             BaseAction::ChangeEquipment => self.can_change_equipment(),
             BaseAction::UseConsumable => {
                 self.has_any_consumable_in_inventory()
-                    && ap >= BaseAction::UseConsumable.action_point_cost()
+                    && ap >= BaseAction::UseConsumable.action_point_cost() as i32
             }
         }
     }
@@ -8141,7 +8139,7 @@ impl Character {
         if ability.requires_ranged_weapon() && !self.has_equipped_ranged_weapon() {
             return false;
         }
-        ap >= ability.action_point_cost
+        ap >= self.ability_ap_cost(ability)
             && self.stamina.current() >= ability.stamina_cost
             && self.mana.current() >= ability.mana_cost
     }
@@ -8152,14 +8150,29 @@ impl Character {
             BaseAction::Attack(attack) => {
                 matches!(self.weapon(attack.hand), Some(weapon) if ap >= weapon.action_point_cost)
             }
-            BaseAction::UseAbility(ability) => ap >= ability.action_point_cost,
+            BaseAction::UseAbility(ability) => ap >= self.ability_ap_cost(ability),
             BaseAction::Move => true,
-            BaseAction::ChangeEquipment => {
-                ap as i32 >= BaseAction::ChangeEquipment.action_point_cost()
-            }
-            BaseAction::UseConsumable => ap as i32 >= BaseAction::UseConsumable.action_point_cost(),
-            //BaseAction::ToggleQuickActions => true,
+            BaseAction::ChangeEquipment => ap >= BaseAction::ChangeEquipment.action_point_cost(),
+            BaseAction::UseConsumable => ap >= BaseAction::UseConsumable.action_point_cost(),
         }
+    }
+
+    pub fn button_action_ap_cost(&self, btn_action: ButtonAction) -> u32 {
+        match btn_action {
+            ButtonAction::Action(BaseAction::UseAbility(ability)) => self.ability_ap_cost(ability),
+            _ => btn_action.action_point_cost(),
+        }
+    }
+
+    pub fn ability_ap_cost(&self, ability: &Ability) -> u32 {
+        if self.can_dash_for_free() && ability.id == AbilityId::Dash {
+            return 0;
+        }
+        ability.action_point_cost
+    }
+
+    fn can_dash_for_free(&self) -> bool {
+        self.has_condition(&Condition::OneQuickDash)
     }
 
     pub fn usable_abilities(&self) -> Vec<&'static Ability> {
@@ -8355,12 +8368,17 @@ impl Character {
             return false;
         }
 
-        if match reaction.used_hand {
-            Some(HandType::MainHand) => self.has_used_main_hand_reaction_this_round.get(),
-            Some(HandType::OffHand) => self.has_used_off_hand_reaction_this_round.get(),
-            None => false,
-        } {
-            return false;
+        if let Some(hand) = reaction.used_hand {
+            let on_cooldown = match hand {
+                HandType::MainHand => self.has_used_main_hand_reaction_this_round.get(),
+                HandType::OffHand => {
+                    self.has_used_off_hand_reaction_this_round.get()
+                        && !self.has_condition(&Condition::StanceBulwark)
+                }
+            };
+            if on_cooldown {
+                return false;
+            }
         }
 
         if !self_defense && reaction.target == OnAttackedReactionTarget::OnlySelf {
@@ -8464,7 +8482,8 @@ impl Character {
         ability: &Ability,
         enhancement: &AbilityEnhancement,
     ) -> bool {
-        self.action_points.current() >= ability.action_point_cost + enhancement.action_point_cost
+        self.action_points.current()
+            >= self.ability_ap_cost(ability) + enhancement.action_point_cost
             && self.mana.current() >= ability.mana_cost + enhancement.mana_cost
             && self.stamina.current() >= ability.stamina_cost + enhancement.stamina_cost
     }
@@ -8974,7 +8993,7 @@ impl Character {
                 }
                 Condition::Inspired => {
                     self.remaining_movement
-                        .set(self.remaining_movement.get() + INSPIRED_MOVE_BONUS);
+                        .set(self.remaining_movement.get() + INSPIRED_MOVE_BONUS as f32);
                 }
 
                 _ => {}

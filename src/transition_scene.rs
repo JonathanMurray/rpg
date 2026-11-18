@@ -216,7 +216,6 @@ pub async fn run_transition_loop(
                             Some(Rc::clone(&event_queue)),
                             next_btn_id,
                             Some(Rc::clone(char)),
-                            simple_font,
                         ));
                         hoverable_buttons.push(Rc::clone(&parent_btn));
                         next_btn_id += 1;
@@ -238,7 +237,6 @@ pub async fn run_transition_loop(
                         Some(Rc::clone(&event_queue)),
                         next_btn_id,
                         Some(Rc::clone(char)),
-                        simple_font,
                     ));
                     hoverable_buttons.push(Rc::clone(&btn));
                     next_btn_id += 1;

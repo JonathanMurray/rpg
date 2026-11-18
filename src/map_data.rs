@@ -634,6 +634,7 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
     test_fighter.health.lose(10);
     test_fighter.try_gain_equipment(EquipmentEntry::Consumable(HEALTH_POTION));
     test_fighter.try_gain_equipment(EquipmentEntry::Consumable(TOXIC_GRENADE));
+    test_fighter.try_gain_equipment(EquipmentEntry::Weapon(BOW));
     test_fighter
 }
 

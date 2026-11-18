@@ -185,7 +185,6 @@ impl NonCombatCharacterUi {
                 Some(Rc::clone(&event_queue)),
                 next_button_id,
                 character,
-                simple_font,
             );
             btn.enabled.set(enabled);
             next_button_id += 1;

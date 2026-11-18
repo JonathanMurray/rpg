@@ -82,7 +82,6 @@ impl ActivityPopup {
             Some(Rc::clone(&proceed_button_events)),
             next_button_id,
             None,
-            &font,
         );
         proceed_button.set_parent_bg_color(BG_COLOR);
         next_button_id += 1;
@@ -543,15 +542,20 @@ impl ActivityPopup {
             _ => None,
         };
 
+        let character = self.characters.get(self.relevant_character_id);
+
         let reserved_from_action = base_action
             .as_ref()
-            .map(|action| action.base_ap_cost())
-            .unwrap_or(0);
+            .map(|action| match action {
+                ConfiguredAction::UseAbility { ability, .. } => character.ability_ap_cost(ability),
+                _ => action.base_ap_cost(),
+            })
+            .unwrap_or(0) as i32;
 
         let mut reserved_from_choices: i32 = 0;
 
         for action in self.selected_choices() {
-            reserved_from_choices += action.action_point_cost();
+            reserved_from_choices += action.action_point_cost() as i32;
             reserved_from_choices -= action.action_point_discount() as i32;
         }
         let mut additional_hovered_from_choices = 0;
@@ -560,7 +564,7 @@ impl ActivityPopup {
                 let action_point_cost = self.choice_buttons[&id]
                     .action_tooltip
                     .action
-                    .action_point_cost();
+                    .action_point_cost() as i32;
                 additional_hovered_from_choices += action_point_cost;
 
                 if self.are_choice_buttons_mutually_exclusive() {
@@ -601,12 +605,6 @@ impl ActivityPopup {
     }
 
     pub fn reserved_and_hovered_stamina(&self) -> (u32, u32) {
-        let enabled_quick_actions = self
-            .characters
-            .get(self.relevant_character_id)
-            .enabled_quick_actions
-            .get();
-
         let borrowed_state = self.ui_state.borrow();
         let base_action = match &*borrowed_state {
             UiState::ConfiguringAction(configured_action) => Some(configured_action),
@@ -617,14 +615,6 @@ impl ActivityPopup {
             .as_ref()
             .map(|action| action.stamina_cost())
             .unwrap_or(0);
-
-        /*
-        if enabled_quick_actions {
-            reserved_sta += base_action
-                .as_ref()
-                .map(|action| action.base_action().quick_point_cost())
-                .unwrap_or(0);
-        } */
 
         for action in self.selected_choices() {
             reserved_sta += action.stamina_cost();
@@ -647,7 +637,6 @@ impl ActivityPopup {
             Some(Rc::clone(&self.choice_button_events)),
             self.next_button_id.get(),
             Some(character),
-            &self.font,
         );
         btn.set_parent_bg_color(BG_COLOR);
         self.next_button_id.set(self.next_button_id.get() + 1);

@@ -29,6 +29,7 @@ use crate::{
         PORTRAIT_BG_TEXTURE, PORTRAIT_ENEMY_BG_TEXTURE, SIMPLE_FONT, UI_RESOURCE_BAR_TEXTURE,
     },
     sounds::{SoundId, SoundPlayer},
+    tooltip::Side,
     util::{
         oscillate, oscillate_loop, oscillate_plateau, oscillate_square, COL_RED, COL_RED_BRIGHT,
         COL_RED_BRIGHTER, COL_TEXT_FADED, COL_TEXT_REGULAR,
@@ -572,8 +573,8 @@ impl PlayerPortraits {
         self.row.draw(x, y);
 
         for (_, portrait) in &self.portraits {
-            if let Some((i, condition_info)) = portrait.borrow().hovered_status_rect.get() {
-                let rect = portrait.borrow().last_drawn_rect.get();
+            if let Some((_i, condition_info)) = portrait.borrow().hovered_status_rect.get() {
+                let mut rect = portrait.borrow().last_drawn_rect.get();
                 let name = if let Some(stacks) = condition_info.stacks {
                     format!("{} ({})", condition_info.condition.name(), stacks)
                 } else {
@@ -581,11 +582,11 @@ impl PlayerPortraits {
                 };
                 let populated_description = condition_info.populated_description();
                 let content_lines: Vec<&str> = populated_description.split("\n").collect();
+
+                rect.w += STATUS_ICON_W + 5.0;
+
                 draw_tooltip(
-                    TooltipPositionPreference::At((
-                        rect.right() + STATUS_ICON_W + 5.0,
-                        rect.y + 1.0,
-                    )),
+                    TooltipPositionPreference::RelativeToRect(rect, Side::Right),
                     &name,
                     None,
                     &content_lines,

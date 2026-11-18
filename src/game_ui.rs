@@ -465,13 +465,15 @@ impl ConfiguredAction {
         }
     }
 
-    pub fn base_ap_cost(&self) -> i32 {
+    pub fn base_ap_cost(&self) -> u32 {
         match self {
+            // Need special handling of equipment ability, to avoid reading AP cost
+            // from the wrong base ability
             ConfiguredAction::UseAbility {
                 ability,
                 equipment_idx_to_consume: Some(..),
                 ..
-            } => ability.action_point_cost as i32,
+            } => ability.action_point_cost,
             _ => self.base_action().action_point_cost(),
         }
     }
@@ -578,8 +580,12 @@ impl CharacterUi {
         let tooltip = if self.action_points_row.hovered.get() {
             Some((
                 "Action Points (AP)",
-                vec!["Used for actions.".to_string(), "".to_string(), "|<trigger>End of turn:| restore |<value>4| |<ap>| AP. This amount can be changed by certain conditions.".to_string()],
-                vec![]
+                vec![
+                    "Used for actions.".to_string(),
+                    "".to_string(),
+                    "|<trigger>End of turn:| restore |<value>4| |<ap>| AP.".to_string(),
+                ],
+                vec![],
             ))
         } else {
             None
@@ -1257,10 +1263,9 @@ impl UserInterface {
     }
 
     fn set_allowed_to_use_action_buttons(&self, allowed: bool) {
-        for btn in self.character_uis[&self.player_portraits.selected_id()]
-            .tracked_action_buttons
-            .values()
-        {
+        let char_id = self.player_portraits.selected_id();
+        let character = self.characters.get(char_id);
+        for btn in self.character_uis[&char_id].tracked_action_buttons.values() {
             let base_action = match btn.action_tooltip.action {
                 ButtonAction::Action(base_action) => base_action,
                 _ => unreachable!(),
@@ -1270,6 +1275,10 @@ impl UserInterface {
                 self.active_character()
                     .has_enough_ap_for_action(base_action),
             );
+
+            if let BaseAction::UseAbility(a) = base_action {
+                btn.set_override_ap_cost(Some(character.ability_ap_cost(a)));
+            }
 
             if allowed {
                 btn.enabled
@@ -2570,9 +2579,9 @@ impl UserInterface {
 
         self.sound_player.update(elapsed);
 
-        self.set_allowed_to_use_action_buttons(
-            self.player_portraits.selected_id() == self.active_character_id,
-        );
+        let selected_char_id = self.player_portraits.selected_id();
+
+        self.set_allowed_to_use_action_buttons(selected_char_id == self.active_character_id);
 
         for character_ui in self.character_uis.values_mut() {
             character_ui
@@ -2676,10 +2685,7 @@ impl UserInterface {
                 }
             });
 
-        let character_ui = self
-            .character_uis
-            .get_mut(&self.player_portraits.selected_id())
-            .unwrap();
+        let character_ui = self.character_uis.get_mut(&selected_char_id).unwrap();
 
         for (_id, btn) in &character_ui.tracked_action_buttons {
             if let Some((keycode, _font)) = btn.hotkey.borrow().as_ref() {
@@ -2735,15 +2741,12 @@ impl UserInterface {
         }
 
         self.top_character_portraits
-            .set_selected_character(self.player_portraits.selected_id());
+            .set_selected_character(selected_char_id);
         self.player_portraits.update(game);
 
         self.update_character_status(&game.characters);
 
-        let character_ui = self
-            .character_uis
-            .get_mut(&self.player_portraits.selected_id())
-            .unwrap();
+        let character_ui = self.character_uis.get_mut(&selected_char_id).unwrap();
 
         character_ui
             .resource_bars
@@ -2791,7 +2794,11 @@ impl UserInterface {
         // HOVERING ACTION
         else if let Some(hovered_btn) = &self.hovered_button {
             if hovered_btn.context != Some(ButtonContext::CharacterSheet) {
-                let mut hovered_ap = hovered_btn.action.action_point_cost();
+                let hovered_ap =
+                    self.selected_character()
+                        .button_action_ap_cost(hovered_btn.action) as i32;
+
+                let character_ui = self.character_uis.get_mut(&selected_char_id).unwrap();
 
                 character_ui.action_points_row.reserved_and_hovered_ap = (
                     self.activity_popup.reserved_and_hovered_action_points().0,
@@ -3004,13 +3011,7 @@ fn build_character_ui(
     let mut new_button =
         |btn_action, character: Option<Rc<Character>>, in_character_sheet: bool| {
             let event_queue = Some(Rc::clone(event_queue));
-            let mut btn = ActionButton::new(
-                btn_action,
-                event_queue,
-                *next_button_id,
-                character,
-                simple_font,
-            );
+            let mut btn = ActionButton::new(btn_action, event_queue, *next_button_id, character);
             *next_button_id += 1;
             if in_character_sheet {
                 btn.context = Some(ButtonContext::CharacterSheet);
