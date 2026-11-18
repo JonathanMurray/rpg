@@ -14,14 +14,14 @@ use macroquad::{
 
 use crate::{
     core::{
-        Ability, AbilityAnimation, AbilityAttackEffect, AbilityChargeFx, AbilityDamage,
-        AbilityEnhancement, AbilityId, AbilityReach, AbilityRollType, AbilityTarget,
-        AbilityTargetEffect, AbilityVisualReaction, ApplyCondition, ApplyEffect, AreaEffect,
-        AreaShape, ArmorPiece, Arrow, AttackAttribute, AttackEnhancement, AttackEnhancementEffect,
-        AttackEnhancementOnHitEffect, AttackHitEffect, AttackType, AudioVisuals, CircleEffect,
-        Circumstance, Condition, Consumable, DamageSource, DamageType, DefenseType,
-        EnvironmentEffect, EquipEffect, EquipmentRequirement, Fraction, HandType,
-        OnAttackedReaction, OnAttackedReactionEffect, OnAttackedReactionId,
+        apply_condition, apply_condition_rounds, apply_condition_stacks, Ability, AbilityAnimation,
+        AbilityAttackEffect, AbilityChargeFx, AbilityDamage, AbilityEnhancement, AbilityId,
+        AbilityReach, AbilityRollType, AbilityTarget, AbilityTargetEffect, AbilityVisualReaction,
+        ApplyCondition, ApplyEffect, AreaEffect, AreaShape, ArmorPiece, Arrow, AttackAttribute,
+        AttackEnhancement, AttackEnhancementEffect, AttackEnhancementOnHitEffect, AttackHitEffect,
+        AttackType, AudioVisuals, CircleEffect, Circumstance, Condition, Consumable, DamageSource,
+        DamageType, DefenseType, EnvironmentEffect, EquipEffect, EquipmentRequirement, Fraction,
+        HandType, OnAttackedReaction, OnAttackedReactionEffect, OnAttackedReactionId,
         OnAttackedReactionTarget, OnHitReaction, OnHitReactionEffect, Range, Shield,
         SpellEnhancementEffect, SpellTargetEffect, SpellTravelAnimation, Stance, TargetAcquisition,
         Trinket, Weapon, WeaponGrip, WeaponRange, WeaponType,
@@ -869,6 +869,8 @@ pub static CHANGE_STANCE: LazyLock<&'static Ability> = LazyLock::new(|| {
             &STANCE_AGGRESSIVE,
             &STANCE_CONTEMPLATION,
             &STANCE_BERSERK,
+            &STANCE_WIND,
+            &STANCE_ACROBAT,
         ],
         target: AbilityTarget::None {
             self_effect: None,
@@ -912,7 +914,7 @@ pub const STANCE_BULWARK: Ability = stance_ability(
     None,
 );
 
-const AGGRESSIVE_MOVE_BONUS: u32 = 3;
+const AGGRESSIVE_MOVE_BONUS: u32 = 5;
 pub const STANCE_AGGRESSIVE: Ability = stance_ability(
     "Aggressive",
     formatc!(
@@ -945,7 +947,7 @@ const BERSERK_BLEEDING_STACKS: u32 = 2;
 pub const STANCE_BERSERK: Ability = stance_ability(
     "Berserk",
     formatc!(
-        "Receive |<value>{stacks}| |<condition>{bleeding:?}|, and enter |<condition>{cond:?}|.",
+        "Gain |<value>{stacks}| |<condition>{bleeding:?}|, and enter |<condition>{cond:?}|.",
         stacks = BERSERK_BLEEDING_STACKS,
         bleeding = Condition::Bleeding,
         cond = Condition::StanceBerserk
@@ -956,6 +958,27 @@ pub const STANCE_BERSERK: Ability = stance_ability(
         ApplyEffect::EnterStance(Stance::Berserk),
     ],
     Stance::Berserk,
+    None,
+);
+
+pub const STANCE_WIND: Ability = stance_ability(
+    "Wind",
+    formatc!("Enter |<condition>{cond:?}|.", cond = Condition::StanceWind),
+    IconId::Sidestep,
+    &[ApplyEffect::EnterStance(Stance::Wind)],
+    Stance::Wind,
+    None,
+);
+
+pub const STANCE_ACROBAT: Ability = stance_ability(
+    "Acrobat",
+    formatc!(
+        "Enter |<condition>{cond:?}|.",
+        cond = Condition::StanceAcrobat
+    ),
+    IconId::Move,
+    &[ApplyEffect::EnterStance(Stance::Acrobat)],
+    Stance::Acrobat,
     None,
 );
 
@@ -2610,18 +2633,6 @@ pub const ICE_BOLT: Ability = Ability {
     },
     ..Ability::default()
 };
-
-const fn apply_condition(condition: Condition) -> ApplyEffect {
-    ApplyEffect::Condition(ApplyCondition::of(condition))
-}
-
-const fn apply_condition_stacks(condition: Condition, stacks: u32) -> ApplyEffect {
-    ApplyEffect::Condition(ApplyCondition::stacks(condition, stacks))
-}
-
-const fn apply_condition_rounds(condition: Condition, rounds: u32) -> ApplyEffect {
-    ApplyEffect::Condition(ApplyCondition::rounds(condition, rounds))
-}
 
 pub const ENEMY_BURNING_ARROW: Ability = Ability {
     id: AbilityId::EnemyBurningArrow,

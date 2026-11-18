@@ -331,10 +331,21 @@
       "name": null
     },
     {
-      "type_": "Alice",
+      "type_": "Clara",
       "pos": [
-        22,
-        28
+        16,
+        31
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Ogre",
+      "pos": [
+        4,
+        25
       ],
       "health": null,
       "main_hand": null,

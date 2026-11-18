@@ -226,7 +226,7 @@ impl CoreGame {
                             for (_ch_id, death_pos) in &killed_by_action {
                                 if are_entities_within_melee(char.pos(), *death_pos) {
                                     char.deferred_on_kill_self_effects.borrow_mut().push((
-                                        "Bloodlust stance".into(),
+                                        Condition::StanceBerserk.name().into(),
                                         ApplyEffect::GainActionPoints(STANCE_BERSERK_AP_AMOUNT),
                                     ));
                                 }
@@ -878,7 +878,35 @@ impl CoreGame {
                         None,
                     )
                     .await;
-                    self.on_non_ability_attack(event.clone()).await;
+                    self.handle_ui_on_non_ability_attack(event.clone()).await;
+
+                    if event.outcome.hit_type == HitType::Miss
+                        && defender.has_condition(&Condition::StanceWind)
+                    {
+                        let chooses_to_use_opportunity_attack = self
+                            .user_interface
+                            .choose_ranged_opportunity_attack(
+                                self,
+                                defender.id(),
+                                attacker.id(),
+                                defender.id(),
+                            )
+                            .await?;
+
+                        if chooses_to_use_opportunity_attack {
+                            // Opportunity attack vs miss (Wind stance)
+                            self.perform_opportunity_attack(defender, attacker).await;
+                        }
+                    }
+
+                    if attacker.has_condition(&Condition::StanceAcrobat) {
+                        self.perform_apply_effect(
+                            ApplyEffect::GainMovement(STANCE_ACROBAT_MOVE_AMOUNT),
+                            attacker,
+                            "Acrobat stance",
+                        )
+                        .await;
+                    }
 
                     let outcome = ActionOutcome::AttackHit {
                         victim_id: event.target,
@@ -1055,7 +1083,7 @@ impl CoreGame {
         self.user_interface.handle_event(self, event).await
     }
 
-    async fn on_non_ability_attack(&self, event: AttackedEvent) {
+    async fn handle_ui_on_non_ability_attack(&self, event: AttackedEvent) {
         let target = event.target;
 
         self.ui_handle_event(GameEvent::Attacked(event)).await;
@@ -1114,6 +1142,8 @@ impl CoreGame {
             "movement must consist of more than just the start position"
         );
 
+        let immune_to_opportunity_attacks = character.is_immune_to_opportunity_attack();
+
         let mut step_idx = 0;
 
         while !positions.is_empty() {
@@ -1150,7 +1180,9 @@ impl CoreGame {
                     character.set_not_engaging(other_char.id());
                     other_char.set_not_engaged_by(character.id());
 
-                    if other_char.can_use_opportunity_attack(character.id()) {
+                    if other_char.can_use_opportunity_attack(character.id())
+                        && !immune_to_opportunity_attacks
+                    {
                         // Movement opportunity attack
                         if movement_type == MovementType::Regular {
                             let reactor = other_char;
@@ -1252,7 +1284,7 @@ impl CoreGame {
             None,
         )
         .await;
-        self.on_non_ability_attack(event).await;
+        self.handle_ui_on_non_ability_attack(event).await;
         self.ui_handle_event(GameEvent::AfterOpportunityAttack)
             .await;
     }
@@ -1512,20 +1544,28 @@ impl CoreGame {
                     let lost = receiver.action_points.lose(n);
                     actual_effect = Some(AppliedEffect::LostActionPoints(lost));
                 }
-                format!("  |{}| lost {} |<ap>| AP", receiver.name_tag(), n)
+                format!("  |{}| lost |<value>{}| |<ap>| AP", receiver.name_tag(), n)
             }
             ApplyEffect::GainActionPoints(n) => {
                 if n > 0 {
                     let gained = receiver.action_points.gain(n);
                     actual_effect = Some(AppliedEffect::GainedActionPoints(gained));
                 }
-                format!("  |{}| gained {} |<ap>| AP", receiver.name_tag(), n)
+                format!(
+                    "  |{}| gained |<value>{}| |<ap>| AP",
+                    receiver.name_tag(),
+                    n
+                )
             }
             ApplyEffect::GainStamina(n) => {
                 if n > 0 {
                     let gained = receiver.stamina.gain(n);
                     actual_effect = Some(AppliedEffect::GainedStamina(gained));
-                    format!("  |{}| gained {} stamina", receiver.name_tag(), gained)
+                    format!(
+                        "  |{}| gained |<value>{}| |<stamina>| stamina",
+                        receiver.name_tag(),
+                        gained
+                    )
                 } else {
                     format!("  |{}| gained no stamina", receiver.name_tag())
                 }
@@ -1534,7 +1574,11 @@ impl CoreGame {
                 if n > 0 {
                     let gained = receiver.gain_mana(n);
                     actual_effect = Some(AppliedEffect::GainedMana(gained));
-                    format!("  |{}| gained {} mana", receiver.name_tag(), gained)
+                    format!(
+                        "  |{}| gained |<value>{}| mana",
+                        receiver.name_tag(),
+                        gained
+                    )
                 } else {
                     format!("  |{}| gained no mana", receiver.name_tag())
                 }
@@ -1543,7 +1587,7 @@ impl CoreGame {
                 if n > 0 {
                     receiver.gain_movement(n as f32);
                     actual_effect = Some(AppliedEffect::GainedMovement(n));
-                    format!("  |{}| gained {} movement", receiver.name_tag(), n)
+                    format!("  |{}| gained |<value>{}| movement", receiver.name_tag(), n)
                 } else {
                     format!("  |{}| gained no movement", receiver.name_tag())
                 }
@@ -1557,7 +1601,7 @@ impl CoreGame {
                         source,
                         damage_type,
                     });
-                    format!("  |{}| lost {} health", receiver.name_tag(), lost)
+                    format!("  |{}| lost |<value>{}| health", receiver.name_tag(), lost)
                 } else {
                     format!("  |{}| lost no health", receiver.name_tag())
                 }
@@ -1567,7 +1611,7 @@ impl CoreGame {
                     let gained = receiver.health.gain(n);
                     actual_effect = Some(AppliedEffect::GainedHealth(gained));
                     format!(
-                        "  |{}| gained {} health |<heart>|",
+                        "  |{}| gained |<value>{}| health |<heart>|",
                         receiver.name_tag(),
                         gained
                     )
@@ -3082,26 +3126,56 @@ impl CoreGame {
             // >=16: strong
             let mut crit_threshold = 20;
             if flanking {
-                crit_threshold -= 4;
+                let amount = 4;
+                crit_threshold -= amount;
                 if game.is_some() {
-                    detail_lines.push(
-                        "Crit threshold lowered by 4 |<faded>(|<keyword>Flanked|<faded>)|"
-                            .to_string(),
-                    );
+                    detail_lines.push(format!(
+                        "Crit threshold lowered by {} |<faded>(|<keyword>Flanked|<faded>)|",
+                        amount,
+                    ));
                 }
             }
             if attacker.has_condition(&Condition::Bloodlust) {
-                crit_threshold -= 4;
+                let amount = 4;
+                crit_threshold -= amount;
                 if game.is_some() {
-                    detail_lines.push(
-                        "Crit threshold lowered by 4 |<faded>(|<keyword>Bloodlust|<faded>)|"
-                            .to_string(),
-                    );
+                    detail_lines.push(format!(
+                        "Crit threshold lowered by {} |<faded>(|<condition>{:?}|<faded>)|",
+                        amount,
+                        Condition::Bloodlust
+                    ));
                 }
             }
 
-            let blinded_attacker = attacker.has_condition(&Condition::Blinded);
-            let miss_threshold = if blinded_attacker { 5 } else { 1 };
+            let mut miss_threshold = 1;
+            let mut potential_miss_reasons = vec![];
+            if defender.has_condition(&Condition::StanceWind) {
+                let amount = 5;
+                miss_threshold += amount;
+                potential_miss_reasons
+                    .push(format!("|<status>{:?}|", Condition::StanceWind.status_id()));
+                if game.is_some() {
+                    detail_lines.push(format!(
+                        "Miss threshold increased by {} |<faded>(|<condition>{:?}|<faded>)|",
+                        amount,
+                        Condition::StanceWind
+                    ));
+                }
+            }
+            if attacker.has_condition(&Condition::Blinded) {
+                let amount = 4;
+                miss_threshold += amount;
+                potential_miss_reasons
+                    .push(format!("|<status>{:?}|", Condition::Blinded.status_id()));
+                if game.is_some() {
+                    detail_lines.push(format!(
+                        "Miss threshold increased by {} |<faded>(|<condition>{:?}|<faded>)|",
+                        amount,
+                        Condition::Blinded
+                    ));
+                }
+            }
+
             let hit_type = if unmodified_roll <= miss_threshold {
                 HitType::Miss
             } else if unmodified_roll >= crit_threshold {
@@ -3127,10 +3201,11 @@ impl CoreGame {
 
             match hit_type {
                 HitType::Miss => {
-                    let explanation = if blinded_attacker {
+                    let explanation = if !potential_miss_reasons.is_empty() {
+                        let reason = potential_miss_reasons.join(" ");
                         format!(
-                            "|<faded>(rolled {} or lower, |<keyword>Blinded|<faded>)|",
-                            miss_threshold
+                            "|<faded>(rolled {} or lower, {}|<faded>)|",
+                            miss_threshold, reason
                         )
                     } else {
                         "|<faded>(rolled 1)|".to_string()
@@ -3234,11 +3309,27 @@ impl CoreGame {
                         if defender.has_condition(&Condition::StanceFury) {
                             let gained = defender.stamina.gain(1);
                             detail_lines.push(format!(
-                                "|{}| gained {} |<stamina>| stamina |<faded>(Fury stance)|",
+                                "|{}| gained |<value>{}| |<stamina>| stamina |<faded>({})|",
                                 attacker.name_tag(),
-                                gained
+                                gained,
+                                Condition::StanceFury.name()
                             ));
                             applied_to_target.push(AppliedEffect::GainedStamina(gained));
+
+                            let (applied, line) = game.do_apply_effect(
+                                ApplyEffect::Condition(ApplyCondition {
+                                    condition: Condition::EmpoweredAttack,
+                                    stacks: Some(1),
+                                    duration_rounds: Some(1),
+                                }),
+                                Some(defender),
+                                None,
+                                defender,
+                            );
+                            detail_lines.push(line);
+                            if let Some(applied) = applied {
+                                applied_to_target.push(applied);
+                            }
                         }
                     }
 
@@ -4062,7 +4153,8 @@ pub fn can_opportunity_attack_mover(
     new_position: Position,
     other_char: &Character,
 ) -> bool {
-    is_moving_out_of_enemy_range(mover, old_position, new_position, other_char)
+    !mover.is_immune_to_opportunity_attack()
+        && is_moving_out_of_enemy_range(mover, old_position, new_position, other_char)
         && other_char.can_use_opportunity_attack(mover.id())
 }
 
@@ -5320,6 +5412,8 @@ pub enum Condition {
     StanceAggressive,
     StanceContemplation,
     StanceBerserk,
+    StanceWind,
+    StanceAcrobat,
 }
 
 impl Condition {
@@ -5364,7 +5458,9 @@ impl Condition {
             StanceBulwark => "Bulwark stance",
             StanceAggressive => "Aggressive stance",
             StanceContemplation => "Contemplation stance",
-            StanceBerserk => "Bloodlust stance",
+            StanceBerserk => "Berserk stance",
+            StanceWind => "Wind stance",
+            StanceAcrobat => "Acrobatic stance",
         }
     }
 
@@ -5413,11 +5509,13 @@ impl Condition {
             SpellFinesse => "After spending mana on a spell enhancement, regain |<value>1| |<mana>| mana.",
             Frosty =>  "|<value>-1| |<ap>| AP per turn.\nResistant: |<value>-25%| |<fire>||<faded>fire dmg|.",
 
-            StanceFury => "When you take attack damage, gain |<value>1| |<stamina>| stamina.",
+            StanceFury => formatc!("When you take attack damage, gain |<value>1| |<stamina>| stamina and |<value>1| |<condition>{:?}|.", Condition::EmpoweredAttack),
             StanceBulwark => formatcp!("|<value>+ {STANCE_BULWARK_ARMOR_BONUS} | |<shield>| armor.\n|<value>+ {STANCE_BULWARK_TOUGHNESS_BONUS}| |<toughness>| Toughness.\nCannot move.",),
             StanceAggressive => formatcp!("|<keyword>Quick strike| is unlocked.\n|<value>-{}| |<evasion>| Evasion.", STANCE_AGGRESSIVE_EVASION_PENALTY),
             StanceContemplation => formatcp!("Upon exiting this stance, gain |<value>{}| |<ap>| AP.", STANCE_CONTEMPLATION_AP_AMOUNT),
             StanceBerserk => formatcp!("When a character dies next to you, gain |<value>{}| |<ap>| AP.", STANCE_BERSERK_AP_AMOUNT),
+            StanceWind => "|<value>+25%| chance to dodge incoming attacks. When an adjacent enemy misses you, you may |<keyword>Opportunity attack|.",
+            StanceAcrobat => formatcp!("After attacking, gain |<value>{}| |<boot>| free movement.\nYour movement no longer causes |<keyword>Opportunity attacks|.", STANCE_ACROBAT_MOVE_AMOUNT),
         }
     }
 
@@ -5458,9 +5556,8 @@ impl Condition {
             SpellFinesse => true,
             Frosty => false,
 
-            StanceFury | StanceBulwark | StanceAggressive | StanceContemplation | StanceBerserk => {
-                true
-            }
+            StanceFury | StanceBulwark | StanceAggressive | StanceContemplation | StanceBerserk
+            | StanceWind | StanceAcrobat => true,
         }
     }
 
@@ -5538,10 +5635,10 @@ impl Condition {
 
     pub const fn has_cumulative_stacking(&self) -> bool {
         use Condition::*;
-        match self {
-            Bleeding | Burning | ArcaneSurge | Ferocity | HungeringBladeSouls => true,
-            _ => false,
-        }
+        matches!(
+            self,
+            Bleeding | Burning | ArcaneSurge | Ferocity | HungeringBladeSouls | EmpoweredAttack
+        )
     }
 
     pub const fn status_id(&self) -> StatusId {
@@ -5579,7 +5676,10 @@ impl Condition {
             StanceFury => StatusId::Rage,
             StanceBulwark => StatusId::Protected,
             StanceAggressive => StatusId::Blade,
+            StanceContemplation => StatusId::Mana,
             StanceBerserk => StatusId::Rage,
+            StanceWind => StatusId::Frost,
+            StanceAcrobat => StatusId::Hastened,
 
             _ => {
                 if self.is_positive() {
@@ -5597,7 +5697,11 @@ impl Condition {
             Blinded => f(Keyword::Flanked),
             ArcaneBlessing => f(Keyword::Advantage),
             Bloodlust => f(Keyword::Crit),
+
+            StanceFury => f(Keyword::Cond(Condition::EmpoweredAttack, Some(1))),
             StanceAggressive => f(Keyword::AttackEnhancement(*quick_attack())),
+            StanceWind => f(Keyword::OpportunityAttack),
+            StanceAcrobat => f(Keyword::OpportunityAttack),
             _ => {}
         }
     }
@@ -5615,12 +5719,22 @@ pub enum Stance {
     Aggressive,
     Contemplation,
     Berserk,
+    Wind,
+    Acrobat,
 }
 
 impl Stance {
     pub const fn all() -> &'static [Stance] {
         use Stance::*;
-        &[Fury, Bulwark, Aggressive, Contemplation, Berserk]
+        &[
+            Fury,
+            Bulwark,
+            Aggressive,
+            Contemplation,
+            Berserk,
+            Wind,
+            Acrobat,
+        ]
     }
 
     pub const fn condition(&self) -> Condition {
@@ -5631,6 +5745,8 @@ impl Stance {
             Aggressive => Condition::StanceAggressive,
             Contemplation => Condition::StanceContemplation,
             Berserk => Condition::StanceBerserk,
+            Wind => Condition::StanceWind,
+            Acrobat => Condition::StanceAcrobat,
         }
     }
 
@@ -5646,6 +5762,7 @@ impl Stance {
 
 const STANCE_BERSERK_AP_AMOUNT: u32 = 2;
 const STANCE_CONTEMPLATION_AP_AMOUNT: u32 = 2;
+const STANCE_ACROBAT_MOVE_AMOUNT: u32 = 4;
 
 const BRACED_DEFENSE_BONUS: u32 = 3;
 const DISTRACTED_EVASION_PENALTY: u32 = 6;
@@ -8880,6 +8997,10 @@ impl Character {
     pub fn has_condition(&self, condition: &Condition) -> bool {
         self.conditions.borrow().has(condition)
     }
+
+    fn is_immune_to_opportunity_attack(&self) -> bool {
+        self.has_condition(&Condition::StanceAcrobat)
+    }
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -9628,4 +9749,16 @@ pub fn describe_attack_roll(unmodified_roll: u32, modifier: i32) -> String {
         unmodified_roll as i32 + modifier
     ));
     dice_roll_line
+}
+
+pub const fn apply_condition(condition: Condition) -> ApplyEffect {
+    ApplyEffect::Condition(ApplyCondition::of(condition))
+}
+
+pub const fn apply_condition_stacks(condition: Condition, stacks: u32) -> ApplyEffect {
+    ApplyEffect::Condition(ApplyCondition::stacks(condition, stacks))
+}
+
+pub const fn apply_condition_rounds(condition: Condition, rounds: u32) -> ApplyEffect {
+    ApplyEffect::Condition(ApplyCondition::rounds(condition, rounds))
 }
