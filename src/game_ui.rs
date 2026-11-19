@@ -33,12 +33,12 @@ use crate::{
         AbilityAreaOutcome, AbilityEnhancement, AbilityId, AbilityResolvedEvent, AbilityRollType,
         AbilityTarget, AbilityTargetOutcome, Action, ActionReach, ActionTarget, AppliedEffect,
         ApplyCondition, ApplyEffect, AreaShape, AttackAction, AttackEnhancement,
-        AttackEnhancementEffect, AttackOutcome, AttackType, AttackedEvent, BaseAction, Character,
+        AttackEnhancementEffect, AttackOutcome, AttackedEvent, BaseAction, Character,
         CharacterFacing, CharacterId, Characters, CircleEffect, ConcreteCircle, Condition,
         CoreGame, DamageInterval, DamageSource, DamageType, DecoratedTargetOutcome, GameEvent,
         GameOverType, HandType, HitType, IncludeCircleEffects, MovedEvent, MovementType,
         OnAttackedReaction, OnHitReaction, Position, TargetAcquisition, TargetPoint,
-        TargetPrediction, MOVE_COST_FACTOR_IN_LIQUID,
+        TargetPrediction, WeaponType, MOVE_COST_FACTOR_IN_LIQUID,
     },
     data::{inspire, KILL},
     drawing::draw_dashed_line_ex,
@@ -1829,16 +1829,13 @@ impl UserInterface {
             GameEvent::CharactersCollided { collisions } => {
                 let mut delay = 0.0;
                 for collision in collisions {
-                    let damage_source = DamageSource::KnockbackCollision {
-                        move_direction: collision.move_direction,
-                    };
                     self.handle_effect_was_applied(
                         delay,
                         collision.character_id,
                         AppliedEffect::LostHealth {
                             damage: collision.damage,
                             actual_lost: collision.actual_health_lost,
-                            source: damage_source,
+                            source: collision.damage_source(),
                             damage_type: DamageType::Regular,
                         },
                         &[collision.description],
@@ -2080,10 +2077,9 @@ impl UserInterface {
                 DamageSource::Attack { hit_type, .. } => {
                     Self::was_hit_for_str(dmg, dmg_type, hit_type)
                 }
-                DamageSource::Ability(_id, hit_type) => {
+                DamageSource::Ability { hit_type, .. } => {
                     Self::was_hit_for_str(dmg, dmg_type, hit_type)
                 }
-
                 DamageSource::Arrow(hit_type) => Self::was_hit_for_str(dmg, dmg_type, hit_type),
                 DamageSource::KnockbackCollision { .. } => {
                     format!("took |<value>{}| collision damage", dmg)
@@ -2355,10 +2351,10 @@ impl UserInterface {
         self.animation_stopwatch.set_to_at_least(duration);
     }
 
-    fn play_attack_hit_sound(&self, attack_type: AttackType, hit_type: HitType, start_time: f32) {
+    fn play_attack_hit_sound(&self, attack_type: WeaponType, hit_type: HitType, start_time: f32) {
         let sound = match attack_type {
-            AttackType::Melee => SoundId::MeleeAttack,
-            AttackType::Ranged => SoundId::HitArrow,
+            WeaponType::Melee => SoundId::MeleeAttack,
+            WeaponType::Ranged => SoundId::HitArrow,
         };
         self.sound_player.schedule(sound, start_time);
         if matches!(hit_type, HitType::Critical) {
@@ -3048,6 +3044,7 @@ fn build_character_ui(
     for action in character.known_actions() {
         let btn_action = ButtonAction::Action(action);
         let btn = new_button(btn_action, Some(character.clone()), false);
+        btn.tooltip().validate_strings();
         //btn.set_parent_bg_color(buttons_row_bg);
         let btn = Rc::new(btn);
         tracked_action_buttons.insert(button_action_id(btn_action), Rc::clone(&btn));

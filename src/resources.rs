@@ -240,6 +240,7 @@ pub enum StatusId {
     PlaceholderPositive,
 
     Burning,
+    NaturesBlessing,
     Protected,
     Dazed,
     Bleeding,
@@ -1731,6 +1732,7 @@ pub fn draw_status_icon(status: StatusId, x: f32, y: f32, dest_size: Option<(f32
         StatusId::Blade => (0, 4),
         StatusId::Frost => (1, 4),
         StatusId::Boot => (4, 4),
+        StatusId::NaturesBlessing => (5, 4),
     };
     let icon_w = 10.0;
     let dest_size = dest_size

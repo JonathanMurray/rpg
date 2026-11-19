@@ -19,9 +19,9 @@ use crate::{
         AbilityReach, AbilityRollType, AbilityTarget, AbilityTargetEffect, AbilityVisualReaction,
         ApplyCondition, ApplyEffect, AreaEffect, AreaShape, ArmorPiece, Arrow, AttackAttribute,
         AttackEnhancement, AttackEnhancementEffect, AttackEnhancementOnHitEffect, AttackHitEffect,
-        AttackType, AudioVisuals, CircleEffect, Circumstance, Condition, Consumable, DamageSource,
-        DamageType, DefenseType, EnvironmentEffect, EquipEffect, EquipmentRequirement, Fraction,
-        HandType, OnAttackedReaction, OnAttackedReactionEffect, OnAttackedReactionId,
+        AudioVisuals, CircleEffect, Circumstance, Condition, Consumable, DamageSource, DamageType,
+        DefenseType, EnvironmentEffect, EquipEffect, EquipmentRequirement, Fraction, HandType,
+        OnAttackedReaction, OnAttackedReactionEffect, OnAttackedReactionId,
         OnAttackedReactionTarget, OnHitReaction, OnHitReactionEffect, Range, Shield,
         SpellEnhancementEffect, SpellTargetEffect, SpellTravelAnimation, Stance, TargetAcquisition,
         Trinket, Weapon, WeaponGrip, WeaponRange, WeaponType,
@@ -1300,7 +1300,7 @@ pub const PARRY_2: OnAttackedReaction = OnAttackedReaction {
         damage_prevention: 2,
         thorns: 0,
     },
-    required_attack_type: Some(AttackType::Melee),
+    required_attack_type: Some(WeaponType::Melee),
     used_hand: Some(HandType::MainHand),
     target: OnAttackedReactionTarget::OnlySelf,
 };
@@ -2101,63 +2101,48 @@ pub const NATURES_BLESSING_ENERGIZE: AbilityEnhancement = AbilityEnhancement {
     ..AbilityEnhancement::default()
 };
 
-static NATURES_BLESSING: OnceLock<Ability> = OnceLock::new();
-pub fn natures_blessing() -> &'static Ability {
-    NATURES_BLESSING.get_or_init(|| {
-        Ability {
-            id: AbilityId::Bless,
-            name: "Nature's blessing",
-            description: format!(
-                "|<keyword>Protect| an ally from one attack, and cure them of {}, {}.",
-                Condition::Bleeding.name_with_icon(),
-                Condition::Poisoned.name_with_icon()
-            )
-            .leak(),
-            icon: IconId::NaturesBlessing,
-            action_point_cost: 1,
-            mana_cost: 1,
-            stamina_cost: 0,
-            requirement: None,
+pub const NATURES_BLESSING: Ability = Ability {
+    id: AbilityId::Bless,
+    name: "Nature's blessing",
+    description: formatc!(
+        "Grant an ally |<condition>{:?}|.",
+        Condition::NaturesBlessing,
+    ),
+    icon: IconId::NaturesBlessing,
+    action_point_cost: 1,
+    mana_cost: 1,
+    stamina_cost: 0,
+    requirement: None,
 
-            roll: Some(AbilityRollType::Spell),
-            target: ally_spell_target(
-                Range::f32(9.5),
-                &[
-                    ApplyEffect::Condition(ApplyCondition {
-                        condition: Condition::Protected,
-                        stacks: Some(3),
-                        duration_rounds: Some(2),
-                    }),
-                    ApplyEffect::LoseCondition {
-                        condition: Condition::Bleeding,
-                    },
-                    ApplyEffect::LoseCondition {
-                        condition: Condition::Poisoned,
-                    },
-                ],
-            ),
-            // TODO add enhancement that heals over time (1 per round for 3 turns?)
-            possible_enhancements: &[&BLESS_REACH, &NATURES_BLESSING_ENERGIZE],
+    roll: Some(AbilityRollType::Spell),
+    target: ally_spell_target(
+        Range::f32(9.5),
+        &[ApplyEffect::Condition(ApplyCondition {
+            condition: Condition::NaturesBlessing,
+            stacks: None,
+            duration_rounds: None,
+        })],
+    ),
+    // TODO add enhancement that heals over time (1 per round for 3 turns?)
+    possible_enhancements: &[&BLESS_REACH, &NATURES_BLESSING_ENERGIZE],
 
-            audio_visuals: AudioVisuals {
-                animation_color: DARKGRAY,
-                charge_fx: Some(AbilityChargeFx {
-                    particle_shape: ParticleShape::Circle,
-                }),
-                initiate_sound: Some(SoundId::ShootSpell),
-                animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile {
-                    trailing_particles: Some(FlipbookId::ShrinkingBlackCloud),
-                }),
-                target_magic_sparks: Some(WHITE),
-                character_target_effect: Some((FlipbookId::Raven, 0.5)),
-                resolve_sound: Some(SoundId::Heal),
-                target_reaction: AbilityVisualReaction::Enjoy,
-                ..AudioVisuals::default()
-            },
-            ..Ability::default()
-        }
-    })
-}
+    audio_visuals: AudioVisuals {
+        animation_color: DARKGRAY,
+        charge_fx: Some(AbilityChargeFx {
+            particle_shape: ParticleShape::Circle,
+        }),
+        initiate_sound: Some(SoundId::ShootSpell),
+        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile {
+            trailing_particles: Some(FlipbookId::ShrinkingBlackCloud),
+        }),
+        target_magic_sparks: Some(WHITE),
+        character_target_effect: Some((FlipbookId::Raven, 0.5)),
+        resolve_sound: Some(SoundId::Heal),
+        target_reaction: AbilityVisualReaction::Enjoy,
+        ..AudioVisuals::default()
+    },
+    ..Ability::default()
+};
 
 pub const BLESS_REACH: AbilityEnhancement = AbilityEnhancement {
     name: "Reach",

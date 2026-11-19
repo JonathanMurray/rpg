@@ -73,7 +73,7 @@ impl Keyword {
         }
     }
 
-    fn description(&self) -> String {
+    pub fn description(&self) -> String {
         match self {
             Keyword::Cond(condition, amount) => {
                 if let Some(stacks) = amount {

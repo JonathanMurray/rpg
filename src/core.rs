@@ -7,6 +7,7 @@ use std::fmt::{self, Display};
 use std::rc::{Rc, Weak};
 use std::sync::OnceLock;
 
+use clap::builder::styling::Effects;
 use const_format::{formatc, formatcp, ConstDebug};
 use indexmap::IndexMap;
 use macroquad::color::{Color, BLACK};
@@ -205,31 +206,22 @@ impl CoreGame {
                     let active_char = self.active_character();
                     if let Some((sta, ap)) = active_char.reaper_resource_gains() {
                         // Defer until after death animations
-                        active_char
-                            .deferred_on_kill_self_effects
-                            .borrow_mut()
-                            .push(("Reaper".into(), ApplyEffect::GainStamina(sta)));
-                        active_char
-                            .deferred_on_kill_self_effects
-                            .borrow_mut()
-                            .push(("Reaper".into(), ApplyEffect::GainActionPoints(ap)));
+                        active_char.defer_effect("Reaper", ApplyEffect::GainStamina(sta));
+                        active_char.defer_effect("Reaper", ApplyEffect::GainActionPoints(ap));
                     }
 
                     if let Some((amount, cause)) = active_char.healing_on_kill() {
-                        active_char
-                            .deferred_on_kill_self_effects
-                            .borrow_mut()
-                            .push((cause.into(), ApplyEffect::GainHealth(amount)));
+                        active_char.defer_effect(cause, ApplyEffect::GainHealth(amount));
                     }
 
                     for char in self.characters.iter() {
                         if char.has_condition(&Condition::StanceBerserk) {
                             for (_ch_id, death_pos) in &killed_by_action {
                                 if are_entities_within_melee(char.pos(), *death_pos) {
-                                    char.deferred_on_kill_self_effects.borrow_mut().push((
-                                        Condition::StanceBerserk.name().into(),
+                                    char.defer_effect(
+                                        Condition::StanceBerserk.name(),
                                         ApplyEffect::GainActionPoints(STANCE_BERSERK_AP_AMOUNT),
-                                    ));
+                                    );
                                 }
                             }
                         }
@@ -333,13 +325,12 @@ impl CoreGame {
                     new_active,
                 })
                 .await;
+            }
 
-                for ch in self.characters.iter() {
-                    for (label, apply_effect) in
-                        ch.deferred_on_kill_self_effects.borrow_mut().drain(..)
-                    {
-                        self.perform_apply_effect(apply_effect, ch, label).await;
-                    }
+            // Important (for visual clarity) that death animations are performed before these deferred effects
+            for ch in self.characters.iter() {
+                for (label, apply_effect) in ch.deferred_effects.borrow_mut().drain(..) {
+                    self.perform_apply_effect(apply_effect, ch, label).await;
                 }
             }
 
@@ -584,11 +575,10 @@ impl CoreGame {
     async fn perform_pending_collisions(&self, pending_collisions: Vec<CollisionEvent>) {
         let mut collisions = vec![];
         for mut collision in pending_collisions {
-            let health_lost = self.character_lose_health(
-                self.characters.get(collision.character_id),
-                collision.damage,
-                Some(DamageType::Regular),
-            );
+            let character = self.characters.get(collision.character_id);
+            collision.damage = DamageCalculator::collision(character, &collision).run(Some(self));
+            let health_lost =
+                self.character_lose_health(character, collision.damage, DamageType::Regular);
             collision.actual_health_lost = health_lost;
             collisions.push(collision);
         }
@@ -971,9 +961,7 @@ impl CoreGame {
 
                 if ability.id == AbilityId::Dash {
                     self.perform_apply_effect(
-                        ApplyEffect::LoseCondition {
-                            condition: Condition::OneQuickDash,
-                        },
+                        lose_condition(Condition::OneQuickDash),
                         actor,
                         Condition::StanceAggressive.name(),
                     )
@@ -1602,11 +1590,13 @@ impl CoreGame {
                     format!("  |{}| gained no movement", receiver.name_tag())
                 }
             }
-            ApplyEffect::LoseHealth(n, source, damage_type) => {
-                if n > 0 {
-                    let lost = self.character_lose_health(receiver, n, None);
+            ApplyEffect::LoseHealth(damage, source, damage_type) => {
+                if damage > 0 {
+                    let damage = DamageCalculator::generic(receiver, damage, source, damage_type)
+                        .run(Some(self));
+                    let lost = self.character_lose_health(receiver, damage, damage_type);
                     actual_effect = Some(AppliedEffect::LostHealth {
-                        damage: n,
+                        damage,
                         actual_lost: lost,
                         source,
                         damage_type,
@@ -2548,7 +2538,7 @@ impl CoreGame {
 
         if let Some(ability_damage) = spell_target_effect.damage {
             let mut dmg_calculation;
-            let mut is_damage_affected_by_roll = true;
+            let is_damage_affected_by_roll;
             let mut dmg_str = "  Damage: ".to_string();
 
             let overall_dmg_type;
@@ -2564,10 +2554,18 @@ impl CoreGame {
                 }
                 AbilityDamage::Dynamic(n, dmg_type) => {
                     dmg_calculation = n as i32;
+                    is_damage_affected_by_roll = true;
                     dmg_str.push_str(&format!("{} |<faded>({})|", dmg_calculation, label));
                     overall_dmg_type = dmg_type;
                 }
             };
+
+            let with_attack_roll = matches!(
+                roll_instruction,
+                Some(RollInstruction::RollWithAttackModifier { .. })
+            );
+
+            let damage_source = effect_source.dmg_source(hit_type, with_attack_roll);
 
             if is_damage_affected_by_roll && hit_type == HitType::Miss {
                 miss = true;
@@ -2587,68 +2585,23 @@ impl CoreGame {
                     }
                 }
 
-                // Multipliers (like Crit/Wet) do not stack.
-                let mut multiplicative_bonus_dmg = 0;
-                if is_damage_affected_by_roll {
-                    match hit_type {
-                        HitType::Miss => {
-                            dmg_str.push_str(" -100% |<faded>(Miss)|");
-                            multiplicative_bonus_dmg -= dmg_calculation;
-                        }
-                        HitType::Weak => {
-                            dmg_str.push_str(" -50% |<faded>(Weak)|");
-                            multiplicative_bonus_dmg -=
-                                (dmg_calculation as f32 * 0.5).ceil() as i32;
-                        }
-                        HitType::Regular => {}
-                        HitType::Strong => {
-                            dmg_str.push_str(" +50% (|<strong_hit>|)");
-                            multiplicative_bonus_dmg +=
-                                (dmg_calculation as f32 * 0.5).ceil() as i32;
-                        }
-                        HitType::Critical => {
-                            dmg_str.push_str(" +75% (|<critical_hit>|)");
-                            multiplicative_bonus_dmg +=
-                                (dmg_calculation as f32 * 0.75).ceil() as i32;
-                        }
-                    }
-                }
+                let hit_type = if is_damage_affected_by_roll {
+                    Some(hit_type)
+                } else {
+                    None
+                };
 
-                if let Some(dmg_sensitivity) = target.damage_sensitivity(overall_dmg_type) {
-                    match dmg_sensitivity {
-                        DamageSensitivity::Vulnerable(label) => {
-                            dmg_str.push_str(&format!(" +50% |<faded>({label})|"));
-                            multiplicative_bonus_dmg +=
-                                (dmg_calculation as f32 * 0.5).ceil() as i32;
-                        }
-                        DamageSensitivity::Resistant(label) => {
-                            dmg_str.push_str(&format!(" -25% |<faded>({label})|"));
-                            multiplicative_bonus_dmg -=
-                                (dmg_calculation as f32 * 0.25).ceil() as i32;
-                        }
-                    }
-                }
-
-                dmg_calculation += multiplicative_bonus_dmg;
-
-                if caster.has_condition(&Condition::BloodRage) {
-                    apply_blood_rage_bonus_to_attack(&mut dmg_str, &mut dmg_calculation);
-                }
-
-                if matches!(
-                    roll_instruction,
-                    Some(RollInstruction::RollWithAttackModifier { .. })
-                ) {
-                    // Abilities that roll attack modifier against a target work like attacks w.r.t. Protected
-                    let protected = target.get_condition_stacks(Condition::Protected);
-                    if protected > 0 {
-                        apply_protected_bonus_against_attack(
-                            &mut dmg_str,
-                            &mut dmg_calculation,
-                            protected,
-                        );
-                    }
-                }
+                let dmg_calc = DamageCalculator {
+                    giver: Some(caster),
+                    receiver: target,
+                    damage_source,
+                    hit_type,
+                    damage_type: overall_dmg_type,
+                    extra_damage_prevention: None,
+                    dmg_str: Some(&mut dmg_str),
+                    dmg_calculation,
+                };
+                dmg_calculation = dmg_calc.run(real_game) as i32;
             }
 
             if miss {
@@ -2658,8 +2611,7 @@ impl CoreGame {
 
                 let mut health_lost = damage; // Assume full damage, if not real game
                 if let Some(game) = real_game {
-                    health_lost =
-                        game.character_lose_health(target, damage, Some(overall_dmg_type));
+                    health_lost = game.character_lose_health(target, damage, overall_dmg_type);
                     dmg_str.push_str(&format!(" = |<value>{damage}|"));
                     detail_lines.push(dmg_str);
                 }
@@ -2667,7 +2619,7 @@ impl CoreGame {
                 applied_effects.push(AppliedEffect::LostHealth {
                     damage,
                     actual_lost: health_lost,
-                    source: effect_source.dmg_source(hit_type),
+                    source: damage_source,
                     damage_type: overall_dmg_type,
                 });
             }
@@ -2732,11 +2684,6 @@ impl CoreGame {
                 roll_instruction,
                 Some(RollInstruction::RollWithAttackModifier { .. })
             ) {
-                // Abilities that roll attack modifier against a target work like attacks w.r.t. Protected
-                if target.lose_condition(Condition::Protected) {
-                    detail_lines.push(format!("|{}| lost |<keyword>Protected|", target.name_tag()));
-                }
-
                 if caster.has_equipped_melee_weapon()
                     && are_entities_within_melee(caster.pos(), target.pos())
                 {
@@ -2845,16 +2792,14 @@ impl CoreGame {
         &self,
         character: &Character,
         amount: u32,
-        damage_type: Option<DamageType>,
+        damage_type: DamageType,
     ) -> u32 {
         let amount_lost = character.health.lose(amount);
         character.on_health_changed();
-        if let Some(dmg_type) = damage_type {
-            character
-                .recently_received_damage_types
-                .borrow_mut()
-                .insert(dmg_type);
-        }
+        character
+            .recently_received_damage_types
+            .borrow_mut()
+            .insert(damage_type);
         amount_lost
     }
 
@@ -3091,9 +3036,6 @@ impl CoreGame {
                 }
             }
 
-            let mut graze_improvement = None;
-            let mut crit_improvement = None;
-
             for (name, effect) in enhancements {
                 let bonus_dmg = effect.bonus_damage;
                 if bonus_dmg > 0 {
@@ -3109,12 +3051,6 @@ impl CoreGame {
                         attacker.lose_condition(condition);
                     }
                 }
-                if effect.improved_graze {
-                    graze_improvement = Some(name);
-                }
-                if effect.improved_crit {
-                    crit_improvement = Some(name);
-                }
             }
 
             if attacker.knows_passive(PassiveSkill::Honorless) {
@@ -3126,8 +3062,8 @@ impl CoreGame {
             }
 
             let dmg_bonuses = attacker.attack_dmg_bonuses();
-            for (label, bonus) in dmg_bonuses {
-                dmg_str.push_str(&format!(" +{} |<faded>({})|", bonus, label));
+            for (condition, bonus) in dmg_bonuses {
+                dmg_str.push_str(&format!(" +{} (|<condition>{:?}|)", bonus, condition));
                 dmg_calculation += bonus as i32;
             }
 
@@ -3223,34 +3159,16 @@ impl CoreGame {
                     detail_lines.push(format!("Miss! {}", explanation));
                 }
                 HitType::Weak => {
-                    if let Some(source) = graze_improvement {
-                        dmg_str.push_str(&format!(" -25% (|<weak_hit>|, {})", source));
-                        dmg_calculation -= (dmg_calculation as f32 * 0.25).ceil() as i32;
-                    } else {
-                        dmg_str.push_str(" -50% (|<weak_hit>|)");
-                        dmg_calculation -= (dmg_calculation as f32 * 0.5).ceil() as i32;
-                    }
                     detail_lines.push("  Weak hit |<weak_hit>| |<faded>(5 or lower)|".to_string());
                 }
                 HitType::Regular => {
                     detail_lines.push("  Hit |<faded>(6-15)|".to_string());
                 }
                 HitType::Strong => {
-                    dmg_str.push_str(" +50% (|<strong_hit>|)");
-                    dmg_calculation += (dmg_calculation as f32 * 0.5).ceil() as i32;
                     detail_lines
                         .push("  Strong hit |<strong_hit>| |<faded>(16 or higher)|".to_string());
                 }
                 HitType::Critical => {
-                    if let Some(source) = crit_improvement {
-                        dmg_str
-                            .push_str(&format!(" +100% (|<critical_hit>|, |<faded>{}|)", source));
-                        dmg_calculation += (dmg_calculation as f32 * 1.0).ceil() as i32;
-                    } else {
-                        dmg_str.push_str(" +75% (|<critical_hit>|)");
-                        dmg_calculation += (dmg_calculation as f32 * 0.75).ceil() as i32;
-                    }
-
                     let explanation = if crit_threshold < 20 {
                         format!("|<faded>(rolled {} or higher)", crit_threshold)
                     } else {
@@ -3270,37 +3188,29 @@ impl CoreGame {
                     visual_effect: None,
                 }
             } else {
-                if attacker.has_condition(&Condition::BloodRage) {
-                    apply_blood_rage_bonus_to_attack(&mut dmg_str, &mut dmg_calculation);
-                }
+                let dmg_source = DamageSource::Attack {
+                    attack_type: weapon.weapon_type(),
+                    hit_type,
+                    attacker_pos: attacker.pos(),
+                };
 
-                if let Some((name, amount)) = damage_prevention {
-                    dmg_str.push_str(&format!(" -{} |<faded>({})|", amount, name));
-                    dmg_calculation -= amount as i32;
-                }
-
-                let protected = defender.get_condition_stacks(Condition::Protected);
-                if protected > 0 {
-                    apply_protected_bonus_against_attack(
-                        &mut dmg_str,
-                        &mut dmg_calculation,
-                        protected,
-                    );
-                }
-
-                let damage = dmg_calculation.max(0) as u32;
+                let dmg_calc = DamageCalculator {
+                    giver: Some(attacker),
+                    receiver: defender,
+                    damage_source: dmg_source,
+                    hit_type: Some(hit_type),
+                    damage_type: DamageType::Regular,
+                    extra_damage_prevention: damage_prevention,
+                    dmg_str: Some(&mut dmg_str),
+                    dmg_calculation,
+                };
+                let damage = dmg_calc.run(game).max(0) as u32;
 
                 let mut actual_health_lost = 0;
 
                 let mut applied_to_target: Vec<AppliedEffect> = vec![];
                 let mut applied_to_self = vec![];
                 let mut visual_effect = None;
-
-                let attack_type = if weapon.is_melee() {
-                    AttackType::Melee
-                } else {
-                    AttackType::Ranged
-                };
 
                 if let Some(game) = game {
                     if !armor_penetrators.is_empty() {
@@ -3312,46 +3222,54 @@ impl CoreGame {
 
                     dmg_str.push_str(&format!(" = |<value>{damage}|"));
                     detail_lines.push(dmg_str);
+
+                    // TODO Experiment with choosing reaction at this very late stage
+                    // so that you can choose to block after you know if the enemy missed (feels quite bad otherwise, e.g. in Wind stance)
+                    /*
+                    let res = game
+                        .user_interface
+                        .choose_attack_reaction(
+                            game,
+                            attacker.id(),
+                            defender.id(),
+                            hand_type,
+                            defender.id(),
+                            weapon.is_melee(),
+                        )
+                        .await;
+                    dbg!(&res);
+                     */
+
                     actual_health_lost =
-                        game.character_lose_health(defender, damage, Some(DamageType::Regular));
+                        game.character_lose_health(defender, damage, DamageType::Regular);
+
+                    applied_to_target.push(AppliedEffect::LostHealth {
+                        damage,
+                        actual_lost: actual_health_lost,
+                        source: dmg_source,
+                        damage_type: DamageType::Regular,
+                    });
 
                     if actual_health_lost > 0 {
                         if defender.has_condition(&Condition::StanceFury) {
-                            let gained = defender.stamina.gain(1);
-                            detail_lines.push(format!(
-                                "|{}| gained |<value>{}| |<stamina>| stamina |<faded>({})|",
-                                attacker.name_tag(),
-                                gained,
-                                Condition::StanceFury.name()
-                            ));
-                            applied_to_target.push(AppliedEffect::GainedStamina(gained));
-
-                            let (applied, line) = game.do_apply_effect(
-                                ApplyEffect::Condition(ApplyCondition {
-                                    condition: Condition::EmpoweredAttack,
-                                    stacks: Some(1),
-                                    duration_rounds: Some(1),
-                                }),
-                                Some(defender),
-                                None,
+                            game.on_fury_stance_lost_health_to_attack(
                                 defender,
-                            );
-                            detail_lines.push(line);
-                            if let Some(applied) = applied {
-                                applied_to_target.push(applied);
-                            }
+                                &mut detail_lines,
+                                &mut applied_to_target,
+                            )
+                            .await;
                         }
                     }
 
                     if weapon.is_melee() {
-                        let defender_thorns = defender.thorns();
-                        if defender_thorns > 0 {
+                        let thorns_dmg_type = DamageType::Regular;
+                        let thorns = defender.thorns();
+                        if thorns > 0 {
+                            let thorns_dmg = DamageCalculator::thorns(attacker, defender, thorns)
+                                .run(Some(game));
                             // TODO: How is this shown to player?
-                            let lost = game.character_lose_health(
-                                attacker,
-                                defender_thorns,
-                                Some(DamageType::Regular),
-                            );
+                            let lost =
+                                game.character_lose_health(attacker, thorns_dmg, thorns_dmg_type);
                             if lost > 0 {
                                 detail_lines.push(format!(
                                     "|{}| lost {} health |<faded>(thorns)|",
@@ -3360,19 +3278,18 @@ impl CoreGame {
                                 ));
 
                                 applied_to_self.push(AppliedEffect::LostHealth {
-                                    damage: defender_thorns,
+                                    damage: thorns,
                                     actual_lost: lost,
                                     source: DamageSource::Thorns,
-                                    damage_type: DamageType::Regular,
+                                    damage_type: thorns_dmg_type,
                                 });
                             }
                         }
-                        if let Some((reaction_name, thorns_dmg)) = reaction_thorns {
-                            let lost = game.character_lose_health(
-                                attacker,
-                                thorns_dmg,
-                                Some(DamageType::Regular),
-                            );
+                        if let Some((reaction_name, thorns)) = reaction_thorns {
+                            let thorns_dmg = DamageCalculator::thorns(attacker, defender, thorns)
+                                .run(Some(game));
+                            let lost =
+                                game.character_lose_health(attacker, thorns_dmg, thorns_dmg_type);
                             if lost > 0 {
                                 detail_lines.push(format!(
                                     "|{}| lost {} health |<faded>({})|",
@@ -3385,7 +3302,7 @@ impl CoreGame {
                                     damage: thorns_dmg,
                                     actual_lost: lost,
                                     source: DamageSource::Thorns,
-                                    damage_type: DamageType::Regular,
+                                    damage_type: thorns_dmg_type,
                                 });
                             }
                         }
@@ -3393,7 +3310,7 @@ impl CoreGame {
 
                     if defender.is_dead() {
                         // On-kill effects (gfx/sounds) are delayed until after the death animation
-                        let mut deferred = attacker.deferred_on_kill_self_effects.borrow_mut();
+                        let mut deferred = attacker.deferred_effects.borrow_mut();
                         collect_attack_on_kill_effects(
                             enhancements,
                             ability_attack_effect,
@@ -3540,14 +3457,6 @@ impl CoreGame {
                         });
                     }
 
-                    if defender.lose_condition(Condition::Protected) {
-                        detail_lines.push(format!(
-                            "|{}| lost {}",
-                            defender.name_tag(),
-                            Condition::Protected.name_with_icon()
-                        ));
-                    }
-
                     if attacker.lose_condition(Condition::EmpoweredAttack) {
                         detail_lines.push(format!(
                             "|{}| lost {}",
@@ -3556,18 +3465,6 @@ impl CoreGame {
                         ));
                     }
                 }
-
-                let source = DamageSource::Attack {
-                    attack_type,
-                    hit_type,
-                    attacker_pos: attacker.pos(),
-                };
-                applied_to_target.push(AppliedEffect::LostHealth {
-                    damage,
-                    actual_lost: actual_health_lost,
-                    source,
-                    damage_type: DamageType::Regular,
-                });
 
                 AttackOutcome {
                     damage,
@@ -3644,6 +3541,37 @@ impl CoreGame {
             circle_outcome,
             effective_armor_value: armor_value,
             extra_sound,
+        }
+    }
+
+    async fn on_fury_stance_lost_health_to_attack(
+        &self,
+        defender: &Character,
+        detail_lines: &mut Vec<String>,
+        applied_effects: &mut Vec<AppliedEffect>,
+    ) {
+        let gained = defender.stamina.gain(1);
+        detail_lines.push(format!(
+            "|{}| gained |<value>{}| |<stamina>| stamina |<faded>({})|",
+            defender.name_tag(),
+            gained,
+            Condition::StanceFury.name()
+        ));
+        applied_effects.push(AppliedEffect::GainedStamina(gained));
+
+        let (applied, line) = self.do_apply_effect(
+            ApplyEffect::Condition(ApplyCondition {
+                condition: Condition::EmpoweredAttack,
+                stacks: Some(1),
+                duration_rounds: Some(1),
+            }),
+            Some(defender),
+            None,
+            defender,
+        );
+        detail_lines.push(line);
+        if let Some(applied) = applied {
+            applied_effects.push(applied);
         }
     }
 
@@ -3729,18 +3657,13 @@ impl CoreGame {
         source: DamageSource,
         damage_type: DamageType,
     ) {
-        let lost = self.character_lose_health(character, amount, Some(damage_type));
-        self.ui_handle_event(GameEvent::CharacterEffectWasApplied {
-            character: character.id(),
-            applied_effect: AppliedEffect::LostHealth {
-                damage: amount,
-                actual_lost: lost,
-                source,
-                damage_type,
-            },
-            source: source.name().into(),
-        })
+        self.perform_apply_effect(
+            ApplyEffect::LoseHealth(amount, source, damage_type),
+            character,
+            source.name(),
+        )
         .await;
+
     }
 
     async fn perform_start_of_turn_character(&self, character: &Character) {
@@ -4182,6 +4105,8 @@ pub fn predict_ability(
     // PERFORMANCE NOTE: This is very inefficient. A single frame can take > 100ms due to calling this. Luckily, prediction happens infrequently
     // and there's currently not much animation in the game that is noticeably affected.
     // Exclude natural miss and natural crit in prediction
+
+    // TODO: instead of rolling 2 and 19 to avoid miss/crit, pass in some config to perform_ability (or perform_attack) to ignore miss/crit.
     for unmodified_roll in [2, 19] {
         let event = &pollster::FutureExt::block_on(CoreGame::perform_ability(
             caster,
@@ -4638,6 +4563,14 @@ pub struct CollisionEvent {
     pub move_direction: (i32, i32),
 }
 
+impl CollisionEvent {
+    pub fn damage_source(&self) -> DamageSource {
+        DamageSource::KnockbackCollision {
+            move_direction: self.move_direction,
+        }
+    }
+}
+
 #[derive(Debug, Copy, Clone)]
 enum EffectSource {
     Ability(AbilityId),
@@ -4645,9 +4578,13 @@ enum EffectSource {
 }
 
 impl EffectSource {
-    fn dmg_source(&self, hit_type: HitType) -> DamageSource {
+    fn dmg_source(&self, hit_type: HitType, with_attack_roll: bool) -> DamageSource {
         match self {
-            EffectSource::Ability(ability_id) => DamageSource::Ability(*ability_id, hit_type),
+            EffectSource::Ability(ability_id) => DamageSource::Ability {
+                ability_id: *ability_id,
+                hit_type,
+                with_attack_roll,
+            },
             EffectSource::Arrow => DamageSource::Arrow(hit_type),
         }
     }
@@ -4663,12 +4600,16 @@ pub enum DamageSource {
     SpikesSurface,
     FireSurface,
     Attack {
-        attack_type: AttackType,
+        attack_type: WeaponType,
         hit_type: HitType,
         attacker_pos: Position,
     },
     Arrow(HitType),
-    Ability(AbilityId, HitType),
+    Ability {
+        ability_id: AbilityId,
+        hit_type: HitType,
+        with_attack_roll: bool,
+    },
     Unknown,
     Thorns,
 }
@@ -4682,7 +4623,7 @@ impl DamageSource {
             DamageSource::SpikesSurface => "Spikes",
             DamageSource::FireSurface => "Fire",
             DamageSource::Attack { .. } => "Attack",
-            DamageSource::Ability(..) => "Ability",
+            DamageSource::Ability { .. } => "Ability",
             DamageSource::Thorns => "Thorns",
             DamageSource::Arrow { .. } => "Arrow",
             // Should not be shown
@@ -5293,7 +5234,7 @@ pub struct OnAttackedReaction {
     pub action_point_cost: u32,
     pub stamina_cost: u32,
     pub effect: OnAttackedReactionEffect,
-    pub required_attack_type: Option<AttackType>,
+    pub required_attack_type: Option<WeaponType>,
     pub used_hand: Option<HandType>,
     pub target: OnAttackedReactionTarget,
 }
@@ -5327,13 +5268,7 @@ pub struct OnHitReaction {
     pub action_point_cost: u32,
     pub stamina_cost: u32,
     pub effect: OnHitReactionEffect,
-    pub required_attack_type: Option<AttackType>,
-}
-
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum AttackType {
-    Melee,
-    Ranged,
+    pub required_attack_type: Option<WeaponType>,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Hash)]
@@ -5357,22 +5292,9 @@ impl AttackHitEffect {
     }
 }
 
-fn apply_blood_rage_bonus_to_attack(dmg_str: &mut String, dmg_calculation: &mut i32) {
-    dmg_str.push_str(" +25% |<faded>(Blood rage)|");
-    *dmg_calculation += (*dmg_calculation as f32 * 0.25).ceil() as i32;
-}
-
-fn apply_protected_bonus_against_attack(
-    dmg_str: &mut String,
-    dmg_calculation: &mut i32,
-    stacks: u32,
-) {
-    dmg_str.push_str(&format!(" - {stacks} |<faded>(Protected)|"));
-    *dmg_calculation = *dmg_calculation - (stacks as i32);
-}
-
 #[derive(Debug, ConstDebug, Copy, Clone, PartialEq, Hash, Eq, Deserialize, Serialize)]
 pub enum Condition {
+    NaturesBlessing,
     Protected,
     Dazed,
     Bleeding,
@@ -5420,6 +5342,7 @@ impl Condition {
     pub const fn name(&self) -> &'static str {
         use Condition::*;
         match self {
+            NaturesBlessing => "Nature's blessing",
             Protected => "Protected",
             Dazed => "Dazed",
             Bleeding => "Bleeding",
@@ -5476,6 +5399,11 @@ impl Condition {
     pub const fn description(&self) -> &'static str {
         use Condition::*;
         match self {
+            NaturesBlessing => formatc!(
+                "Deals |<value>+{dmg_bonus}| |<sword>| attack damage.\nThe next time you would take damage, |<condition>{cond:?}| is consumed and the damage is negated.", 
+                dmg_bonus=NATURES_BLESSING_ATK_DMG_BONUS,
+                cond=Condition::NaturesBlessing
+            ),
             Dazed => "|<value>-5| |<evasion>| Evasion.\n|<value>-5| |<red_dice>| |<stat>Attack|.",
             Blinded => "The miss chance of attacks and certain abilities is increased to |<value>25%| (from |<value>5%|).\nAutomatically |<keyword>Flanked| when attacked.",
             Raging => "|<keyword>Advantage| on melee attacks (until end of turn).",
@@ -5496,7 +5424,7 @@ impl Condition {
             Dead => "This character is dead.",
             ReaperApCooldown => "Can not gain more resources from |<keyword>Reaper| this turn.",
             OneQuickDash => "Your next |<keyword>Dash| costs |<value>0| |<ap>| AP.",
-            BloodRage => "|<value>+25%| attack damage (passive skill).",
+            BloodRage => "|<value>+25%| damage (passive skill).",
             CriticalCharge => "|<value>+3| |<blue_dice>| |<stat>Spell| (passive skill).",
             ThrillOfBattle => "|<value>+5| |<mixed_dice>| |<stat>Attack/Spell| (passive skill).",
             Adrenalin => "|<value>+1| |<ap>| AP per turn.",
@@ -5528,6 +5456,7 @@ impl Condition {
     pub const fn is_positive(&self) -> bool {
         use Condition::*;
         match self {
+            NaturesBlessing => true,
             Protected => true,
             Dazed => false,
             Bleeding => false,
@@ -5598,6 +5527,15 @@ impl Condition {
         }
     }
 
+    const fn attack_dmg_bonus(&self, condition_state: &ConditionState) -> Option<u32> {
+        match self {
+            Self::EmpoweredAttack => Some(condition_state.stacks.unwrap()),
+            Self::Ferocity => Some(condition_state.stacks.unwrap()),
+            Self::NaturesBlessing => Some(NATURES_BLESSING_ATK_DMG_BONUS),
+            _ => None,
+        }
+    }
+
     const fn defense_modifier(
         &self,
         defense_type: DefenseType,
@@ -5648,6 +5586,7 @@ impl Condition {
     pub const fn status_id(&self) -> StatusId {
         use Condition::*;
         match self {
+            NaturesBlessing => StatusId::NaturesBlessing,
             Protected => StatusId::Protected,
             Dazed => StatusId::Dazed,
             Bleeding => StatusId::Bleeding,
@@ -5779,6 +5718,7 @@ const SLOWED_AP_PENALTY: u32 = 2;
 const NEAR_DEATH_AP_PENALTY: u32 = 2;
 const FROSTY_AP_PENALTY: u32 = 1;
 const HASTENED_AP_BONUS: u32 = 1;
+const NATURES_BLESSING_ATK_DMG_BONUS: u32 = 2;
 
 #[derive(Debug, Copy, Clone, PartialEq, Hash)]
 pub struct ConditionInfo {
@@ -6793,9 +6733,6 @@ pub struct AttackEnhancementEffect {
 
     pub consume_equipped_arrow: bool,
 
-    pub improved_graze: bool,
-    pub improved_crit: bool,
-
     pub visual_effect: Option<FlipbookId>,
 }
 
@@ -6816,8 +6753,6 @@ impl AttackEnhancementEffect {
             on_target: None,
             on_kill_apply_self: None,
             consume_equipped_arrow: false,
-            improved_graze: false,
-            improved_crit: false,
             visual_effect: None,
         }
     }
@@ -7147,7 +7082,7 @@ pub struct Character {
     changed_equipment_listeners: RefCell<Vec<Weak<ChangedEquipmentSignal>>>,
     recently_received_damage_types: RefCell<HashSet<DamageType>>,
     recently_exited_stances: RefCell<Vec<Stance>>,
-    deferred_on_kill_self_effects: RefCell<Vec<(Cow<'static, str>, ApplyEffect)>>,
+    deferred_effects: RefCell<Vec<(Cow<'static, str>, ApplyEffect)>>,
 
     pub facing: Cell<CharacterFacing>,
     push_vector: Cell<Option<PushVector>>,
@@ -7240,12 +7175,18 @@ impl Character {
             changed_equipment_listeners: Default::default(),
             recently_received_damage_types: Default::default(),
             recently_exited_stances: Default::default(),
-            deferred_on_kill_self_effects: Default::default(),
+            deferred_effects: Default::default(),
             facing: Cell::new(CharacterFacing::West),
             push_vector: Cell::new(None),
             has_escaped_from_battle: Cell::new(false),
             cheat_ignore_costs: Cell::new(false),
         }
+    }
+
+    fn defer_effect(&self, label: impl Into<Cow<'static, str>>, effect: ApplyEffect) {
+        self.deferred_effects
+            .borrow_mut()
+            .push((label.into(), effect));
     }
 
     pub fn is_being_pushed(&self) -> bool {
@@ -7747,12 +7688,12 @@ impl Character {
         }
     }
 
-    pub fn equipped_weapon_type(&self) -> Option<AttackType> {
+    pub fn equipped_weapon_type(&self) -> Option<WeaponType> {
         self.weapon(HandType::MainHand).map(|w| {
             if w.is_melee() {
-                AttackType::Melee
+                WeaponType::Melee
             } else {
-                AttackType::Ranged
+                WeaponType::Ranged
             }
         })
     }
@@ -8361,8 +8302,8 @@ impl Character {
         self_defense: bool,
     ) -> bool {
         if match reaction.required_attack_type {
-            Some(AttackType::Melee) => !is_within_melee,
-            Some(AttackType::Ranged) => is_within_melee,
+            Some(WeaponType::Melee) => !is_within_melee,
+            Some(WeaponType::Ranged) => is_within_melee,
             None => false,
         } {
             return false;
@@ -8433,8 +8374,8 @@ impl Character {
         }
         let allowed = match reaction.required_attack_type {
             None => true,
-            Some(AttackType::Melee) => is_within_melee,
-            Some(AttackType::Ranged) => !is_within_melee,
+            Some(WeaponType::Melee) => is_within_melee,
+            Some(WeaponType::Ranged) => !is_within_melee,
         };
         let ap = self.action_points.current();
         ap >= reaction.action_point_cost
@@ -8664,16 +8605,15 @@ impl Character {
         self.conditions.borrow().get_stacks(&condition)
     }
 
-    pub fn attack_dmg_bonuses(&self) -> Vec<(&'static str, u32)> {
+    pub fn attack_dmg_bonuses(&self) -> Vec<(Condition, u32)> {
         let mut res = vec![];
-        let ferocity = self.get_condition_stacks(Condition::Ferocity);
-        if ferocity > 0 {
-            res.push(("Ferocity", ferocity));
+
+        for (cond, state) in &self.conditions.borrow().map {
+            if let Some(bonus) = cond.attack_dmg_bonus(state) {
+                res.push((*cond, bonus));
+            }
         }
-        let empowered = self.get_condition_stacks(Condition::EmpoweredAttack);
-        if empowered > 0 {
-            res.push(("Empowered", empowered));
-        }
+
         res
     }
 
@@ -8911,6 +8851,10 @@ impl Character {
                         // Reduces damage
                         terms.push((label, RollBonusContributor::OtherNegative));
                     }
+                    DamageSensitivity::Immune(label) => {
+                        // Negates damage
+                        terms.push((label, RollBonusContributor::OtherNegative));
+                    }
                 }
             }
         }
@@ -9026,6 +8970,166 @@ impl Character {
 enum DamageSensitivity {
     Vulnerable(&'static str),
     Resistant(&'static str),
+    Immune(&'static str),
+}
+
+struct DamageCalculator<'a> {
+    giver: Option<&'a Character>,
+    receiver: &'a Character,
+    damage_source: DamageSource,
+    hit_type: Option<HitType>,
+    damage_type: DamageType,
+    extra_damage_prevention: Option<(&'static str, u32)>,
+    dmg_str: Option<&'a mut String>,
+    dmg_calculation: i32,
+}
+
+impl<'a> DamageCalculator<'a> {
+    fn collision(receiver: &'a Character, collision: &CollisionEvent) -> Self {
+        Self::generic(
+            receiver,
+            collision.damage,
+            collision.damage_source(),
+            DamageType::Regular,
+        )
+    }
+
+    fn thorns(attacker: &'a Character, defender: &'a Character, amount: u32) -> Self {
+        Self {
+            giver: Some(defender),
+            receiver: attacker,
+            damage_source: DamageSource::Thorns,
+            hit_type: None,
+            damage_type: DamageType::Regular,
+            extra_damage_prevention: None,
+            dmg_str: None,
+            dmg_calculation: amount as i32,
+        }
+    }
+
+    fn generic(
+        receiver: &'a Character,
+        damage: u32,
+        source: DamageSource,
+        damage_type: DamageType,
+    ) -> Self {
+        Self {
+            giver: None,
+            receiver,
+            damage_source: source,
+            hit_type: None,
+            damage_type,
+            extra_damage_prevention: None,
+            dmg_str: None,
+            dmg_calculation: damage as i32,
+        }
+    }
+
+    fn run(self, real_game: Option<&CoreGame>) -> u32 {
+        let DamageCalculator {
+            giver,
+            receiver,
+            damage_source,
+            hit_type,
+            damage_type,
+            extra_damage_prevention,
+            mut dmg_str,
+            mut dmg_calculation,
+        } = self;
+
+        let mut push = |s: Cow<'static, str>| {
+            if let Some(dmg_str) = dmg_str.as_mut() {
+                dmg_str.push_str(s.as_ref());
+            }
+        };
+
+        // Multipliers (like Crit/Vuln) do not stack.
+        let mut multiplicative_amount = 0;
+
+        if let Some(hit_type) = hit_type {
+            match hit_type {
+                HitType::Miss => {
+                    push(" -100% |<faded>(Miss)|".into());
+                    return 0;
+                }
+                HitType::Weak => {
+                    push(" -50% |<faded>(Weak)|".into());
+                    multiplicative_amount -= (dmg_calculation as f32 * 0.5).ceil() as i32;
+                }
+                HitType::Regular => {}
+                HitType::Strong => {
+                    push(" +50% (|<strong_hit>|)".into());
+                    multiplicative_amount += (dmg_calculation as f32 * 0.5).ceil() as i32;
+                }
+                HitType::Critical => {
+                    push(" +75% (|<critical_hit>|)".into());
+                    multiplicative_amount += (dmg_calculation as f32 * 0.75).ceil() as i32;
+                }
+            }
+        }
+
+        if let Some(sensitivity) = receiver.damage_sensitivity(damage_type) {
+            match sensitivity {
+                DamageSensitivity::Vulnerable(label) => {
+                    push(format!(" +50% |<faded>({label})|").into());
+                    multiplicative_amount += (dmg_calculation as f32 * 0.5).ceil() as i32;
+                }
+                DamageSensitivity::Resistant(label) => {
+                    push(format!(" -25% |<faded>({label})|").into());
+                    multiplicative_amount -= (dmg_calculation as f32 * 0.25).ceil() as i32;
+                }
+                DamageSensitivity::Immune(label) => {
+                    push(format!(" -100% |<faded>({label})|").into());
+                    return 0;
+                }
+            }
+        }
+
+        if let Some(giver) = giver {
+            if giver.has_condition(&Condition::BloodRage) {
+                push(" +25% |<faded>(Blood rage)|".into());
+                multiplicative_amount += (dmg_calculation as f32 * 0.25).ceil() as i32;
+            }
+        }
+
+        dmg_calculation += multiplicative_amount;
+
+        if matches!(damage_source, DamageSource::Attack { .. }) {
+            let protected = receiver.get_condition_stacks(Condition::Protected);
+            if protected > 0 {
+                push(format!(" - {protected} |<faded>(Protected)|").into());
+                dmg_calculation -= protected as i32;
+                if real_game.is_some() {
+                    receiver.defer_effect(
+                        format!("Negated {} damage", protected),
+                        lose_condition(Condition::Protected),
+                    );
+                }
+            }
+        }
+
+        if let Some((label, prevention)) = extra_damage_prevention {
+            push(format!(" -{prevention} |<faded>({label})|").into());
+            dmg_calculation -= prevention as i32;
+        }
+
+        // We don't predict the effect of Nature's Blessing. It just looks confusing, and makes it more difficult to understand
+        // whether the buff will be consumed.
+        if real_game.is_some() {
+            if dmg_calculation > 0 && receiver.has_condition(&Condition::NaturesBlessing) {
+                // Technically the condition can end up negating multiple sources of damage, since we defer its removal
+                // but that's ok, since it benefits the player.
+                push(format!(" -100% |<faded>({})|", Condition::NaturesBlessing.name()).into());
+                receiver.defer_effect(
+                    format!("Negated {} damage", dmg_calculation),
+                    lose_condition(Condition::NaturesBlessing),
+                );
+                return 0;
+            }
+        }
+
+        dmg_calculation.max(0) as u32
+    }
 }
 
 fn is_target_flanked(attacker_pos: Position, target: &Character) -> bool {
@@ -9780,4 +9884,8 @@ pub const fn apply_condition_stacks(condition: Condition, stacks: u32) -> ApplyE
 
 pub const fn apply_condition_rounds(condition: Condition, rounds: u32) -> ApplyEffect {
     ApplyEffect::Condition(ApplyCondition::rounds(condition, rounds))
+}
+
+pub const fn lose_condition(condition: Condition) -> ApplyEffect {
+    ApplyEffect::LoseCondition { condition }
 }

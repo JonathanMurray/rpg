@@ -16,9 +16,9 @@ use rpg::action_button::ButtonAction;
 use rpg::core::{ArrowStack, BaseAction, Character, EquipmentEntry, Party, PlayerId};
 
 use rpg::data::{
-    natures_blessing, quick_attack, PassiveSkill, ARCANE_BOW, ARCANE_POTION, BARBED_ARROWS,
-    BATTLEMAGE_SIGIL, CHANGE_STANCE, CRIPPLING_SHOT, EXPLODING_ARROWS, HUNGERING_BLADE,
-    INSPIRE_BLOODLUST, LEATHER_ARMOR, LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS,
+    quick_attack, PassiveSkill, ARCANE_BOW, ARCANE_POTION, BARBED_ARROWS, BATTLEMAGE_SIGIL,
+    CHANGE_STANCE, CRIPPLING_SHOT, EXPLODING_ARROWS, HUNGERING_BLADE, INSPIRE_BLOODLUST,
+    LEATHER_ARMOR, LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS, NATURES_BLESSING,
     NATURES_BLESSING_ENERGIZE, NECROTIC_BAND, PIERCING_SHOT, STAFF_OF_PRESERVATION, SWEEP_ATTACK,
     SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
 };
@@ -171,7 +171,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                         CharacterGrowth::of(
                             vec![
                                 ButtonAction::AttackEnhancement(CRIPPLING_SHOT),
-                                ButtonAction::Action(BaseAction::UseAbility(natures_blessing())),
+                                ButtonAction::Action(BaseAction::UseAbility(&NATURES_BLESSING)),
                             ],
                             vec![EquipmentEntry::Arrows(ArrowStack::new(
                                 &EXPLODING_ARROWS,

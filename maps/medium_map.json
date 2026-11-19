@@ -392,8 +392,8 @@
     {
       "type_": "Skeleton",
       "pos": [
-        19,
-        19
+        13,
+        20
       ],
       "health": 31,
       "main_hand": null,
@@ -414,8 +414,8 @@
     {
       "type_": "Scoundrel",
       "pos": [
-        14,
-        43
+        20,
+        20
       ],
       "health": null,
       "main_hand": null,
@@ -426,7 +426,7 @@
       "type_": "Ghoul1",
       "pos": [
         24,
-        17
+        18
       ],
       "health": null,
       "main_hand": null,

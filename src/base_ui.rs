@@ -535,6 +535,10 @@ pub static FONT_SYMBOLS: LazyLock<HashMap<&'static str, (f32, (u32, u32))>> = La
     ])
 });
 
+pub fn validate_string(s: &str) {
+    measure_text_with_font_tags(&s, None, 1, 1.0);
+}
+
 pub fn measure_text_with_font_tags(
     line: &str,
     font: Option<&Font>,
@@ -558,7 +562,7 @@ pub fn measure_text_with_font_tags(
         } else if consume_prefix_tag("<status>", &mut part) {
             w += FONT_STATUS_W;
         } else if consume_prefix_tag("<condition>", &mut part) {
-            let cond = parse_condition(part);
+            let cond = parse_condition(line, part);
             w += FONT_STATUS_W;
             measure_text_part(
                 font,
@@ -682,10 +686,10 @@ pub fn draw_text_with_font_tags(
             }
             x0 += symbol_w;
         } else if consume_prefix_tag("<status>", &mut part) {
-            let status_id = parse_status_id(part);
+            let status_id = parse_status_id(line, part);
             draw_status(status_id, &mut x0);
         } else if consume_prefix_tag("<condition>", &mut part) {
-            let cond = parse_condition(part);
+            let cond = parse_condition(line, part);
             let status_id = cond.status_id();
             draw_status(status_id, &mut x0);
 
@@ -709,16 +713,18 @@ pub fn draw_text_with_font_tags(
     (w, h)
 }
 
-fn parse_status_id(part: &str) -> StatusId {
+fn parse_status_id(line: &str, part: &str) -> StatusId {
     // Serde needs a json string value (with quotes)
     let part = format!("\"{}\"", part);
-    serde_json::from_str(&part).unwrap()
+    serde_json::from_str(&part)
+        .unwrap_or_else(|e| panic!("Invalid status tag in '{}': {:?}", line, e))
 }
 
-fn parse_condition(part: &str) -> Condition {
+fn parse_condition(line: &str, part: &str) -> Condition {
     // Serde needs a json string value (with quotes)
     let part = format!("\"{}\"", part);
-    serde_json::from_str(&part).unwrap()
+    serde_json::from_str(&part)
+        .unwrap_or_else(|e| panic!("Invalid condition tag in '{}': {:?}", line, e))
 }
 
 fn draw_text_part(

@@ -24,8 +24,8 @@ use macroquad::{
 use crate::{
     base_ui::{
         draw_debug, draw_font_symbol, draw_text_crisp, draw_text_with_font_tags,
-        measure_text_with_font_tags, Align, Circle, Container, Drawable, Element, LayoutDirection,
-        SimpleTooltip, Style, TextLine, FONT_SYMBOLS,
+        measure_text_with_font_tags, validate_string, Align, Circle, Container, Drawable, Element,
+        LayoutDirection, SimpleTooltip, Style, TextLine, FONT_SYMBOLS,
     },
     core::{
         Ability, AbilityDamage, AbilityEnhancement, AbilityReach, AbilityRollType, AbilityTarget,
@@ -71,6 +71,20 @@ impl Tooltip {
             technical_description: vec![],
             keywords: vec![],
             icon: None,
+        }
+    }
+
+    pub fn validate_strings(&self) {
+        // Detect early if any of the strings contain invalid tags, instead of crashing later when the tooltip is shown
+        validate_string(&self.header);
+        if let Some(s) = &self.description {
+            validate_string(s);
+        }
+        for line in &self.technical_description {
+            validate_string(line);
+        }
+        for keyword in &self.keywords {
+            validate_string(&keyword.description());
         }
     }
 
@@ -297,16 +311,7 @@ fn describe_attack_enhancement_effect(effect: &AttackEnhancementEffect, t: &mut 
         ));
         t.keywords.push(Keyword::Advantage);
     }
-    if effect.improved_graze {
-        t.technical_description
-            .push("|<value>-25%| |<keyword>Graze| damage (instead of |<value>-50%|)".to_string());
-        t.keywords.push(Keyword::StrongWeak);
-    }
-    if effect.improved_crit {
-        t.technical_description
-            .push("|<value>+100%| |<keyword>Crit| damage (instead of |<value>+75%|)".to_string());
-        t.keywords.push(Keyword::Crit);
-    }
+
     if let Some((x, condition)) = effect.inflict_x_condition_per_damage {
         t.technical_description.push(format!(
             "Inflicts {} |<keyword>{}| per {}damage dealt",
