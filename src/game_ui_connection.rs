@@ -38,12 +38,12 @@ enum UiOutcome {
 #[derive(Debug)]
 enum MessageFromGame {
     AwaitingChooseAction,
-    AwaitingChooseOnAttackedReaction {
-        hand: HandType,
+
+    AwaitingChooseOngoingAttackedReaction {
         attacker: CharacterId,
         defender: CharacterId,
         reactor: CharacterId,
-        is_within_melee: bool,
+        unmodified_roll: u32,
     },
     AwaitingChooseOnHitReaction {
         attacker: CharacterId,
@@ -112,24 +112,22 @@ impl GameUserInterfaceConnection {
         }
     }
 
-    pub async fn choose_attack_reaction(
+    pub async fn choose_ongoing_attack_reaction(
         &self,
         game: &CoreGame,
         attacker: CharacterId,
         defender: CharacterId,
-        hand: HandType,
         reactor: CharacterId,
-        within_melee: bool,
+        unmodified_roll: u32,
     ) -> Result<Option<OnAttackedReaction>, QuitEvent> {
         match self
             .run_ui(
                 game,
-                MessageFromGame::AwaitingChooseOnAttackedReaction {
-                    hand,
+                MessageFromGame::AwaitingChooseOngoingAttackedReaction {
                     attacker,
                     defender,
                     reactor,
-                    is_within_melee: within_melee,
+                    unmodified_roll,
                 },
             )
             .await?
@@ -187,7 +185,7 @@ impl GameUserInterfaceConnection {
         }
     }
 
-    pub async fn choose_ranged_opportunity_attack(
+    pub async fn choose_opportunity_attack_against_other_attacker(
         &self,
         game: &CoreGame,
         reactor: CharacterId,
@@ -249,24 +247,25 @@ impl _GameUserInterfaceConnection {
                     return Ok(UiOutcome::ChoseAction(action.map(Box::new)));
                 }
             }
-            MessageFromGame::AwaitingChooseOnAttackedReaction {
-                hand,
+
+            MessageFromGame::AwaitingChooseOngoingAttackedReaction {
                 attacker,
                 defender,
                 reactor,
-                is_within_melee,
+                unmodified_roll,
             } => {
                 if players_turn {
+                    // TODO
+                    let is_within_melee = false;
                     let reaction = bot_choose_attack_reaction(game, reactor, is_within_melee);
                     return Ok(UiOutcome::ChoseOnAttackedReaction(reaction));
                 } else {
-                    println!("awaiting player attack reaction");
-                    user_interface.set_state(UiState::ReactingToAttack {
-                        hand,
+                    println!("awaiting ongoing player attack reaction");
+                    user_interface.set_state(UiState::ReactingToOngoingAttack {
                         attacker,
                         defender,
                         reactor,
-                        is_within_melee,
+                        unmodified_roll,
                         selected: None,
                     });
                 }

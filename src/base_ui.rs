@@ -1,5 +1,5 @@
 use macroquad::{
-    color::{Color, DARKGRAY, DARKGREEN, GRAY, LIGHTGRAY, MAGENTA, ORANGE, PURPLE, WHITE},
+    color::{Color, BLACK, DARKGRAY, DARKGREEN, GRAY, LIGHTGRAY, MAGENTA, ORANGE, PURPLE, WHITE},
     input::{
         is_key_pressed, is_mouse_button_down, is_mouse_button_pressed, mouse_position, mouse_wheel,
         KeyCode, MouseButton,
@@ -490,48 +490,68 @@ const FONT_SYMBOL_H: f32 = 16.0;
 const FONT_SYMBOL_Y_OFFSET: f32 = 13.0;
 const FONT_STATUS_W: f32 = 10.0;
 
-pub static FONT_SYMBOLS: LazyLock<HashMap<&'static str, (f32, (u32, u32))>> = LazyLock::new(|| {
+pub struct FontSymbol {
+    pub width: f32,
+    pub atlas_index: (u32, u32),
+    pub texture_color: Color,
+}
+
+impl FontSymbol {
+    fn new(width: f32, atlas_index: (u32, u32), texture_color: Color) -> Self {
+        Self {
+            width,
+            atlas_index,
+            texture_color,
+        }
+    }
+}
+
+pub static FONT_SYMBOLS: LazyLock<HashMap<&'static str, FontSymbol>> = LazyLock::new(|| {
     let symbol_w = 16.0;
     HashMap::from([
-        ("<unchecked>", (symbol_w, (4, 0))),
-        ("<checked>", (symbol_w, (5, 0))),
-        ("<blue_dice>", (symbol_w, (0, 0))),
-        ("<red_dice>", (symbol_w, (3, 2))),
-        ("<mixed_dice>", (symbol_w, (5, 2))),
-        ("<shield>", (symbol_w, (1, 0))),
-        ("<alt_key>", (symbol_w, (2, 0))),
-        ("<warning>", (symbol_w, (3, 0))),
-        ("<info>", (symbol_w, (4, 1))),
-        ("<ap>", (9.0, (5, 1))),
-        ("<lose_ap>", (9.0, (6, 1))),
-        ("<heart>", (symbol_w, (0, 1))),
-        ("<boot>", (symbol_w, (1, 2))),
-        ("<helmet>", (symbol_w, (2, 3))),
-        ("<toughness>", (symbol_w, (1, 4))),
-        ("<evasion>", (symbol_w, (2, 4))),
-        ("<will>", (symbol_w, (3, 4))),
-        ("<lightning>", (9.0, (4, 4))),
-        ("<fire>", (symbol_w, (5, 4))),
-        ("<weight>", (symbol_w, (3, 3))),
-        ("<single_target>", (symbol_w, (4, 3))),
-        ("<multi_target>", (symbol_w, (5, 3))),
-        ("<range>", (symbol_w, (6, 3))),
-        ("<radius>", (symbol_w, (6, 2))),
-        ("<confirm>", (symbol_w, (3, 1))),
-        ("<stamina>", (symbol_w, (1, 1))),
-        ("<stamina_small>", (9.0, (1, 3))),
-        ("<mana>", (12.0, (2, 1))),
-        ("<mana_small>", (9.0, (0, 3))),
-        ("<sword>", (12.0, (0, 2))),
-        ("<target>", (symbol_w, (6, 4))),
-        ("<reaction>", (8.0, (0, 4))),
-        ("<enhancement>", (12.0, (0, 5))),
-        ("<right_click>", (12.0, (1, 5))),
-        ("<left_click>", (12.0, (2, 5))),
-        ("<weak_hit>", (12.0, (3, 5))),
-        ("<strong_hit>", (12.0, (4, 5))),
-        ("<critical_hit>", (12.0, (5, 5))),
-        ("<cooldown>", (14.0, (6, 5))),
+        ("<unchecked>", FontSymbol::new(symbol_w, (4, 0), WHITE)),
+        ("<checked>", FontSymbol::new(symbol_w, (5, 0), WHITE)),
+        ("<blue_dice>", FontSymbol::new(symbol_w, (0, 0), WHITE)),
+        ("<red_dice>", FontSymbol::new(symbol_w, (3, 2), WHITE)),
+        ("<mixed_dice>", FontSymbol::new(symbol_w, (5, 2), WHITE)),
+        ("<shield>", FontSymbol::new(symbol_w, (1, 0), WHITE)),
+        ("<alt_key>", FontSymbol::new(symbol_w, (2, 0), WHITE)),
+        ("<warning>", FontSymbol::new(symbol_w, (3, 0), WHITE)),
+        ("<info>", FontSymbol::new(symbol_w, (4, 1), WHITE)),
+        ("<ap>", FontSymbol::new(9.0, (5, 1), WHITE)),
+        ("<lose_ap>", FontSymbol::new(9.0, (6, 1), WHITE)),
+        ("<heart>", FontSymbol::new(symbol_w, (0, 1), WHITE)),
+        ("<boot>", FontSymbol::new(symbol_w, (1, 2), WHITE)),
+        ("<helmet>", FontSymbol::new(symbol_w, (2, 3), WHITE)),
+        ("<toughness>", FontSymbol::new(symbol_w, (1, 4), WHITE)),
+        ("<evasion>", FontSymbol::new(symbol_w, (2, 4), WHITE)),
+        ("<will>", FontSymbol::new(symbol_w, (3, 4), WHITE)),
+        ("<lightning>", FontSymbol::new(9.0, (4, 4), WHITE)),
+        ("<fire>", FontSymbol::new(symbol_w, (5, 4), WHITE)),
+        ("<weight>", FontSymbol::new(symbol_w, (3, 3), WHITE)),
+        ("<single_target>", FontSymbol::new(symbol_w, (4, 3), WHITE)),
+        ("<multi_target>", FontSymbol::new(symbol_w, (5, 3), WHITE)),
+        ("<range>", FontSymbol::new(symbol_w, (6, 3), WHITE)),
+        ("<radius>", FontSymbol::new(symbol_w, (6, 2), WHITE)),
+        ("<confirm>", FontSymbol::new(symbol_w, (3, 1), WHITE)),
+        ("<stamina>", FontSymbol::new(symbol_w, (1, 1), WHITE)),
+        ("<stamina_small>", FontSymbol::new(9.0, (1, 3), WHITE)),
+        (
+            "<stamina_small_crossed>",
+            FontSymbol::new(9.0, (0, 6), WHITE),
+        ),
+        ("<mana>", FontSymbol::new(12.0, (2, 1), WHITE)),
+        ("<mana_small>", FontSymbol::new(9.0, (0, 3), WHITE)),
+        ("<sword>", FontSymbol::new(12.0, (0, 2), WHITE)),
+        ("<target>", FontSymbol::new(symbol_w, (6, 4), WHITE)),
+        ("<reaction>", FontSymbol::new(8.0, (0, 4), WHITE)),
+        ("<enhancement>", FontSymbol::new(12.0, (0, 5), WHITE)),
+        ("<right_click>", FontSymbol::new(12.0, (1, 5), WHITE)),
+        ("<left_click>", FontSymbol::new(12.0, (2, 5), WHITE)),
+        ("<weak_hit>", FontSymbol::new(12.0, (3, 5), WHITE)),
+        ("<strong_hit>", FontSymbol::new(12.0, (4, 5), WHITE)),
+        ("<critical_hit>", FontSymbol::new(12.0, (5, 5), WHITE)),
+        ("<cooldown>", FontSymbol::new(14.0, (6, 5), WHITE)),
     ])
 });
 
@@ -550,8 +570,8 @@ pub fn measure_text_with_font_tags(
     let mut h: f32 = 0.0;
     let mut offset_y: Option<f32> = None;
     for mut part in parts {
-        if let Some(&(symbol_w, _)) = FONT_SYMBOLS.get(part) {
-            w += symbol_w;
+        if let Some(symbol) = FONT_SYMBOLS.get(part) {
+            w += symbol.width;
             h = h.max(FONT_SYMBOL_H);
             let symbol_offset = FONT_SYMBOL_Y_OFFSET; //13.0;
             if let Some(prev_offset_y) = offset_y {
@@ -625,7 +645,12 @@ fn measure_text_part(
     }
 }
 
-pub fn draw_font_symbol(screen_pos: (f32, f32), symbol_index: (u32, u32), confirm_symbol: bool) {
+pub fn draw_font_symbol(
+    screen_pos: (f32, f32),
+    symbol_index: (u32, u32),
+    confirm_symbol: bool,
+    texture_color: Color,
+) {
     let texture = FONT_SYMBOL_TEXTURE.get().unwrap();
     let src_size = 16.0;
     let (col, row) = symbol_index;
@@ -651,7 +676,7 @@ pub fn draw_font_symbol(screen_pos: (f32, f32), symbol_index: (u32, u32), confir
             ..Default::default()
         }
     };
-    draw_texture_ex(texture, screen_pos.0, screen_pos.1, WHITE, params);
+    draw_texture_ex(texture, screen_pos.0, screen_pos.1, texture_color, params);
 }
 
 pub fn draw_text_with_font_tags(
@@ -680,11 +705,16 @@ pub fn draw_text_with_font_tags(
     };
 
     for mut part in parts {
-        if let Some((symbol_w, symbol_index)) = FONT_SYMBOLS.get(part) {
+        if let Some(symbol) = FONT_SYMBOLS.get(part) {
             if render_tags {
-                draw_font_symbol((x0, y - symbol_offset), *symbol_index, part == "<confirm>");
+                draw_font_symbol(
+                    (x0, y - symbol_offset),
+                    symbol.atlas_index,
+                    part == "<confirm>",
+                    symbol.texture_color,
+                );
             }
-            x0 += symbol_w;
+            x0 += symbol.width;
         } else if consume_prefix_tag("<status>", &mut part) {
             let status_id = parse_status_id(line, part);
             draw_status(status_id, &mut x0);

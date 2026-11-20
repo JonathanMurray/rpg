@@ -80,12 +80,12 @@ use crate::{
 pub enum UiState {
     ChoosingAction,
     ConfiguringAction(ConfiguredAction),
-    ReactingToAttack {
-        hand: HandType,
+
+    ReactingToOngoingAttack {
         attacker: CharacterId,
         defender: CharacterId,
         reactor: CharacterId,
-        is_within_melee: bool,
+        unmodified_roll: u32,
         selected: Option<OnAttackedReaction>,
     },
     ReactingToHit {
@@ -1183,7 +1183,7 @@ impl UserInterface {
                     &selected_enhancement_effects,
                     target_char,
                     None,
-                    0,
+                    None,
                 );
 
                 self.game_grid.clear_target_effect_previews();
@@ -1277,7 +1277,7 @@ impl UserInterface {
             );
 
             if let BaseAction::UseAbility(a) = base_action {
-                btn.set_override_ap_cost(Some(character.ability_ap_cost(a)));
+                btn.set_override_cost(Some(character.ability_cost(a)));
             }
 
             if allowed {
@@ -1440,9 +1440,8 @@ impl UserInterface {
                 }
             }
 
-            UiState::ReactingToAttack { reactor, .. } => {
+            UiState::ReactingToOngoingAttack { reactor, .. } => {
                 is_reacting = Some(*reactor);
-                //is_reacting_to_attack = true;
             }
 
             UiState::ReactingToHit { victim, .. } => {
@@ -1493,23 +1492,24 @@ impl UserInterface {
         let attacker_char;
         let defender_char;
         let mut defender_reaction = None;
-        let mut attack_hand = HandType::MainHand;
+        let attack_hand = HandType::MainHand;
+        let mut predetermined_roll = None;
 
         self.game_grid.clear_target_effect_previews();
 
         match &*self.state.borrow() {
-            UiState::ReactingToAttack {
+            UiState::ReactingToOngoingAttack {
                 attacker,
                 defender,
                 reactor,
-                hand,
+                unmodified_roll,
                 selected,
-                ..
             } => {
                 attacker_char = self.characters.get_rc(*attacker);
                 defender_char = self.characters.get_rc(*defender);
-                attack_hand = *hand;
                 defender_reaction = selected.map(|r| (*reactor, r));
+                dbg!(unmodified_roll);
+                predetermined_roll = Some(*unmodified_roll);
             }
             UiState::ReactingToMovementAttackOpportunity {
                 reactor,
@@ -1544,7 +1544,7 @@ impl UserInterface {
             _ => unreachable!(),
         }
 
-        let prediction = predict_attack(
+        let prediction = TargetPrediction::from(predict_attack(
             &self.game_grid.pathfind_grid,
             &self.characters,
             attacker_char,
@@ -1552,12 +1552,13 @@ impl UserInterface {
             &[],
             defender_char,
             defender_reaction,
-            0,
-        );
+            predetermined_roll,
+        ));
+
         self.game_grid
             .set_target_effect_preview(TargetEffectPreview {
                 character_id: defender_char.id(),
-                prediction: TargetPrediction::from(prediction),
+                prediction,
             });
     }
 
@@ -1619,8 +1620,21 @@ impl UserInterface {
                 self.game_grid
                     .animate_flipbook_at_char(character_id, 0.5, FlipbookId::RisingSmoke);
             }
-            GameEvent::CharacterReactedToAttacked { reactor } => {
-                self.animate_reaction(reactor);
+            GameEvent::CharacterReactedToAttacked {
+                reactor,
+                with_shield,
+                attacker_pos,
+            } => {
+                self.animate_reaction_exclamation(reactor);
+
+                self.game_grid.animate_attack_reaction(
+                    reactor,
+                    0.0,
+                    0.5,
+                    attacker_pos,
+                    with_shield,
+                );
+                self.animation_stopwatch.set_to_at_least(0.1);
             }
             GameEvent::CharacterReactedWithOpportunityAttack { reactor } => {
                 let reactor = self.characters.get(reactor);
@@ -1629,7 +1643,7 @@ impl UserInterface {
                     format!("|{}| made an opportunity attack:", reactor.name_tag()),
                     LogStyle::Regular,
                 );
-                self.animate_reaction(reactor.id());
+                self.animate_reaction_exclamation(reactor.id());
             }
             GameEvent::CharacterReactedToHit {
                 main_line,
@@ -1639,14 +1653,10 @@ impl UserInterface {
                 let reactor = self.characters.get(reactor);
                 self.log
                     .add_with_details(main_line, &detail_lines, LogStyle::Regular);
-                self.animate_reaction(reactor.id());
+                self.animate_reaction_exclamation(reactor.id());
             }
-            GameEvent::AttackWasInitiated {
-                actor,
-                target,
-                target_reaction,
-            } => {
-                self.handle_attack_initiated(actor, target, target_reaction);
+            GameEvent::AttackWasInitiated { actor, target } => {
+                self.handle_attack_initiated(actor, target);
             }
             GameEvent::Attacked(event) => {
                 self.handle_attacked_event(&event, 0);
@@ -2153,11 +2163,13 @@ impl UserInterface {
         )
     }
 
-    fn animate_reaction(&mut self, reactor: CharacterId) {
+    fn animate_reaction_exclamation(&mut self, reactor: CharacterId) {
         self.game_grid
             .add_text_effect(reactor, 0.0, TextEffect::ReactionExclamation);
         self.sound_player.play(SoundId::React);
-        self.animation_stopwatch.set_to_at_least(0.5);
+        let duration = 0.5;
+        self.animation_stopwatch.set_to_at_least(duration);
+        self.game_grid.exclamation_pause(duration);
     }
 
     fn handle_area_outcomes(
@@ -2332,17 +2344,12 @@ impl UserInterface {
         self.animation_stopwatch.set_to_at_least(0.1);
     }
 
-    fn handle_attack_initiated(
-        &mut self,
-        attacker: CharacterId,
-        target: CharacterId,
-        target_reaction: Option<(CharacterId, bool)>,
-    ) {
+    fn handle_attack_initiated(&mut self, attacker: CharacterId, target: CharacterId) {
         let ranged = self.characters.get(attacker).has_equipped_ranged_weapon();
 
-        let (delay, duration) =
-            self.game_grid
-                .animate_character_attacking(attacker, target, ranged, target_reaction);
+        let (delay, duration) = self
+            .game_grid
+            .animate_character_attacking(attacker, target, ranged);
 
         if ranged {
             self.sound_player.schedule(SoundId::ShootArrow, delay);
@@ -2603,11 +2610,17 @@ impl UserInterface {
             &self.game_grid.pathfind_grid,
         );
 
+        let pause_animations = matches!(
+            *self.state.borrow(),
+            UiState::ReactingToOngoingAttack { .. }
+        );
+
         self.game_grid.update(
             self.active_character_id,
             selected_in_grid,
             usability_problem,
             elapsed,
+            pause_animations,
         );
 
         self.top_character_portraits.update(elapsed);
@@ -2790,9 +2803,10 @@ impl UserInterface {
         // HOVERING ACTION
         else if let Some(hovered_btn) = &self.hovered_button {
             if hovered_btn.context != Some(ButtonContext::CharacterSheet) {
-                let hovered_ap =
-                    self.selected_character()
-                        .button_action_ap_cost(hovered_btn.action) as i32;
+                let hovered_ap = self
+                    .selected_character()
+                    .button_action_cost(&hovered_btn.action)
+                    .ap as i32;
 
                 let character_ui = self.character_uis.get_mut(&selected_char_id).unwrap();
 
@@ -2914,7 +2928,9 @@ impl UserInterface {
                 PlayerChose::Action(action.map(Box::new))
             }
 
-            UiState::ReactingToAttack { selected, .. } => PlayerChose::AttackedReaction(*selected),
+            UiState::ReactingToOngoingAttack { selected, .. } => {
+                PlayerChose::AttackedReaction(*selected)
+            }
             UiState::ReactingToHit { selected, .. } => PlayerChose::HitReaction(*selected),
             UiState::ReactingToMovementAttackOpportunity { selected, .. } => {
                 PlayerChose::OpportunityAttack(*selected)

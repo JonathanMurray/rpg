@@ -29,7 +29,7 @@ use crate::{
     },
     data::{
         quick_attack, PassiveSkill, BRACE, CRIPPLING_SHOT, FIREBALL, HEALING_NOVA, LUNGE_ATTACK,
-        MIND_BLAST, OVERWHELMING, SCREAM, SHACKLED_MIND, SIDE_STEP, SMITE, SWEEP_ATTACK,
+        MIND_BLAST, OVERWHELMING, SCREAM, SHACKLED_MIND, SMITE, SWEEP_ATTACK,
     },
     non_combat_ui::{NonCombatCharacterUi, PortraitRow},
     resources::{EquipmentIconId, PortraitId},
@@ -440,13 +440,7 @@ pub async fn run_victory_loop(
                 }
             }
         }
-        {
-            let reaction = SIDE_STEP;
-            candidate_rewards.push((
-                ButtonAction::OnAttackedReaction(reaction),
-                Some("On attacked"),
-            ));
-        }
+
         for passive in [
             PassiveSkill::HardenedSkin,
             PassiveSkill::WeaponProficiency,

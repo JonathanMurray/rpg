@@ -283,21 +283,14 @@
     "(40, 16)": "Floor9"
   },
   "decorations": {},
-  "surfaces": {
-    "(13, 19)": {
-      "NewWater": [
-        "NorthEast",
-        "Water"
-      ]
-    }
-  },
+  "surfaces": {},
   "control_points": {},
   "characters": [
     {
       "type_": "Bob",
       "pos": [
-        13,
-        22
+        16,
+        19
       ],
       "health": null,
       "main_hand": null,
@@ -316,21 +309,10 @@
       "name": null
     },
     {
-      "type_": "Clara",
+      "type_": "Ghoul2",
       "pos": [
-        22,
-        19
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Skeleton",
-      "pos": [
-        19,
-        31
+        16,
+        22
       ],
       "health": null,
       "main_hand": null,

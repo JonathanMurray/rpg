@@ -32,7 +32,7 @@ use crate::core::BaseAction;
 
 use crate::data::{
     quick_attack, PassiveSkill, BRACE, CRIPPLING_SHOT, FIREBALL, INFLICT_WOUNDS, LUNGE_ATTACK,
-    MIND_BLAST, SCREAM, SEARING_LIGHT, SHACKLED_MIND, SIDE_STEP, SMITE, SWEEP_ATTACK,
+    MIND_BLAST, SCREAM, SEARING_LIGHT, SHACKLED_MIND, SMITE, SWEEP_ATTACK,
 };
 use crate::drawing::{draw_dashed_line, draw_dashed_rectangle_lines};
 use crate::game_ui::draw_rectangle_lines2;
@@ -231,7 +231,7 @@ pub async fn run_editor() {
         .collect();
     rows.push(create_ui_row(atk_enhancement_buttons));
 
-    let attacked_reactions = vec![SIDE_STEP];
+    let attacked_reactions = vec![];
     let atk_reaction_buttons = attacked_reactions
         .into_iter()
         .map(|r| create_action_btn(ButtonAction::OnAttackedReaction(r)))
@@ -897,7 +897,6 @@ fn skills_mapping() -> Vec<(Skill, ButtonAction)> {
             (Skill::ThrillOfBattle, passive(ThrillOfBattle)),
             (Skill::Honorless, passive(Honorless)),
             (Skill::Vigilant, passive(Vigilant)),
-            (Skill::Sidestep, atk_react(SIDE_STEP)),
         ]
     }
     .to_vec()

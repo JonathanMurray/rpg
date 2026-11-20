@@ -18,7 +18,7 @@ use crate::{
         EventSender, InternalUiEvent, REGULAR_ACTION_BUTTON_SIZE,
     },
     base_ui::{draw_text_crisp, draw_text_with_font_tags, measure_text_with_font_tags, Drawable},
-    core::{Character, CharacterId, Characters, HandType},
+    core::{Character, CharacterId, Characters, Cost, HandType},
     drawing::{draw_dashed_line, draw_rounded_rectangle_lines},
     game_ui::{draw_rectangle_lines2, ConfiguredAction, UiState, UsabilityProblem},
     pathfind::PathfindGrid,
@@ -372,7 +372,7 @@ impl ActivityPopup {
     fn are_choice_buttons_mutually_exclusive(&self) -> bool {
         let state: &UiState = &self.ui_state.borrow();
         match state {
-            UiState::ReactingToAttack { .. } => true,
+            UiState::ReactingToOngoingAttack { .. } => true,
             UiState::ReactingToHit { .. } => true,
             UiState::ConfiguringAction(ConfiguredAction::UseAbility { ability, .. }) => {
                 // When an ability has sub abilities, exactly one of them must be chosen.
@@ -456,7 +456,7 @@ impl ActivityPopup {
                             }
                             _ => unreachable!(),
                         },
-                        UiState::ReactingToAttack { selected, .. } => {
+                        UiState::ReactingToOngoingAttack { selected, .. } => {
                             *selected = selected_button_actions
                                 .first()
                                 .map(|action| action.unwrap_on_attacked_reaction());
@@ -547,7 +547,7 @@ impl ActivityPopup {
         let reserved_from_action = base_action
             .as_ref()
             .map(|action| match action {
-                ConfiguredAction::UseAbility { ability, .. } => character.ability_ap_cost(ability),
+                ConfiguredAction::UseAbility { ability, .. } => character.ability_cost(ability).ap,
                 _ => action.base_ap_cost(),
             })
             .unwrap_or(0) as i32;
@@ -561,11 +561,9 @@ impl ActivityPopup {
         let mut additional_hovered_from_choices = 0;
         if let Some(id) = self.hovered_choice_button_id {
             if !self.selected_choice_button_ids.contains(&id) {
-                let action_point_cost = self.choice_buttons[&id]
-                    .action_tooltip
-                    .action
-                    .action_point_cost() as i32;
-                additional_hovered_from_choices += action_point_cost;
+                let btn_action = &self.choice_buttons[&id].action_tooltip.action;
+                let ap_cost = self.btn_action_cost(btn_action).ap as i32;
+                additional_hovered_from_choices += ap_cost;
 
                 if self.are_choice_buttons_mutually_exclusive() {
                     reserved_from_choices = 0;
@@ -617,18 +615,21 @@ impl ActivityPopup {
             .unwrap_or(0);
 
         for action in self.selected_choices() {
-            reserved_sta += action.stamina_cost();
+            reserved_sta += self.btn_action_cost(action).stamina;
         }
         let mut hovered_sta = 0;
         if let Some(id) = self.hovered_choice_button_id {
             if !self.selected_choice_button_ids.contains(&id) {
-                hovered_sta += self.choice_buttons[&id]
-                    .action_tooltip
-                    .action
-                    .stamina_cost();
+                let hovered_btn_action = &self.choice_buttons[&id].action_tooltip.action;
+                hovered_sta += self.btn_action_cost(hovered_btn_action).stamina;
             }
         }
         (reserved_sta, reserved_sta + hovered_sta)
+    }
+
+    fn btn_action_cost(&self, btn_action: &ButtonAction) -> Cost {
+        let character = self.characters.get(self.relevant_character_id);
+        character.button_action_cost(btn_action)
     }
 
     fn new_btn(&self, btn_action: ButtonAction, character: Rc<Character>) -> ActionButton {
@@ -739,12 +740,11 @@ impl ActivityPopup {
                 }
             }
 
-            UiState::ReactingToAttack {
-                hand,
+            UiState::ReactingToOngoingAttack {
                 attacker: attacker_id,
                 defender: defender_id,
                 reactor: reactor_id,
-                is_within_melee,
+                unmodified_roll,
                 ..
             } => {
                 self.relevant_character_id = *reactor_id;
@@ -752,22 +752,20 @@ impl ActivityPopup {
                 let defender = self.characters.get(*defender_id);
                 lines.push("Reaction?".to_string());
                 lines.push(format!(
-                    "|<name>{}| attacks |<name>{}|!",
+                    "|<name>{}| is attacking |<name>{}|!",
                     attacker.name, defender.name
                 ));
-                lines.push(format!(
-                    "|<red_dice>| |<stat>Attack| {} vs |<evasion>| Evasion {}",
-                    plus_minus(attacker.attack_modifier(*hand)),
-                    defender.evasion()
-                ));
+                lines.push(format!("They rolled a {}", unmodified_roll));
 
                 let reactor = self.characters.get_rc(*reactor_id);
 
-                for reaction in reactor
-                    .usable_on_attacked_reactions(*is_within_melee, defender_id == reactor_id)
-                {
+                for reaction in reactor.usable_on_attacked_reactions(
+                    attacker.has_equipped_melee_weapon(),
+                    defender_id == reactor_id,
+                ) {
                     let btn_action = ButtonAction::OnAttackedReaction(reaction);
                     let btn = self.new_btn(btn_action, Rc::clone(reactor));
+                    btn.set_override_cost(Some(reactor.on_attacked_reaction_cost(&reaction)));
                     popup_buttons.push(btn);
                 }
             }

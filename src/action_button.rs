@@ -31,7 +31,7 @@ use crate::{
         Ability, AbilityDamage, AbilityEnhancement, AbilityReach, AbilityRollType, AbilityTarget,
         AbilityTargetEffect, ApplyEffect, AreaEffect, AreaShape, AttackEnhancement,
         AttackEnhancementEffect, AttackEnhancementOnHitEffect, AttackHitEffect, BaseAction,
-        Character, CircleEffect, Condition, DamageType, DefenseType, EnvironmentEffect,
+        Character, CircleEffect, Condition, Cost, DamageType, DefenseType, EnvironmentEffect,
         EquipEffect, HandType, OnAttackedReaction, OnHitReaction, OnHitReactionEffect, Range,
         Shield, TargetAcquisition, Weapon, WeaponType, MOVE_DISTANCE_PER_RESOURCE,
         OPPORTUNITY_ATTACK_STAMINA_COST,
@@ -178,12 +178,6 @@ pub fn passive_skill_tooltip(skill: &PassiveSkill) -> Tooltip {
 fn on_attacked_reaction_tooltip(reaction: &OnAttackedReaction) -> Tooltip {
     let mut technical_description = vec![];
 
-    if reaction.effect.bonus_evasion > 0 {
-        technical_description.push(format!(
-            "|<value>+{}| |<evasion>| Evasion",
-            reaction.effect.bonus_evasion
-        ));
-    }
     if reaction.effect.bonus_armor > 0 {
         technical_description.push(format!(
             "|<value>+{}| |<shield>| armor",
@@ -1155,9 +1149,9 @@ impl ActionButton {
         }
     }
 
-    pub fn set_override_ap_cost(&self, ap_cost: Option<u32>) {
+    pub fn set_override_cost(&self, cost: Option<Cost>) {
         if let Some(row) = &self.resource_row {
-            row.override_ap_cost.set(ap_cost);
+            row.override_cost.set(cost);
         }
     }
 
@@ -1216,10 +1210,12 @@ impl ActionButton {
 
 struct ResourceRow {
     ap: u32,
-    text: String,
+    mana: u32,
+    stamina: u32,
+    once_per_turn: bool,
     size: (f32, f32),
     has_enough_ap: Cell<bool>,
-    override_ap_cost: Cell<Option<u32>>,
+    override_cost: Cell<Option<Cost>>,
 }
 
 impl ResourceRow {
@@ -1227,24 +1223,15 @@ impl ResourceRow {
         if ap == 0 && mana == 0 && stamina == 0 && !once_per_turn {
             return None;
         }
-        let mut text = "".to_string();
-
-        if mana > 0 {
-            text.push_str(&"|<mana_small>|".repeat(mana as usize));
-        }
-        if stamina > 0 {
-            text.push_str(&"|<stamina_small>|".repeat(stamina as usize));
-        }
-        if once_per_turn {
-            text.push_str("|<cooldown>|");
-        }
 
         Some(Self {
             ap,
-            text,
+            mana,
+            stamina,
+            once_per_turn,
             size: (REGULAR_ACTION_BUTTON_SIZE.0, 13.0),
             has_enough_ap: Cell::new(true),
-            override_ap_cost: Cell::new(None),
+            override_cost: Cell::new(None),
         })
     }
 }
@@ -1268,11 +1255,11 @@ impl Drawable for ResourceRow {
             COL_RED
         };
         let y0 = y + self.size.1 / 2.0;
-        let override_ap = self.override_ap_cost.get();
+        let override_cost = self.override_cost.get();
         for i in 0..self.ap {
             let x0 = x + left_pad + ap_r + i as f32 * (2.0 * ap_r + ap_margin);
 
-            let show = !override_ap.map(|ap| i >= ap).unwrap_or(false);
+            let show = !override_cost.map(|cost| i >= cost.ap).unwrap_or(false);
 
             if show {
                 draw_circle(x0, y0, ap_r, ap_color);
@@ -1283,12 +1270,34 @@ impl Drawable for ResourceRow {
             }
         }
 
+        let mut text = "".to_string();
+
+        if self.mana > 0 {
+            text.push_str(&"|<mana_small>|".repeat(self.mana as usize));
+        }
+
+        match override_cost {
+            Some(cost) if cost.stamina != self.stamina => {
+                text.push_str(&"|<stamina_small>|".repeat(cost.stamina as usize));
+                text.push_str(
+                    &"|<stamina_small_crossed>|".repeat((self.stamina - cost.stamina) as usize),
+                );
+            }
+            _ => {
+                text.push_str(&"|<stamina_small>|".repeat(self.stamina as usize));
+            }
+        }
+
+        if self.once_per_turn {
+            text.push_str("|<cooldown>|");
+        }
+
         let font = SIMPLE_FONT.get().unwrap();
         let font_size = 16;
-        let dim = measure_text_with_font_tags(&self.text, Some(font), font_size, 1.0);
+        let dim = measure_text_with_font_tags(&text, Some(font), font_size, 1.0);
         let right_pad = 3.0;
         draw_text_with_font_tags(
-            &self.text,
+            &text,
             x + self.size.0 - dim.width - right_pad,
             y + 12.0,
             TextParams {
@@ -1442,11 +1451,11 @@ impl Drawable for ActionButton {
         }
 
         if self.action_tooltip.action.is_reaction() {
-            let (_, symbol_index) = FONT_SYMBOLS.get("<reaction>").unwrap();
-            draw_font_symbol((x + 2.0, y + 2.0), *symbol_index, false);
+            let symbol = FONT_SYMBOLS.get("<reaction>").unwrap();
+            draw_font_symbol((x + 2.0, y + 2.0), symbol.atlas_index, false, WHITE);
         } else if self.action_tooltip.action.is_enhancement() {
-            let (_, symbol_index) = FONT_SYMBOLS.get("<enhancement>").unwrap();
-            draw_font_symbol((x + 2.0, y + 2.0), *symbol_index, false);
+            let symbol = FONT_SYMBOLS.get("<enhancement>").unwrap();
+            draw_font_symbol((x + 2.0, y + 2.0), symbol.atlas_index, false, WHITE);
         }
 
         self.style.draw_foreground(x, y, self.size);
@@ -1639,6 +1648,13 @@ impl ButtonAction {
             ButtonAction::Proceed => IconId::Go,
             ButtonAction::OpportunityAttack => IconId::MeleeAttack,
             ButtonAction::Passive(skill) => skill.icon(),
+        }
+    }
+
+    pub fn cost(&self) -> Cost {
+        Cost {
+            ap: self.action_point_cost(),
+            stamina: self.stamina_cost(),
         }
     }
 

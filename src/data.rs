@@ -941,18 +941,18 @@ pub const STANCE_CONTEMPLATION: Ability = stance_ability(
     None,
 );
 
-const BERSERK_BLEEDING_STACKS: u32 = 2;
+const BERSERK_EMPOWERED_STACKS: u32 = 2;
 pub const STANCE_BERSERK: Ability = stance_ability(
     "Berserk",
     formatc!(
         "Gain |<value>{stacks}| |<condition>{bleeding:?}|, and enter |<condition>{cond:?}|.",
-        stacks = BERSERK_BLEEDING_STACKS,
-        bleeding = Condition::Bleeding,
+        stacks = BERSERK_EMPOWERED_STACKS,
+        bleeding = Condition::EmpoweredAttack,
         cond = Condition::StanceBerserk
     ),
     IconId::Execute,
     &[
-        apply_condition_stacks(Condition::Bleeding, BERSERK_BLEEDING_STACKS),
+        apply_condition_stacks(Condition::EmpoweredAttack, BERSERK_EMPOWERED_STACKS),
         ApplyEffect::EnterStance(Stance::Berserk),
     ],
     Stance::Berserk,
@@ -1295,7 +1295,6 @@ pub const PARRY_2: OnAttackedReaction = OnAttackedReaction {
     action_point_cost: 0,
     stamina_cost: 2,
     effect: OnAttackedReactionEffect {
-        bonus_evasion: 0,
         bonus_armor: 0,
         damage_prevention: 2,
         thorns: 0,
@@ -1312,9 +1311,8 @@ pub const BLOCK: OnAttackedReaction = OnAttackedReaction {
     description: "Protect yourself or adjacent ally, preventing |<value>2| attack damage |<faded>(once per round)|.",
     icon: IconId::Block,
     action_point_cost: 0,
-    stamina_cost: 1,
+    stamina_cost: 2,
     effect: OnAttackedReactionEffect {
-        bonus_evasion: 0,
         bonus_armor: 0,
         damage_prevention: 2,
         thorns: 0,
@@ -1331,34 +1329,14 @@ pub const BLOCK_2_WITH_THORNS: OnAttackedReaction = OnAttackedReaction {
     description: "Protect yourself, preventing |<value>2| damage and dealing |<value>3| damage back to the attacker |<faded>(once per round)|.",
     icon: IconId::Block,
     action_point_cost: 0,
-    stamina_cost: 1,
+    stamina_cost: 2,
     effect: OnAttackedReactionEffect {
-        bonus_evasion: 0,
         bonus_armor: 0,
         damage_prevention: 2,
         thorns: 3,
     },
     required_attack_type: None,
     used_hand: Some(HandType::OffHand),
-    target: OnAttackedReactionTarget::OnlySelf,
-};
-
-pub const SIDE_STEP: OnAttackedReaction = OnAttackedReaction {
-    id: OnAttackedReactionId::SideStep,
-    name: "Side step",
-    granted_from: None,
-    description: "Attempt to dodge an incoming attack.",
-    icon: IconId::Sidestep,
-    action_point_cost: 1,
-    stamina_cost: 2,
-    effect: OnAttackedReactionEffect {
-        bonus_evasion: 10,
-        bonus_armor: 0,
-        damage_prevention: 0,
-        thorns: 0,
-    },
-    required_attack_type: None,
-    used_hand: None,
     target: OnAttackedReactionTarget::OnlySelf,
 };
 

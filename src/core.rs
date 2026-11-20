@@ -754,7 +754,7 @@ impl CoreGame {
                             let reactor = other_char;
                             let chooses_to_use_opportunity_attack = self
                                 .user_interface
-                                .choose_ranged_opportunity_attack(
+                                .choose_opportunity_attack_against_other_attacker(
                                     self,
                                     reactor.id(),
                                     attacker.id(),
@@ -775,75 +775,6 @@ impl CoreGame {
                 if attacker.is_dead() {
                     Ok(ActionOutcome::Default)
                 } else {
-                    // TODO: Should not be able to react when flanked?
-                    let defender_can_react_to_attack = !defender
-                        .usable_on_attacked_reactions(is_within_melee, true)
-                        .is_empty();
-
-                    let reaction = if defender_can_react_to_attack {
-                        let maybe_self_reaction = self
-                            .user_interface
-                            .choose_attack_reaction(
-                                self,
-                                self.active_character_id,
-                                target,
-                                hand,
-                                target,
-                                is_within_melee,
-                            )
-                            .await?;
-
-                        maybe_self_reaction.map(|r| (target, r))
-                    } else {
-                        let mut maybe_ally_reaction: Option<(u32, OnAttackedReaction)> = None;
-                        for ch in self.characters.iter() {
-                            let is_ally = ch.player_controlled() == defender.player_controlled();
-                            if is_ally
-                                && are_entities_within_melee(defender.pos(), ch.pos())
-                                && !ch
-                                    .usable_on_attacked_reactions(is_within_melee, false)
-                                    .is_empty()
-                            {
-                                let r = self
-                                    .user_interface
-                                    .choose_attack_reaction(
-                                        self,
-                                        self.active_character_id,
-                                        target,
-                                        hand,
-                                        ch.id(),
-                                        is_within_melee,
-                                    )
-                                    .await?;
-                                if let Some(r) = r {
-                                    maybe_ally_reaction = Some((ch.id(), r));
-                                    break;
-                                }
-                            }
-                        }
-
-                        maybe_ally_reaction
-                    };
-
-                    let target_reaction = if let Some((reactor, reaction)) = reaction {
-                        let reactor = self.characters.get(reactor);
-                        reactor.set_facing_toward(attacker.pos());
-                        let with_shield = reaction.used_hand == Some(HandType::OffHand);
-                        self.ui_handle_event(GameEvent::CharacterReactedToAttacked {
-                            reactor: reactor.id(),
-                        })
-                        .await;
-
-                        self.perform_spend_ap(reactor, reaction.action_point_cost)
-                            .await;
-                        reactor.spend_stamina(reaction.stamina_cost);
-                        reactor.on_use_on_attacked_reaction(reaction);
-
-                        Some((reactor.id(), with_shield))
-                    } else {
-                        None
-                    };
-
                     let enhancements: Vec<(&str, AttackEnhancementEffect)> =
                         enhancements.iter().map(|e| (e.name, e.effect)).collect();
 
@@ -852,9 +783,97 @@ impl CoreGame {
                     self.ui_handle_event(GameEvent::AttackWasInitiated {
                         actor: self.active_character_id,
                         target,
-                        target_reaction,
                     })
                     .await;
+
+                    let prepared_roll = prepare_attack_roll(
+                        attacker,
+                        hand,
+                        defender,
+                        &enhancements,
+                        0,
+                        &self.pathfind_grid,
+                    );
+
+                    let prediction = predict_attack(
+                        &self.pathfind_grid,
+                        &self.characters,
+                        attacker,
+                        hand,
+                        &enhancements,
+                        defender,
+                        None,
+                        Some(prepared_roll.unmodified_roll),
+                    );
+
+                    let mut reaction = None;
+
+                    // Don't ask player for reaction if the attack will miss anyway
+                    if prediction.highest_hit_type != HitType::Miss {
+                        // TODO: Should not be able to react when flanked?
+                        let defender_can_react_to_attack = !defender
+                            .usable_on_attacked_reactions(is_within_melee, true)
+                            .is_empty();
+
+                        if defender_can_react_to_attack {
+                            let r = self
+                                .user_interface
+                                .choose_ongoing_attack_reaction(
+                                    self,
+                                    self.active_character_id,
+                                    target,
+                                    target,
+                                    prepared_roll.unmodified_roll,
+                                )
+                                .await?;
+                            if let Some(r) = r {
+                                reaction = Some((target, r));
+                            }
+                        } else {
+                            for ch in self.characters.iter() {
+                                let is_ally =
+                                    ch.player_controlled() == defender.player_controlled();
+                                if is_ally
+                                    && are_entities_within_melee(defender.pos(), ch.pos())
+                                    && !ch
+                                        .usable_on_attacked_reactions(is_within_melee, false)
+                                        .is_empty()
+                                {
+                                    let r = self
+                                        .user_interface
+                                        .choose_ongoing_attack_reaction(
+                                            self,
+                                            self.active_character_id,
+                                            target,
+                                            ch.id(),
+                                            prepared_roll.unmodified_roll,
+                                        )
+                                        .await?;
+                                    if let Some(r) = r {
+                                        reaction = Some((ch.id(), r));
+                                        break;
+                                    }
+                                }
+                            }
+                        };
+
+                        if let Some((reactor, reaction)) = reaction {
+                            let reactor = self.characters.get(reactor);
+                            reactor.set_facing_toward(attacker.pos());
+                            let with_shield = reaction.used_hand == Some(HandType::OffHand);
+                            self.ui_handle_event(GameEvent::CharacterReactedToAttacked {
+                                reactor: reactor.id(),
+                                attacker_pos: attacker.pos(),
+                                with_shield,
+                            })
+                            .await;
+
+                            let cost = reactor.on_attacked_reaction_cost(&reaction);
+                            self.perform_spend_ap(reactor, cost.ap).await;
+                            reactor.spend_stamina(cost.stamina);
+                            reactor.on_used_on_attacked_reaction(reaction);
+                        }
+                    }
 
                     // Regular attack action
                     let event = Self::perform_attack(
@@ -864,7 +883,7 @@ impl CoreGame {
                         defender,
                         0,
                         reaction,
-                        0,
+                        &prepared_roll,
                         ActionPerformanceMode::Real(self),
                         None,
                     )
@@ -872,11 +891,12 @@ impl CoreGame {
                     self.handle_ui_on_non_ability_attack(event.clone()).await;
 
                     if event.outcome.hit_type == HitType::Miss
+                        && attacker.has_equipped_melee_weapon()
                         && defender.has_condition(&Condition::StanceWind)
                     {
                         let chooses_to_use_opportunity_attack = self
                             .user_interface
-                            .choose_ranged_opportunity_attack(
+                            .choose_opportunity_attack_against_other_attacker(
                                 self,
                                 defender.id(),
                                 attacker.id(),
@@ -915,10 +935,11 @@ impl CoreGame {
             } => {
                 let actor = self.characters.get_rc(self.active_character_id);
 
-                let mut ap_cost = actor.ability_ap_cost(ability);
+                let cost = actor.ability_cost(ability);
+                let mut ap_cost = cost.ap;
 
                 actor.spend_mana(ability.mana_cost);
-                actor.spend_stamina(ability.stamina_cost);
+                actor.spend_stamina(cost.stamina);
                 let mut spent_mana_on_enhancements = false;
                 for enhancement in &enhancements {
                     ap_cost += enhancement.action_point_cost;
@@ -1265,9 +1286,17 @@ impl CoreGame {
         self.ui_handle_event(GameEvent::AttackWasInitiated {
             actor: reactor.id(),
             target: target.id(),
-            target_reaction: None,
         })
         .await;
+
+        let prepared_roll = prepare_attack_roll(
+            reactor,
+            HandType::MainHand,
+            target,
+            &[],
+            0,
+            &self.pathfind_grid,
+        );
 
         // opportunity attack
         let event = Self::perform_attack(
@@ -1277,7 +1306,7 @@ impl CoreGame {
             target,
             0,
             None,
-            0,
+            &prepared_roll,
             ActionPerformanceMode::Real(self),
             None,
         )
@@ -2453,6 +2482,15 @@ impl CoreGame {
                     .unwrap_roll_during_attack_advantage();
                 //caster.set_facing_toward(target.pos());
 
+                let prepared_roll = prepare_attack_roll(
+                    caster,
+                    HandType::MainHand,
+                    target,
+                    &attack_enhancement_effects,
+                    advantage,
+                    mode.pathfind_grid(),
+                );
+
                 // Ability attack
                 let mut event = Self::perform_attack(
                     caster,
@@ -2461,7 +2499,7 @@ impl CoreGame {
                     target,
                     num_prior_targets,
                     None,
-                    advantage,
+                    &prepared_roll,
                     mode,
                     Some(ability_attack_effect),
                 )
@@ -2820,7 +2858,7 @@ impl CoreGame {
         defender: &Rc<Character>,
         attack_index: u32,
         maybe_reaction: Option<(CharacterId, OnAttackedReaction)>,
-        ability_roll_advantage: i32,
+        prepared_roll: &PreparedAttackRoll,
         mode: ActionPerformanceMode<'_>,
         ability_attack_effect: Option<&AbilityAttackEffect>,
     ) -> AttackedEvent {
@@ -2829,32 +2867,23 @@ impl CoreGame {
             ActionPerformanceMode::SimulatedRoll(..) => None,
         };
 
+        let mut detail_lines = vec![];
+
+        let attack_bonus = prepared_roll.attack_bonus;
+        let attack_bonus_contributors = &prepared_roll.contributors;
+        let unmodified_roll = prepared_roll.unmodified_roll;
+
         let mut roll_advantage_reasons = vec![];
 
-        let (mut attack_bonus, attack_bonus_contributors) = attack_roll_bonus(
-            attacker,
-            hand_type,
-            defender,
-            enhancements,
-            maybe_reaction.map(|(_reactor, reaction)| reaction),
-            mode.pathfind_grid(),
-        );
-        attack_bonus.advantage += ability_roll_advantage;
-
-        if ability_roll_advantage != 0 {
-            roll_advantage_reasons.push("ability");
-        }
-        for (label, contributor) in &attack_bonus_contributors {
+        for (label, contributor) in attack_bonus_contributors {
             if contributor.advantage() != 0 {
-                roll_advantage_reasons.push(label);
+                roll_advantage_reasons.push(*label);
             }
         }
 
         let base_evasion = defender.evasion();
 
         let attack_modifier = attacker.attack_modifier(hand_type);
-
-        let mut detail_lines = vec![];
 
         let mut armor_value = defender.protection_from_armor();
         let mut damage_prevention = None;
@@ -2872,12 +2901,6 @@ impl CoreGame {
                     reactor.name_tag(),
                     reaction.name
                 ));
-            }
-
-            let bonus_evasion = reaction.effect.bonus_evasion;
-            if bonus_evasion > 0 {
-                total_bonus_evasion += bonus_evasion;
-                evasion_str.push_str(&format!("+{} |<faded>({})|", bonus_evasion, reaction.name));
             }
 
             let bonus_armor = reaction.effect.bonus_armor;
@@ -2917,21 +2940,15 @@ impl CoreGame {
             });
         }
 
-        let unmodified_roll: u32 = mode
-            .simulated_roll()
-            .unwrap_or(roll_d20_with_advantage(attack_bonus.advantage));
-
-        if game.is_some() {
+        if let Some(game) = game {
             if !roll_advantage_reasons.is_empty() {
                 detail_lines.push(roll_description(
                     attack_bonus.advantage,
                     &roll_advantage_reasons,
                 ));
             }
-        }
 
-        if total_bonus_evasion > 0 {
-            if game.is_some() {
+            if total_bonus_evasion > 0 {
                 detail_lines.push(format!(
                     "|<evasion>| Evasion: {} {} = |<value>{}|",
                     base_evasion,
@@ -2939,9 +2956,7 @@ impl CoreGame {
                     base_evasion + total_bonus_evasion
                 ));
             }
-        }
 
-        if game.is_some() {
             detail_lines.push(format!("Rolled: |<value>{}|", unmodified_roll));
         }
 
@@ -3223,23 +3238,6 @@ impl CoreGame {
                     dmg_str.push_str(&format!(" = |<value>{damage}|"));
                     detail_lines.push(dmg_str);
 
-                    // TODO Experiment with choosing reaction at this very late stage
-                    // so that you can choose to block after you know if the enemy missed (feels quite bad otherwise, e.g. in Wind stance)
-                    /*
-                    let res = game
-                        .user_interface
-                        .choose_attack_reaction(
-                            game,
-                            attacker.id(),
-                            defender.id(),
-                            hand_type,
-                            defender.id(),
-                            weapon.is_melee(),
-                        )
-                        .await;
-                    dbg!(&res);
-                     */
-
                     actual_health_lost =
                         game.character_lose_health(defender, damage, DamageType::Regular);
 
@@ -3507,7 +3505,7 @@ impl CoreGame {
                     arrow.name,
                     Some(&RollInstruction::RollWithAttackModifier {
                         attack_modifier,
-                        outgoing_bonuses: attack_bonus_contributors,
+                        outgoing_bonuses: attack_bonus_contributors.to_vec(),
                     }),
                     &[],
                     attacker,
@@ -3663,7 +3661,6 @@ impl CoreGame {
             source.name(),
         )
         .await;
-
     }
 
     async fn perform_start_of_turn_character(&self, character: &Character) {
@@ -3692,12 +3689,16 @@ impl CoreGame {
                 }
             }
         });
-        if character.has_condition(&Condition::StanceAggressive) {
-            apply_to_self.push((
-                Condition::StanceAggressive.name(),
-                apply_condition(Condition::OneQuickDash),
-            ));
+
+        for cond in character.conditions.borrow().map.keys() {
+            if let Some(other_cond) = cond.grants_other_condition_at_start_of_turn() {
+                apply_to_self.push((cond.name(), apply_condition(other_cond)));
+            }
         }
+
+        // Block is gained at end of turn and lost at start of turn
+        character.lose_condition(Condition::OneFreeBlock);
+
         for (name, apply_effect) in apply_to_self {
             self.perform_apply_effect(apply_effect, character, name)
                 .await;
@@ -3838,22 +3839,31 @@ impl CoreGame {
             self.log(format!("|{}| lost Arcane surge", name_tag)).await;
         }
 
-        if character.knows_passive(PassiveSkill::RisingTemper) {
-            self.perform_character_receive_condition(
-                character,
-                ApplyCondition::stacks(Condition::Ferocity, 1),
-                "Rising temper",
-            )
-            .await;
-        }
+        let mut apply_effects = vec![];
 
-        let gained_ap = character
-            .action_points
-            .gain(character.end_of_turn_ap_gain());
+        if character.knows_passive(PassiveSkill::RisingTemper) {
+            apply_effects.push((
+                PassiveSkill::RisingTemper.name(),
+                apply_condition_stacks(Condition::Ferocity, 1),
+            ));
+        }
 
         conditions.borrow_mut().remove(&Condition::ReaperApCooldown);
         conditions.borrow_mut().remove(&Condition::OneQuickDash);
-        character.regain_stamina();
+
+        for cond in character.conditions.borrow().map.keys() {
+            if let Some(other_cond) = cond.grants_other_condition_at_end_of_turn() {
+                apply_effects.push((cond.name(), apply_condition(other_cond)));
+            }
+        }
+
+        for (label, apply_effect) in apply_effects {
+            self.perform_apply_effect(apply_effect, character, label)
+                .await;
+        }
+
+        let gained_ap = character.regain_ap_end_of_turn();
+        character.regain_stamina_end_of_turn();
         character.regain_full_free_movement();
 
         self.ui_handle_event(GameEvent::CharacterEndedTheirTurn { gained_ap })
@@ -4025,11 +4035,11 @@ impl ActionPerformanceMode<'_> {
 pub struct AttackPrediction {
     pub min_damage: u32,
     pub max_damage: u32,
-    pub avg_damage: f32,
     pub details: Vec<(&'static str, Goodness)>,
     pub area_targets: Vec<(CharacterId, Option<DamageInterval>)>,
     pub expected_roll_outcome: f32,
     pub effective_armor_value: u32,
+    highest_hit_type: HitType,
 }
 
 #[derive(Debug)]
@@ -4213,40 +4223,39 @@ pub fn predict_attack(
     enhancements: &[(&'static str, AttackEnhancementEffect)],
     defender: &Rc<Character>,
     reaction: Option<(CharacterId, OnAttackedReaction)>,
-    ability_roll_modifier: i32,
+    predetermined_roll: Option<u32>,
 ) -> AttackPrediction {
-    let mut damage_outcomes = vec![];
     let mut min_dmg = None;
     let mut max_dmg = 0;
-    let mut percentage_deal_damage = 0;
 
-    let (dice_roll_bonus, contributors) = attack_roll_bonus(
+    let mut prepared_roll = prepare_attack_roll(
         attacker,
-        HandType::MainHand,
+        hand_type,
         defender,
         enhancements,
-        reaction.map(|(_, r)| r),
+        0,
         pathfind_grid,
     );
 
     let mut details = vec![];
-    for (label, contributor) in contributors {
-        details.push((label, contributor.goodness()));
+    for (label, contributor) in &prepared_roll.contributors {
+        details.push((*label, contributor.goodness()));
     }
-
-    let mut regular_hit_threshold = 21;
-    let mut strong_hit_threshold = 21;
-    let mut crit_threshold = 21;
 
     let mut area_targets = vec![];
 
     let mut effective_armor_value = None;
 
+    let mut highest_hit_type = HitType::Miss;
+
     // TODO: The average doesn't account for advantage!
     // TODO: This could be expensive if we are performing non-negligible calculations in perform_attack
     // (like checking wall collisions for ranged attacks?)
     // Exclude natural miss and natural crit in prediction
-    for unmodified_roll in 2..=19 {
+    let interval = predetermined_roll.map(|r| r..=r).unwrap_or(2..=19);
+    for unmodified_roll in interval {
+        dbg!(unmodified_roll);
+        prepared_roll.unmodified_roll = unmodified_roll;
         let event = pollster::FutureExt::block_on(CoreGame::perform_attack(
             attacker,
             hand_type,
@@ -4254,7 +4263,10 @@ pub fn predict_attack(
             defender,
             0,
             reaction,
-            ability_roll_modifier,
+            &prepared_roll,
+            // TODO: very messy design right now, where we're passing in both a SimulatedRoll but also a prepared_roll.
+            // The prepared_roll was introduced into the design to allow us to know the roll before entering
+            // perform_attack when asking player to pick an OnAttackedReaction.
             ActionPerformanceMode::SimulatedRoll(unmodified_roll, pathfind_grid, characters),
             None,
         ));
@@ -4264,6 +4276,8 @@ pub fn predict_attack(
         let AttackOutcome {
             damage, hit_type, ..
         } = event.outcome;
+
+        highest_hit_type = hit_type;
 
         if area_targets.is_empty() {
             if let Some((_name, _shape, outcomes)) = &event.circle_outcome {
@@ -4281,46 +4295,24 @@ pub fn predict_attack(
             }
         }
 
-        match hit_type {
-            HitType::Miss => {}
-            HitType::Weak => {}
-            HitType::Regular => regular_hit_threshold = regular_hit_threshold.min(unmodified_roll),
-            HitType::Strong => {
-                regular_hit_threshold = regular_hit_threshold.min(unmodified_roll);
-                strong_hit_threshold = strong_hit_threshold.min(unmodified_roll);
-            }
-            HitType::Critical => {
-                regular_hit_threshold = regular_hit_threshold.min(unmodified_roll);
-                strong_hit_threshold = strong_hit_threshold.min(unmodified_roll);
-                crit_threshold = crit_threshold.min(unmodified_roll);
-            }
-        }
-
         if min_dmg.is_none() {
             min_dmg = Some(damage);
         }
         max_dmg = damage;
-        if damage > 0 && percentage_deal_damage == 0 {
-            percentage_deal_damage = (21 - unmodified_roll) * 100 / 20;
-        }
-
-        damage_outcomes.push(damage);
     }
 
-    let avg_damage = damage_outcomes.iter().map(|dmg| *dmg as f32).sum::<f32>() / 20.0;
-
-    let expected_roll_outcome = dice_roll_bonus.expected_outcome()
+    let expected_roll_outcome = prepared_roll.attack_bonus.expected_outcome()
         + attacker.attack_modifier(HandType::MainHand) as f32
         - defender.evasion() as f32;
 
     AttackPrediction {
         min_damage: min_dmg.unwrap(),
         max_damage: max_dmg,
-        avg_damage,
         details,
         area_targets,
         expected_roll_outcome,
         effective_armor_value: effective_armor_value.unwrap(),
+        highest_hit_type,
     }
 }
 
@@ -4497,6 +4489,8 @@ pub enum GameEvent {
     },
     CharacterReactedToAttacked {
         reactor: CharacterId,
+        attacker_pos: Position,
+        with_shield: bool,
     },
     CharacterReactedToHit {
         main_line: String,
@@ -4509,7 +4503,6 @@ pub enum GameEvent {
     AttackWasInitiated {
         actor: CharacterId,
         target: CharacterId,
-        target_reaction: Option<(CharacterId, bool)>,
     },
     Attacked(AttackedEvent),
     AfterOpportunityAttack,
@@ -4935,7 +4928,7 @@ fn attack_roll_bonus(
     hand: HandType,
     defender: &Character,
     enhancements: &[(&'static str, AttackEnhancementEffect)],
-    reaction: Option<OnAttackedReaction>,
+    ability_roll_advantage: i32,
     pathfind_grid: &PathfindGrid,
 ) -> (DiceRollBonus, Vec<(&'static str, RollBonusContributor)>) {
     let mut total_adv = 0i32;
@@ -4943,7 +4936,7 @@ fn attack_roll_bonus(
 
     let mut contributors =
         attacker.outgoing_attack_bonus_contributors(hand, enhancements, defender);
-    contributors.extend_from_slice(&defender.incoming_attack_bonus_contributors(reaction));
+    contributors.extend_from_slice(&defender.incoming_attack_bonus_contributors());
 
     if attacker.has_equipped_ranged_weapon() {
         let attacker_high_ground = pathfind_grid.elevation(attacker.pos()).is_some();
@@ -4953,6 +4946,13 @@ fn attack_roll_bonus(
         } else if defender_high_ground && !attacker_high_ground {
             contributors.push(("High-ground", RollBonusContributor::Advantage(-1)));
         }
+    }
+
+    if ability_roll_advantage != 0 {
+        contributors.push((
+            "Ability",
+            RollBonusContributor::Advantage(ability_roll_advantage),
+        ));
     }
 
     for (_label, bonus) in &contributors {
@@ -5248,7 +5248,6 @@ pub enum OnAttackedReactionId {
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct OnAttackedReactionEffect {
-    pub bonus_evasion: u32,
     pub bonus_armor: u32,
     pub damage_prevention: u32,
     pub thorns: u32,
@@ -5313,6 +5312,7 @@ pub enum Condition {
     Hindered,
     ReaperApCooldown,
     OneQuickDash,
+    OneFreeBlock,
     BloodRage,
     CriticalCharge,
     ThrillOfBattle,
@@ -5361,6 +5361,7 @@ impl Condition {
             Hindered => "Hindered",
             ReaperApCooldown => "Reaper",
             OneQuickDash => "Quick Dash",
+            OneFreeBlock => "Free Block",
             BloodRage => "Blood rage",
             CriticalCharge => "Critical charge",
             ThrillOfBattle => "Thrill of battle",
@@ -5410,7 +5411,7 @@ impl Condition {
             Slowed => "|<value>-2| |<ap>| AP per turn.",
             Hastened => "|<value>+1| |<ap>| AP per turn.",
             Inspired => formatcp!(
-                "|<value>+{INSPIRED_MOVE_BONUS}| |<boot>| Bonus move\n|<value>+{INSPIRED_ROLL_BONUS}| |<mixed_dice>| |<stat>Attack/Spell|"
+                "|<value>+{INSPIRED_MOVE_BONUS}| |<boot>| move per turn.\n|<value>+{INSPIRED_STAMINA_BONUS}| |<stamina>| stamina per turn."
             ),
             Exposed => "|<value>-3| to all defenses (|<toughness>|<evasion>|<will>|).\n|<value>-50%| |<shield>| armor.",
             Hindered => "|<value>-50%| movement.",
@@ -5424,6 +5425,7 @@ impl Condition {
             Dead => "This character is dead.",
             ReaperApCooldown => "Can not gain more resources from |<keyword>Reaper| this turn.",
             OneQuickDash => "Your next |<keyword>Dash| costs |<value>0| |<ap>| AP.",
+            OneFreeBlock => "Your next |<keyword>Block| is free.",
             BloodRage => "|<value>+25%| damage (passive skill).",
             CriticalCharge => "|<value>+3| |<blue_dice>| |<stat>Spell| (passive skill).",
             ThrillOfBattle => "|<value>+5| |<mixed_dice>| |<stat>Attack/Spell| (passive skill).",
@@ -5442,7 +5444,7 @@ impl Condition {
             Frosty =>  "|<value>-1| |<ap>| AP per turn.\nResistant: |<value>-25%| |<fire>||<faded>fire dmg|.",
 
             StanceFury => formatc!("When you take attack damage, gain |<value>1| |<stamina>| stamina and |<value>1| |<condition>{:?}|.", Condition::EmpoweredAttack),
-            StanceBulwark => formatcp!("|<value>+ {STANCE_BULWARK_TOUGHNESS_BONUS}| |<toughness>| Toughness.\n|<reaction>| |<keyword>Block| is no longer limited to one use per turn.\nCannot move.",),
+            StanceBulwark => formatcp!("|<value>+ {STANCE_BULWARK_TOUGHNESS_BONUS}| |<toughness>| Toughness.\n|<reaction>| |<keyword>Block| is free once per turn, and has unlimited uses.\nCannot move.",),
             StanceAggressive => formatcp!(
                 "|<keyword>Quick strike| is unlocked.\n|<keyword>Dash| costs |<value>0| |<ap>| AP once per turn.", 
             ),
@@ -5475,6 +5477,7 @@ impl Condition {
             Hindered => false,
             ReaperApCooldown => false,
             OneQuickDash => true,
+            OneFreeBlock => true,
             BloodRage => true,
             CriticalCharge => true,
             ThrillOfBattle => true,
@@ -5507,7 +5510,6 @@ impl Condition {
 
     const fn spell_modifier(&self, condition_state: &ConditionState) -> Option<u32> {
         match self {
-            Self::Inspired => Some(INSPIRED_ROLL_BONUS),
             Self::CriticalCharge => Some(3),
             Self::ThrillOfBattle => Some(3),
             Self::ArcaneSurge => {
@@ -5520,7 +5522,6 @@ impl Condition {
 
     const fn attack_modifier(&self) -> Option<i32> {
         match self {
-            Self::Inspired => Some(INSPIRED_ROLL_BONUS as i32),
             Self::Dazed => Some(-5),
             Self::ThrillOfBattle => Some(3),
             _ => None,
@@ -5558,19 +5559,32 @@ impl Condition {
 
     const fn armor_modifier(&self) -> Option<ArmorModifier> {
         match self {
-            Self::StanceBulwark => Some(ArmorModifier::AddFlat(1)),
             Self::Exposed => Some(ArmorModifier::AddMult(-0.5)),
             _ => None,
         }
     }
 
-    const fn ap_modifier(&self) -> Option<i32> {
+    const fn ap_regen_modifier(&self) -> Option<i32> {
         match self {
             Self::Adrenalin => Some(1),
             Self::NearDeath => Some(-(NEAR_DEATH_AP_PENALTY as i32)),
             Self::Slowed => Some(-(SLOWED_AP_PENALTY as i32)),
             Self::Frosty => Some(-(FROSTY_AP_PENALTY as i32)),
             Self::Hastened => Some(HASTENED_AP_BONUS as i32),
+            _ => None,
+        }
+    }
+
+    const fn grants_other_condition_at_start_of_turn(&self) -> Option<Condition> {
+        match self {
+            Self::StanceAggressive => Some(Condition::OneQuickDash),
+            _ => None,
+        }
+    }
+
+    const fn grants_other_condition_at_end_of_turn(&self) -> Option<Condition> {
+        match self {
+            Self::StanceBulwark => Some(Condition::OneFreeBlock),
             _ => None,
         }
     }
@@ -5712,7 +5726,7 @@ const DAZED_EVASION_PENALTY: u32 = 5;
 const EXPOSED_DEFENSE_PENALTY: u32 = 3;
 const STANCE_BULWARK_TOUGHNESS_BONUS: u32 = 5;
 
-const INSPIRED_ROLL_BONUS: u32 = 5;
+const INSPIRED_STAMINA_BONUS: u32 = 1;
 const INSPIRED_MOVE_BONUS: u32 = 3;
 const SLOWED_AP_PENALTY: u32 = 2;
 const NEAR_DEATH_AP_PENALTY: u32 = 2;
@@ -6626,6 +6640,36 @@ impl AbilityTarget {
     }
 }
 
+struct PreparedAttackRoll {
+    attack_bonus: DiceRollBonus,
+    contributors: Vec<(&'static str, RollBonusContributor)>,
+    unmodified_roll: u32,
+}
+
+fn prepare_attack_roll(
+    attacker: &Character,
+    hand: HandType,
+    defender: &Character,
+    enhancements: &[(&'static str, AttackEnhancementEffect)],
+    ability_roll_advantage: i32,
+    pathfind_grid: &PathfindGrid,
+) -> PreparedAttackRoll {
+    let (attack_bonus, contributors) = attack_roll_bonus(
+        attacker,
+        hand,
+        defender,
+        &enhancements,
+        ability_roll_advantage,
+        &pathfind_grid,
+    );
+    let unmodified_roll: u32 = roll_d20_with_advantage(attack_bonus.advantage);
+    PreparedAttackRoll {
+        attack_bonus,
+        contributors,
+        unmodified_roll,
+    }
+}
+
 // TODO Merge SpellEnhancement and AttackEnhancement? (There may be AttackEnhancements that should also be
 // usable for attack abilities (like Lunge attack / Sweeping attack))
 
@@ -7219,18 +7263,6 @@ impl Character {
         format!("<name>{}", self.name)
     }
 
-    pub fn end_of_turn_ap_gain(&self) -> u32 {
-        let mut gain_ap = ACTION_POINTS_PER_TURN as i32;
-
-        for (cond, _state) in &self.conditions.borrow().map {
-            if let Some(modifier) = cond.ap_modifier() {
-                gain_ap += modifier;
-            }
-        }
-
-        gain_ap.max(0) as u32
-    }
-
     pub fn set_facing_toward(&self, position: Position) {
         let dx = position.0 - self.position.get().0;
         if dx > 0 {
@@ -7357,10 +7389,33 @@ impl Character {
             .add_or_remove(Condition::CriticalCharge, add);
     }
 
-    fn regain_stamina(&self) -> u32 {
+    pub fn end_of_turn_ap_gain(&self) -> u32 {
+        let mut gain_ap = ACTION_POINTS_PER_TURN as i32;
+
+        for (cond, _state) in &self.conditions.borrow().map {
+            if let Some(modifier) = cond.ap_regen_modifier() {
+                gain_ap += modifier;
+            }
+        }
+
+        gain_ap.max(0) as u32
+    }
+
+    fn end_of_turn_stamina_gain(&self) -> u32 {
         let mut amount = (self.stamina.max() as f32 / 4.0).ceil() as u32;
         self.for_equip_effects(|_name, equip| amount += equip.bonus_stamina_regen);
-        self.stamina.gain(amount)
+        if self.has_condition(&Condition::Inspired) {
+            amount += INSPIRED_STAMINA_BONUS;
+        }
+        amount
+    }
+
+    fn regain_ap_end_of_turn(&self) -> u32 {
+        self.action_points.gain(self.end_of_turn_ap_gain())
+    }
+
+    fn regain_stamina_end_of_turn(&self) -> u32 {
+        self.stamina.gain(self.end_of_turn_stamina_gain())
     }
 
     fn regain_full_free_movement(&self) {
@@ -8070,7 +8125,6 @@ impl Character {
             }
         }
 
-        let ap = self.action_points.current();
         if ability.requires_shield() && self.shield().is_none() {
             return false;
         }
@@ -8080,8 +8134,9 @@ impl Character {
         if ability.requires_ranged_weapon() && !self.has_equipped_ranged_weapon() {
             return false;
         }
-        ap >= self.ability_ap_cost(ability)
-            && self.stamina.current() >= ability.stamina_cost
+        let cost = self.ability_cost(ability);
+        self.action_points.current() >= cost.ap
+            && self.stamina.current() >= cost.stamina
             && self.mana.current() >= ability.mana_cost
     }
 
@@ -8091,29 +8146,40 @@ impl Character {
             BaseAction::Attack(attack) => {
                 matches!(self.weapon(attack.hand), Some(weapon) if ap >= weapon.action_point_cost)
             }
-            BaseAction::UseAbility(ability) => ap >= self.ability_ap_cost(ability),
+            BaseAction::UseAbility(ability) => ap >= self.ability_cost(ability).ap,
             BaseAction::Move => true,
             BaseAction::ChangeEquipment => ap >= BaseAction::ChangeEquipment.action_point_cost(),
             BaseAction::UseConsumable => ap >= BaseAction::UseConsumable.action_point_cost(),
         }
     }
 
-    pub fn button_action_ap_cost(&self, btn_action: ButtonAction) -> u32 {
+    pub fn button_action_cost(&self, btn_action: &ButtonAction) -> Cost {
         match btn_action {
-            ButtonAction::Action(BaseAction::UseAbility(ability)) => self.ability_ap_cost(ability),
-            _ => btn_action.action_point_cost(),
+            ButtonAction::Action(BaseAction::UseAbility(ability)) => self.ability_cost(ability),
+            ButtonAction::OnAttackedReaction(reaction) => self.on_attacked_reaction_cost(reaction),
+            _ => btn_action.cost(),
         }
     }
 
-    pub fn ability_ap_cost(&self, ability: &Ability) -> u32 {
-        if self.can_dash_for_free() && ability.id == AbilityId::Dash {
-            return 0;
+    pub fn ability_cost(&self, ability: &Ability) -> Cost {
+        let ap = if self.can_dash_for_free() && ability.id == AbilityId::Dash {
+            0
+        } else {
+            ability.action_point_cost
+        };
+
+        Cost {
+            ap,
+            stamina: ability.stamina_cost,
         }
-        ability.action_point_cost
     }
 
     fn can_dash_for_free(&self) -> bool {
         self.has_condition(&Condition::OneQuickDash)
+    }
+
+    fn can_block_for_free(&self) -> bool {
+        self.has_condition(&Condition::OneFreeBlock)
     }
 
     pub fn usable_abilities(&self) -> Vec<&'static Ability> {
@@ -8290,14 +8356,14 @@ impl Character {
     ) -> Vec<OnAttackedReaction> {
         let mut usable = self.known_on_attacked_reactions();
         usable.retain(|reaction| {
-            self.can_use_on_attacked_reaction(*reaction, is_within_melee, self_defense)
+            self.can_use_on_attacked_reaction(reaction, is_within_melee, self_defense)
         });
         usable
     }
 
     fn can_use_on_attacked_reaction(
         &self,
-        reaction: OnAttackedReaction,
+        reaction: &OnAttackedReaction,
         is_within_melee: bool,
         self_defense: bool,
     ) -> bool {
@@ -8326,15 +8392,30 @@ impl Character {
             return false;
         }
 
-        let ap = self.action_points.current();
-        ap >= reaction.action_point_cost && self.stamina.current() >= reaction.stamina_cost
+        let cost = self.on_attacked_reaction_cost(reaction);
+        self.action_points.current() >= cost.ap && self.stamina.current() >= cost.stamina
     }
 
-    fn on_use_on_attacked_reaction(&self, reaction: OnAttackedReaction) {
+    pub fn on_attacked_reaction_cost(&self, reaction: &OnAttackedReaction) -> Cost {
+        if reaction.id == OnAttackedReactionId::Block && self.can_block_for_free() {
+            Cost::default()
+        } else {
+            Cost {
+                ap: reaction.action_point_cost,
+                stamina: reaction.stamina_cost,
+            }
+        }
+    }
+
+    fn on_used_on_attacked_reaction(&self, reaction: OnAttackedReaction) {
         match reaction.used_hand {
             Some(HandType::MainHand) => self.has_used_main_hand_reaction_this_round.set(true),
             Some(HandType::OffHand) => self.has_used_off_hand_reaction_this_round.set(true),
             None => {}
+        }
+
+        if reaction.id == OnAttackedReactionId::Block {
+            self.defer_effect("", lose_condition(Condition::OneFreeBlock));
         }
     }
 
@@ -8423,10 +8504,10 @@ impl Character {
         ability: &Ability,
         enhancement: &AbilityEnhancement,
     ) -> bool {
-        self.action_points.current()
-            >= self.ability_ap_cost(ability) + enhancement.action_point_cost
+        let cost = self.ability_cost(ability);
+        self.action_points.current() >= cost.ap + enhancement.action_point_cost
+            && self.stamina.current() >= cost.stamina + enhancement.stamina_cost
             && self.mana.current() >= ability.mana_cost + enhancement.mana_cost
-            && self.stamina.current() >= ability.stamina_cost + enhancement.stamina_cost
     }
 
     fn strength(&self) -> u32 {
@@ -8794,10 +8875,7 @@ impl Character {
         bonuses
     }
 
-    fn incoming_attack_bonus_contributors(
-        &self,
-        reaction: Option<OnAttackedReaction>,
-    ) -> Vec<(&'static str, RollBonusContributor)> {
+    fn incoming_attack_bonus_contributors(&self) -> Vec<(&'static str, RollBonusContributor)> {
         let mut terms = vec![];
         if self.has_condition(&Condition::Dazed) {
             // Reduced evasion
@@ -8814,12 +8892,6 @@ impl Character {
 
         if conditions.has(&Condition::Exposed) {
             terms.push(("Exposed", RollBonusContributor::OtherPositive));
-        }
-
-        if let Some(reaction) = reaction {
-            if reaction.effect.bonus_evasion > 0 {
-                terms.push((reaction.name, RollBonusContributor::OtherNegative));
-            }
         }
 
         terms
@@ -8964,6 +9036,12 @@ impl Character {
     fn is_immune_to_opportunity_attack(&self) -> bool {
         self.has_condition(&Condition::StanceAcrobat)
     }
+}
+
+#[derive(Copy, Clone, Debug, Default)]
+pub struct Cost {
+    pub ap: u32,
+    pub stamina: u32,
 }
 
 #[derive(Debug, Copy, Clone)]

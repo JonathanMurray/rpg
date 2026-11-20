@@ -213,6 +213,10 @@ impl CharacterAnimation {
     fn elapsed_ratio(&self) -> f32 {
         self.elapsed() / self.duration
     }
+
+    fn is_text(&self) -> bool {
+        matches!(self.kind, CharacterAnimationKind::Text { .. })
+    }
 }
 
 #[derive(Debug)]
@@ -499,6 +503,7 @@ pub struct GameGrid {
     character_animations: Vec<CharacterAnimation>,
     effects: Vec<ConcreteEffect>,
     particles: RefCell<Vec<Particle>>,
+    exclamation_pause_countdown: Option<f32>,
 
     pub grid_dimensions: (u32, u32),
     pub position_on_screen: (f32, f32),
@@ -561,6 +566,7 @@ impl GameGrid {
             characters,
             effects: vec![],
             particles: Default::default(),
+            exclamation_pause_countdown: Default::default(),
             selected_player_character_id: Some(selected_character_id),
             active_character_id: 0,
             hovered_character: None,
@@ -1571,7 +1577,7 @@ impl GameGrid {
         }
     }
 
-    fn animate_attack_reaction(
+    pub fn animate_attack_reaction(
         &mut self,
         reactor_id: CharacterId,
         delay: f32,
@@ -1655,7 +1661,6 @@ impl GameGrid {
         attacker: CharacterId,
         target: CharacterId,
         ranged: bool,
-        target_reaction: Option<(CharacterId, bool)>,
     ) -> (f32, f32) {
         let attacker = &self.characters[&attacker];
         let target = &self.characters[&target];
@@ -1683,16 +1688,6 @@ impl GameGrid {
 
             aim_duration =
                 self.animate_initiating_ranged_weapon_attack(attacker.id(), delay, target_pos);
-
-            if let Some((reactor_id, with_shield)) = target_reaction {
-                self.animate_attack_reaction(
-                    reactor_id,
-                    delay + aim_duration,
-                    projectile_duration + 0.1,
-                    attacker_pos,
-                    with_shield,
-                );
-            }
 
             self.add_effect(EffectData {
                 start_time: delay + aim_duration,
@@ -1727,22 +1722,9 @@ impl GameGrid {
                     },
                 ),
             });
-            projectile_duration
+            (projectile_duration - 0.1).max(0.0)
         } else {
-            let attacker_pos = attacker.pos();
-            let duration = 0.4;
             self.animate_melee_weapon_attack(attacker.id(), delay, target_pos, false);
-
-            if let Some((reactor, with_shield)) = target_reaction {
-                self.animate_attack_reaction(
-                    reactor,
-                    delay,
-                    duration + 0.1,
-                    attacker_pos,
-                    with_shield,
-                );
-            }
-
             0.1
         };
 
@@ -2476,14 +2458,30 @@ impl GameGrid {
         active_character_id: CharacterId,
         selected_player_character_id: Option<CharacterId>,
         action_usability_problem: Option<UsabilityProblem>,
-        elapsed: f32,
+        mut elapsed: f32,
+        pause_animations: bool,
     ) {
+        let actual_elapsed = elapsed;
+        if let Some(countdown) = self.exclamation_pause_countdown.as_mut() {
+            *countdown -= elapsed;
+            elapsed = 0.0;
+            if *countdown < 0.0 {
+                self.exclamation_pause_countdown = None;
+            }
+        } else if pause_animations {
+            elapsed = 0.0;
+        }
+
         self.active_character_id = active_character_id;
         self.action_usability_problem = action_usability_problem;
         self.selected_player_character_id = selected_player_character_id;
 
         for effect in &mut self.effects {
-            effect.age += elapsed;
+            if effect.is_text() {
+                effect.age += actual_elapsed;
+            } else {
+                effect.age += elapsed;
+            }
         }
         self.effects.retain(|e| e.age <= e.data.end_time);
         for effect in &self.effects {
@@ -2501,7 +2499,12 @@ impl GameGrid {
 
         for a in self.character_animations.iter_mut() {
             let char_pos = &self.characters[&a.character_id].pos();
-            a.update(*char_pos, elapsed);
+            if a.is_text() {
+                // Only text (such as the reaction exclamation mark) should be animated during an exclamation pause
+                a.update(*char_pos, actual_elapsed);
+            } else {
+                a.update(*char_pos, elapsed);
+            }
         }
         self.character_animations
             .retain(|a| a.remaining_duration > 0.0);
@@ -2546,6 +2549,10 @@ impl GameGrid {
         let new_camera_center = (camera_center.0 * factor, camera_center.1 * factor);
         self.camera_position.0.set(new_camera_center.0 - w / 2.0);
         self.camera_position.1.set(new_camera_center.1 - h / 2.0);
+    }
+
+    pub fn exclamation_pause(&mut self, duration: f32) {
+        self.exclamation_pause_countdown = Some(duration);
     }
 
     pub fn add_text_effect(
@@ -3888,7 +3895,7 @@ impl GameGrid {
             outcome.hovered_move_path_cost = Some(0);
         }
 
-        if !(matches!(ui_state, UiState::ReactingToAttack { .. })) {
+        if !(matches!(ui_state, UiState::ReactingToOngoingAttack { .. })) {
             self.enemys_target = None;
         }
 
@@ -4150,7 +4157,7 @@ impl GameGrid {
                 character_with_overhead_question_mark = reactor_id;
             }
 
-            UiState::ReactingToAttack {
+            UiState::ReactingToOngoingAttack {
                 attacker,
                 defender,
                 reactor,
@@ -5028,7 +5035,7 @@ impl GameGrid {
                 }
                 _ => return Some(CharacterActionAnticipation::other(None)),
             },
-            UiState::ReactingToAttack {
+            UiState::ReactingToOngoingAttack {
                 attacker, reactor, ..
             } => {
                 if ch_id == *attacker {
@@ -5069,7 +5076,9 @@ impl GameGrid {
                 // there's no anticipation
                 return None;
             }
-            _ => {}
+            UiState::ChoosingAction
+            | UiState::ConfiguringAction(..)
+            | UiState::ReactingToHit { .. } => {}
         }
 
         if ch_id == self.active_character_id {
@@ -7581,6 +7590,13 @@ struct ConcreteEffect {
 impl ConcreteEffect {
     fn elapsed_duration_ratio(&self) -> f32 {
         (self.age - self.data.start_time) / (self.data.end_time - self.data.start_time)
+    }
+
+    fn is_text(&self) -> bool {
+        matches!(
+            self.data.kind,
+            EffectKind::Graphics(_, EffectGraphics::Text { .. })
+        )
     }
 }
 
