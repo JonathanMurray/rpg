@@ -1346,6 +1346,8 @@ pub fn draw_tiny_font(text: &str, x: f32, y: f32, color: TinyFontColor) {
             13
         } else if ch == 'd' {
             14
+        } else if ch == '%' {
+            15
         } else {
             15
         };

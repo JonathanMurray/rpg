@@ -289,8 +289,8 @@
     {
       "type_": "Bob",
       "pos": [
-        16,
-        19
+        19,
+        22
       ],
       "health": null,
       "main_hand": null,
@@ -298,10 +298,10 @@
       "name": null
     },
     {
-      "type_": "Ghoul2",
+      "type_": "Ogre",
       "pos": [
         13,
-        19
+        22
       ],
       "health": null,
       "main_hand": null,
@@ -309,10 +309,21 @@
       "name": null
     },
     {
-      "type_": "Ghoul2",
+      "type_": "Ghoul1",
       "pos": [
         16,
         22
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Clara",
+      "pos": [
+        16,
+        19
       ],
       "health": null,
       "main_hand": null,

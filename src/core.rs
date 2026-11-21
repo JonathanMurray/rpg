@@ -12,12 +12,13 @@ use const_format::{formatc, formatcp, ConstDebug};
 use indexmap::IndexMap;
 use macroquad::color::{Color, BLACK};
 use macroquad::texture::Texture2D;
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 
 use crate::action_button::ButtonAction;
 use crate::bot::BotBehaviour;
 use crate::core::AppliedEffect::GainedActionPoints;
-use crate::d20::{roll_d20_with_advantage, DiceRollBonus};
+use crate::d20::{self, probability_of_d20_reaching, roll_d20_with_advantage, DiceRollBonus};
 
 use crate::data::{quick_attack, PassiveSkill};
 use crate::game_ui_connection::{ActionOrSwitchTo, GameUserInterfaceConnection, QuitEvent};
@@ -152,15 +153,11 @@ impl CoreGame {
             let mut turn_ended = false;
 
             if let Some(action) = action {
-                let mut killed_by_action: HashMap<CharacterId, Position> = HashMap::new();
+                //let mut killed_by_action: HashMap<CharacterId, Position> = HashMap::new();
                 let action_outcome = self.perform_action(*action).await?;
 
                 if let ActionOutcome::AttackHit { victim_id, damage } = action_outcome {
                     let victim = self.characters.get(victim_id);
-
-                    if victim.is_dead() {
-                        killed_by_action.insert(victim.id(), victim.pos());
-                    }
 
                     let character = self.active_character();
                     let is_within_melee =
@@ -182,14 +179,6 @@ impl CoreGame {
                             self.perform_on_hit_reaction(victim_id, reaction).await;
                         }
                     }
-                } else if let ActionOutcome::AbilityHitEnemies { victim_ids } = action_outcome {
-                    for victim_id in victim_ids {
-                        let victim = self.characters.get(victim_id);
-
-                        if victim.is_dead() {
-                            killed_by_action.insert(victim.id(), victim.pos());
-                        }
-                    }
                 }
 
                 let active_char = self.active_character();
@@ -198,33 +187,6 @@ impl CoreGame {
                     if let Some(effect) = stance.on_exit_self_effect() {
                         self.perform_apply_effect(effect, active_char, stance.condition().name())
                             .await;
-                    }
-                }
-
-                if !killed_by_action.is_empty() {
-                    //let num_killed = killed_by_action.len() as u32;
-                    let active_char = self.active_character();
-                    if let Some((sta, ap)) = active_char.reaper_resource_gains() {
-                        // Defer until after death animations
-                        active_char.defer_effect("Reaper", ApplyEffect::GainStamina(sta));
-                        active_char.defer_effect("Reaper", ApplyEffect::GainActionPoints(ap));
-                    }
-
-                    if let Some((amount, cause)) = active_char.healing_on_kill() {
-                        active_char.defer_effect(cause, ApplyEffect::GainHealth(amount));
-                    }
-
-                    for char in self.characters.iter() {
-                        if char.has_condition(&Condition::StanceBerserk) {
-                            for (_ch_id, death_pos) in &killed_by_action {
-                                if are_entities_within_melee(char.pos(), *death_pos) {
-                                    char.defer_effect(
-                                        Condition::StanceBerserk.name(),
-                                        ApplyEffect::GainActionPoints(STANCE_BERSERK_AP_AMOUNT),
-                                    );
-                                }
-                            }
-                        }
                     }
                 }
             } else {
@@ -287,6 +249,8 @@ impl CoreGame {
                 self.active_character_id = self.characters.next_id();
             }
 
+            let mut killed_by_action = vec![];
+
             for ch in self.characters.iter() {
                 if ch.is_dead() {
                     println!(
@@ -299,8 +263,38 @@ impl CoreGame {
                     if ch.is_swamp_dweller() {
                         self.handle_swamp_dweller_left_poison(ch).await;
                     }
+
+                    killed_by_action.push((ch.id(), ch.pos()));
                 }
             }
+
+            if !killed_by_action.is_empty() {
+                //let num_killed = killed_by_action.len() as u32;
+                let active_char = self.active_character();
+                if let Some((sta, ap)) = active_char.reaper_resource_gains() {
+                    // Defer until after death animations
+                    active_char.defer_effect("Reaper", ApplyEffect::GainStamina(sta));
+                    active_char.defer_effect("Reaper", ApplyEffect::GainActionPoints(ap));
+                }
+
+                if let Some((amount, cause)) = active_char.healing_on_kill() {
+                    active_char.defer_effect(cause, ApplyEffect::GainHealth(amount));
+                }
+
+                for char in self.characters.iter() {
+                    if char.has_condition(&Condition::StanceBerserk) {
+                        for (_ch_id, death_pos) in &killed_by_action {
+                            if are_entities_within_melee(char.pos(), *death_pos) {
+                                char.defer_effect(
+                                    Condition::StanceBerserk.name(),
+                                    ApplyEffect::GainActionPoints(STANCE_BERSERK_AP_AMOUNT),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+
             let dead_character_ids = self.characters.remove_dead();
 
             if !dead_character_ids.is_empty() {
@@ -786,30 +780,38 @@ impl CoreGame {
                     })
                     .await;
 
-                    let prepared_roll = prepare_attack_roll(
+                    let prepared_roll = roll_for_attack(
                         attacker,
                         hand,
                         defender,
                         &enhancements,
                         0,
-                        &self.pathfind_grid,
+                        &AttackRollInput {
+                            predetermined_roll: None,
+                            pathfind_grid: &self.pathfind_grid,
+                        },
                     );
 
-                    let prediction = predict_attack(
-                        &self.pathfind_grid,
+                    let will_miss = predict_attack(
                         &self.characters,
                         attacker,
                         hand,
                         &enhancements,
                         defender,
                         None,
-                        Some(prepared_roll.unmodified_roll),
-                    );
+                        false,
+                        &AttackRollInput {
+                            predetermined_roll: Some(prepared_roll.result),
+                            pathfind_grid: &self.pathfind_grid,
+                        },
+                    )
+                    .highest_hit_type
+                        == HitType::Miss;
 
                     let mut reaction = None;
 
                     // Don't ask player for reaction if the attack will miss anyway
-                    if prediction.highest_hit_type != HitType::Miss {
+                    if !will_miss {
                         // TODO: Should not be able to react when flanked?
                         let defender_can_react_to_attack = !defender
                             .usable_on_attacked_reactions(is_within_melee, true)
@@ -823,7 +825,7 @@ impl CoreGame {
                                     self.active_character_id,
                                     target,
                                     target,
-                                    prepared_roll.unmodified_roll,
+                                    prepared_roll.clone(),
                                 )
                                 .await?;
                             if let Some(r) = r {
@@ -846,7 +848,7 @@ impl CoreGame {
                                             self.active_character_id,
                                             target,
                                             ch.id(),
-                                            prepared_roll.unmodified_roll,
+                                            prepared_roll.clone(),
                                         )
                                         .await?;
                                     if let Some(r) = r {
@@ -1289,13 +1291,16 @@ impl CoreGame {
         })
         .await;
 
-        let prepared_roll = prepare_attack_roll(
+        let prepared_roll = roll_for_attack(
             reactor,
             HandType::MainHand,
             target,
             &[],
             0,
-            &self.pathfind_grid,
+            &AttackRollInput {
+                predetermined_roll: None,
+                pathfind_grid: &self.pathfind_grid,
+            },
         );
 
         // opportunity attack
@@ -2482,13 +2487,16 @@ impl CoreGame {
                     .unwrap_roll_during_attack_advantage();
                 //caster.set_facing_toward(target.pos());
 
-                let prepared_roll = prepare_attack_roll(
+                let prepared_roll = roll_for_attack(
                     caster,
                     HandType::MainHand,
                     target,
                     &attack_enhancement_effects,
                     advantage,
-                    mode.pathfind_grid(),
+                    &AttackRollInput {
+                        predetermined_roll: mode.simulated_d20_and_damage_factor(),
+                        pathfind_grid: mode.pathfind_grid(),
+                    },
                 );
 
                 // Ability attack
@@ -2862,16 +2870,18 @@ impl CoreGame {
         mode: ActionPerformanceMode<'_>,
         ability_attack_effect: Option<&AbilityAttackEffect>,
     ) -> AttackedEvent {
-        let game = match mode {
-            ActionPerformanceMode::Real(core_game) => Some(core_game),
-            ActionPerformanceMode::SimulatedRoll(..) => None,
-        };
+        let game = mode.real_game();
 
         let mut detail_lines = vec![];
 
         let attack_bonus = prepared_roll.attack_bonus;
         let attack_bonus_contributors = &prepared_roll.contributors;
-        let unmodified_roll = prepared_roll.unmodified_roll;
+
+        let roll = mode
+            .simulated_d20_and_damage_factor()
+            .unwrap_or(prepared_roll.result);
+
+        let unmodified_d20 = roll.d20;
 
         let mut roll_advantage_reasons = vec![];
 
@@ -2940,6 +2950,93 @@ impl CoreGame {
             });
         }
 
+        let effective_evasion = base_evasion + total_bonus_evasion;
+        // TODO log info about attack bonus
+        let attack_roll_bonus = attack_modifier + attack_bonus.flat_amount;
+
+        let diff = attack_roll_bonus - effective_evasion as i32;
+
+        if game.is_some() {
+            if total_bonus_evasion > 0 {
+                detail_lines.push(format!(
+                    "|<evasion>| Evasion: {} {} = |<value>{}|",
+                    base_evasion, evasion_str, effective_evasion
+                ));
+            }
+
+            detail_lines.push(format!(
+                "{} (|<red_dice>| Attack)| - {} (|<evasion>| Evasion) = |<value>{}|",
+                attack_roll_bonus, effective_evasion, diff,
+            ));
+        }
+
+        let flanking = is_target_flanked(attacker.pos(), defender);
+
+        let base_crit_threshold = (18 - diff).max(0).min(21) as u32;
+        let base_miss_threshold = (0 - diff).max(0).min(20) as u32;
+
+        let mut crit_threshold = base_crit_threshold;
+        if flanking {
+            let amount = 4;
+            crit_threshold -= amount;
+            if game.is_some() {
+                detail_lines.push(format!(
+                    "+20% crit chance |<faded>(|<keyword>Flanked|<faded>)|",
+                ));
+            }
+        }
+        if attacker.has_condition(&Condition::Bloodlust) {
+            let amount = 4;
+            crit_threshold -= amount;
+            if game.is_some() {
+                detail_lines.push(format!(
+                    "- 20% crit chance |<faded>(|<condition>{:?}|<faded>)|",
+                    Condition::Bloodlust
+                ));
+            }
+        }
+
+        let mut miss_threshold = base_miss_threshold;
+        let mut potential_miss_reasons = vec![];
+        if defender.has_condition(&Condition::StanceWind) {
+            let amount = 5;
+            miss_threshold += amount;
+            potential_miss_reasons
+                .push(format!("|<status>{:?}|", Condition::StanceWind.status_id()));
+            if game.is_some() {
+                detail_lines.push(format!(
+                    "+25% miss chance |<faded>(|<condition>{:?}|<faded>)|",
+                    Condition::StanceWind
+                ));
+            }
+        }
+        if attacker.has_condition(&Condition::Blinded) {
+            let amount = 4;
+            miss_threshold += amount;
+            potential_miss_reasons.push(format!("|<status>{:?}|", Condition::Blinded.status_id()));
+            if game.is_some() {
+                detail_lines.push(format!(
+                    "+20% miss chance |<faded>(|<condition>{:?}|<faded>)|",
+                    Condition::Blinded
+                ));
+            }
+        }
+
+        let bonus_with_adv = DiceRollBonus {
+            advantage: attack_bonus.advantage,
+            // Don't use attack_bonus.flat_amount here. We care about the _unmodified_ dice roll
+            flat_amount: 0,
+        };
+        let crit_perc =
+            (probability_of_d20_reaching(crit_threshold, bonus_with_adv) * 100.0).round() as u32;
+        let miss_perc = ((1.0 - probability_of_d20_reaching(miss_threshold + 1, bonus_with_adv))
+            * 100.0)
+            .round() as u32;
+        dbg!(base_miss_threshold, miss_perc);
+
+        detail_lines.push(format!("  Crit chance: |<value>{}%|", crit_perc as u32));
+        detail_lines.push(format!("  Miss chance: |<value>{}%|", miss_perc as u32));
+
         if let Some(game) = game {
             if !roll_advantage_reasons.is_empty() {
                 detail_lines.push(roll_description(
@@ -2948,22 +3045,11 @@ impl CoreGame {
                 ));
             }
 
-            if total_bonus_evasion > 0 {
-                detail_lines.push(format!(
-                    "|<evasion>| Evasion: {} {} = |<value>{}|",
-                    base_evasion,
-                    evasion_str,
-                    base_evasion + total_bonus_evasion
-                ));
-            }
-
-            detail_lines.push(format!("Rolled: |<value>{}|", unmodified_roll));
+            detail_lines.push(format!("Rolled: |<value>{}|", unmodified_d20));
         }
 
-        let attack_roll_bonus = attack_modifier + attack_bonus.flat_amount;
-
-        let roll_result = unmodified_roll as i32 + attack_roll_bonus;
-        let final_result = roll_result - base_evasion as i32;
+        let roll_result = unmodified_d20 as i32 + attack_roll_bonus;
+        //let final_result = roll_result - effective_evasion as i32;
 
         let mut armor_penetrators = vec![];
 
@@ -2998,26 +3084,8 @@ impl CoreGame {
             armor_str.push_str(&format!(" -{} |<faded>({})|", penetration, label));
         }
 
-        if game.is_some() {
-            // TODO: Include details here about where this attack bonus comes from
-            let attack_bonus_str = if attack_bonus.flat_amount != 0 {
-                format!("({}) ", plus_minus(attack_bonus.flat_amount))
-            } else {
-                "".to_string()
-            };
-
-            detail_lines.push(format!(
-                "{} {} (|<red_dice>|<stat>Attack|)| {}-{} (|<evasion>|Evasion) = |<value>{}|",
-                unmodified_roll,
-                plus_minus(attack_modifier),
-                attack_bonus_str,
-                base_evasion + total_bonus_evasion,
-                final_result,
-            ));
-        }
-
         let weapon = attacker.weapon(hand_type).unwrap();
-        let flanking = is_target_flanked(attacker.pos(), defender);
+
         let mut outcome = {
             let mut dmg_weapon_override = None;
             let mut dmg_str = "  |<sword>| Damage: ".to_string();
@@ -3031,8 +3099,17 @@ impl CoreGame {
                 dmg_calculation = dmg as i32;
                 dmg_str.push_str(&dmg.to_string());
             } else {
-                dmg_calculation = weapon.damage as i32;
-                dmg_str.push_str(&format!("{}", dmg_calculation));
+                let min_dmg = weapon.damage.min as i32;
+                let potential_dmg_bonus = weapon.damage.max as i32 - min_dmg;
+                let dmg_bonus = (roll.damage_factor.min(0.999) * (potential_dmg_bonus + 1) as f32)
+                    .floor() as i32;
+                dmg_calculation = min_dmg + dmg_bonus;
+                dmg_str.push_str(&format!(
+                    "|<value>{}| ({}-{})",
+                    dmg_calculation,
+                    min_dmg,
+                    min_dmg + potential_dmg_bonus
+                ));
                 //dmg_str.push_str(&format!("{} |<faded>({})|", dmg_calculation, weapon.name));
             }
 
@@ -3082,71 +3159,14 @@ impl CoreGame {
                 dmg_calculation += bonus as i32;
             }
 
-            //  <=5: weak
-            // 6-15: regular
-            // >=16: strong
-            let mut crit_threshold = 20;
-            if flanking {
-                let amount = 4;
-                crit_threshold -= amount;
-                if game.is_some() {
-                    detail_lines.push(format!(
-                        "Crit threshold lowered by {} |<faded>(|<keyword>Flanked|<faded>)|",
-                        amount,
-                    ));
-                }
-            }
-            if attacker.has_condition(&Condition::Bloodlust) {
-                let amount = 4;
-                crit_threshold -= amount;
-                if game.is_some() {
-                    detail_lines.push(format!(
-                        "Crit threshold lowered by {} |<faded>(|<condition>{:?}|<faded>)|",
-                        amount,
-                        Condition::Bloodlust
-                    ));
-                }
-            }
-
-            let mut miss_threshold = 1;
-            let mut potential_miss_reasons = vec![];
-            if defender.has_condition(&Condition::StanceWind) {
-                let amount = 5;
-                miss_threshold += amount;
-                potential_miss_reasons
-                    .push(format!("|<status>{:?}|", Condition::StanceWind.status_id()));
-                if game.is_some() {
-                    detail_lines.push(format!(
-                        "Miss threshold increased by {} |<faded>(|<condition>{:?}|<faded>)|",
-                        amount,
-                        Condition::StanceWind
-                    ));
-                }
-            }
-            if attacker.has_condition(&Condition::Blinded) {
-                let amount = 4;
-                miss_threshold += amount;
-                potential_miss_reasons
-                    .push(format!("|<status>{:?}|", Condition::Blinded.status_id()));
-                if game.is_some() {
-                    detail_lines.push(format!(
-                        "Miss threshold increased by {} |<faded>(|<condition>{:?}|<faded>)|",
-                        amount,
-                        Condition::Blinded
-                    ));
-                }
-            }
-
-            let hit_type = if unmodified_roll <= miss_threshold {
-                HitType::Miss
-            } else if unmodified_roll >= crit_threshold {
-                HitType::Critical
-            } else if final_result <= 5 {
-                HitType::Weak
-            } else if final_result <= 15 {
+            let hit_type = if mode.force_regular_hit() {
                 HitType::Regular
+            } else if unmodified_d20 <= miss_threshold {
+                HitType::Miss
+            } else if unmodified_d20 >= crit_threshold {
+                HitType::Critical
             } else {
-                HitType::Strong
+                HitType::Regular
             };
 
             if matches!(hit_type, HitType::Strong | HitType::Critical)
@@ -3162,35 +3182,21 @@ impl CoreGame {
 
             match hit_type {
                 HitType::Miss => {
-                    let explanation = if !potential_miss_reasons.is_empty() {
-                        let reason = potential_miss_reasons.join(" ");
-                        format!(
-                            "|<faded>(rolled {} or lower, {}|<faded>)|",
-                            miss_threshold, reason
-                        )
-                    } else {
-                        "|<faded>(rolled 1)|".to_string()
-                    };
+                    let explanation = format!("|<faded>(rolled {} or lower)|", miss_threshold);
                     detail_lines.push(format!("Miss! {}", explanation));
                 }
-                HitType::Weak => {
-                    detail_lines.push("  Weak hit |<weak_hit>| |<faded>(5 or lower)|".to_string());
-                }
                 HitType::Regular => {
-                    detail_lines.push("  Hit |<faded>(6-15)|".to_string());
-                }
-                HitType::Strong => {
-                    detail_lines
-                        .push("  Strong hit |<strong_hit>| |<faded>(16 or higher)|".to_string());
+                    detail_lines.push(format!(
+                        "  Hit |<faded>({}-{})|",
+                        miss_threshold + 1,
+                        crit_threshold - 1
+                    ));
                 }
                 HitType::Critical => {
-                    let explanation = if crit_threshold < 20 {
-                        format!("|<faded>(rolled {} or higher)", crit_threshold)
-                    } else {
-                        "|<faded>(rolled 20)|".to_string()
-                    };
+                    let explanation = format!("|<faded>(rolled {} or higher)", crit_threshold);
                     detail_lines.push(format!("  Critical Hit |<critical_hit>| {}", explanation));
                 }
+                _ => unreachable!("weak/strong hit is deprecated"),
             }
 
             if hit_type == HitType::Miss {
@@ -3538,6 +3544,8 @@ impl CoreGame {
             detail_lines,
             circle_outcome,
             effective_armor_value: armor_value,
+            crit_prob_perc: crit_perc,
+            miss_prob_perc: miss_perc,
             extra_sound,
         }
     }
@@ -3995,38 +4003,64 @@ pub enum MovementType {
     Dash,
 }
 
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct RollResult {
+    pub d20: u32,
+    pub damage_factor: f32,
+}
+
+impl RollResult {
+    fn new(d20: u32, damage_factor: f32) -> Self {
+        Self { d20, damage_factor }
+    }
+}
+
 #[derive(Copy, Clone)]
-enum ActionPerformanceMode<'a> {
+pub enum ActionPerformanceMode<'a> {
     Real(&'a CoreGame),
-    SimulatedRoll(u32, &'a PathfindGrid, &'a Characters),
+    SimulatedRoll {
+        pathfind_grid: &'a PathfindGrid,
+        characters: &'a Characters,
+        force_regular_hit: bool,
+        simulated_roll: RollResult,
+    },
 }
 
 impl ActionPerformanceMode<'_> {
     fn pathfind_grid(&self) -> &PathfindGrid {
         match self {
             ActionPerformanceMode::Real(core_game) => &core_game.pathfind_grid,
-            ActionPerformanceMode::SimulatedRoll(_, pathfind_grid, _) => &pathfind_grid,
+            ActionPerformanceMode::SimulatedRoll { pathfind_grid, .. } => &pathfind_grid,
         }
     }
 
     fn characters(&self) -> &Characters {
         match self {
             ActionPerformanceMode::Real(core_game) => &core_game.characters,
-            ActionPerformanceMode::SimulatedRoll(_, _, characters) => characters,
+            ActionPerformanceMode::SimulatedRoll { characters, .. } => characters,
         }
     }
 
-    fn simulated_roll(&self) -> Option<u32> {
+    fn simulated_d20_and_damage_factor(&self) -> Option<RollResult> {
         match self {
             ActionPerformanceMode::Real(..) => None,
-            ActionPerformanceMode::SimulatedRoll(roll, _, _) => Some(*roll),
+            ActionPerformanceMode::SimulatedRoll { simulated_roll, .. } => Some(*simulated_roll),
         }
     }
 
     fn real_game(&self) -> Option<&CoreGame> {
         match self {
             ActionPerformanceMode::Real(core_game) => Some(*core_game),
-            ActionPerformanceMode::SimulatedRoll(..) => None,
+            ActionPerformanceMode::SimulatedRoll { .. } => None,
+        }
+    }
+
+    fn force_regular_hit(&self) -> bool {
+        match self {
+            ActionPerformanceMode::Real(..) => false,
+            ActionPerformanceMode::SimulatedRoll {
+                force_regular_hit, ..
+            } => *force_regular_hit,
         }
     }
 }
@@ -4039,6 +4073,8 @@ pub struct AttackPrediction {
     pub area_targets: Vec<(CharacterId, Option<DamageInterval>)>,
     pub expected_roll_outcome: f32,
     pub effective_armor_value: u32,
+    pub crit_prob_perc: u32,
+    pub miss_prob_perc: u32,
     highest_hit_type: HitType,
 }
 
@@ -4054,10 +4090,16 @@ pub struct TargetPrediction {
     pub details: Vec<(&'static str, Goodness)>,
     pub expected_roll_outcome: Option<f32>,
     pub effective_armor_value: Option<u32>,
+    pub crit_prob_perc: Option<u32>,
+    pub miss_prob_perc: Option<u32>,
 }
 
 impl From<AttackPrediction> for TargetPrediction {
     fn from(value: AttackPrediction) -> Self {
+        assert!(
+            value.min_damage <= value.max_damage,
+            "Invalid dmg interval: {value:?}"
+        );
         Self {
             damage: Some(DamageInterval {
                 dmg_type: DamageType::Regular,
@@ -4068,6 +4110,8 @@ impl From<AttackPrediction> for TargetPrediction {
             details: value.details,
             expected_roll_outcome: Some(value.expected_roll_outcome),
             effective_armor_value: Some(value.effective_armor_value),
+            crit_prob_perc: Some(value.crit_prob_perc),
+            miss_prob_perc: Some(value.miss_prob_perc),
         }
     }
 }
@@ -4117,17 +4161,22 @@ pub fn predict_ability(
     // Exclude natural miss and natural crit in prediction
 
     // TODO: instead of rolling 2 and 19 to avoid miss/crit, pass in some config to perform_ability (or perform_attack) to ignore miss/crit.
-    for unmodified_roll in [2, 19] {
+    for simulated_roll in [RollResult::new(2, 0.0), RollResult::new(19, 1.0)] {
         let event = &pollster::FutureExt::block_on(CoreGame::perform_ability(
             caster,
             ability,
             enhancements,
             selected_target,
-            ActionPerformanceMode::SimulatedRoll(unmodified_roll, pathfind_grid, characters),
+            ActionPerformanceMode::SimulatedRoll {
+                pathfind_grid,
+                characters,
+                force_regular_hit: false,
+                simulated_roll,
+            },
         ))[0];
 
         for (target_id, result) in event.affected_targets() {
-            if unmodified_roll == 2 {
+            if simulated_roll.d20 == 2 {
                 let mut details: Vec<(&'static str, Goodness)> = vec![];
 
                 if let Some(roll) = ability.roll {
@@ -4189,9 +4238,11 @@ pub fn predict_ability(
                         details,
                         expected_roll_outcome,
                         effective_armor_value: None,
+                        crit_prob_perc: result.crit_miss_prob_perc.map(|(crit, _miss)| crit),
+                        miss_prob_perc: result.crit_miss_prob_perc.map(|(_crit, miss)| miss),
                     },
                 );
-            } else if unmodified_roll == 19 {
+            } else if simulated_roll.d20 == 19 {
                 if let Some((dmg_amount, dmg_type)) = result.damage {
                     let target_prediction = targets.get_mut(&target_id).unwrap();
 
@@ -4216,26 +4267,20 @@ pub fn predict_ability(
 }
 
 pub fn predict_attack(
-    pathfind_grid: &PathfindGrid,
     characters: &Characters,
     attacker: &Rc<Character>,
     hand_type: HandType,
     enhancements: &[(&'static str, AttackEnhancementEffect)],
     defender: &Rc<Character>,
     reaction: Option<(CharacterId, OnAttackedReaction)>,
-    predetermined_roll: Option<u32>,
+    force_regular_hit: bool,
+    roll_input: &AttackRollInput,
 ) -> AttackPrediction {
     let mut min_dmg = None;
     let mut max_dmg = 0;
 
-    let mut prepared_roll = prepare_attack_roll(
-        attacker,
-        hand_type,
-        defender,
-        enhancements,
-        0,
-        pathfind_grid,
-    );
+    let mut prepared_roll =
+        roll_for_attack(attacker, hand_type, defender, enhancements, 0, roll_input);
 
     let mut details = vec![];
     for (label, contributor) in &prepared_roll.contributors {
@@ -4247,15 +4292,15 @@ pub fn predict_attack(
     let mut effective_armor_value = None;
 
     let mut highest_hit_type = HitType::Miss;
+    let mut crit_prob_perc = None;
+    let mut miss_prob_perc = None;
 
-    // TODO: The average doesn't account for advantage!
-    // TODO: This could be expensive if we are performing non-negligible calculations in perform_attack
-    // (like checking wall collisions for ranged attacks?)
-    // Exclude natural miss and natural crit in prediction
-    let interval = predetermined_roll.map(|r| r..=r).unwrap_or(2..=19);
-    for unmodified_roll in interval {
-        dbg!(unmodified_roll);
-        prepared_roll.unmodified_roll = unmodified_roll;
+    let simulated_rolls = roll_input
+        .predetermined_roll
+        .map(|r| vec![r])
+        .unwrap_or(vec![RollResult::new(2, 0.0), RollResult::new(19, 1.0)]);
+    for simulated_roll in simulated_rolls.iter().copied() {
+        prepared_roll.result = simulated_roll;
         let event = pollster::FutureExt::block_on(CoreGame::perform_attack(
             attacker,
             hand_type,
@@ -4267,11 +4312,18 @@ pub fn predict_attack(
             // TODO: very messy design right now, where we're passing in both a SimulatedRoll but also a prepared_roll.
             // The prepared_roll was introduced into the design to allow us to know the roll before entering
             // perform_attack when asking player to pick an OnAttackedReaction.
-            ActionPerformanceMode::SimulatedRoll(unmodified_roll, pathfind_grid, characters),
+            ActionPerformanceMode::SimulatedRoll {
+                pathfind_grid: roll_input.pathfind_grid,
+                characters,
+                force_regular_hit,
+                simulated_roll,
+            },
             None,
         ));
 
         effective_armor_value = Some(event.effective_armor_value);
+        crit_prob_perc = Some(event.crit_prob_perc);
+        miss_prob_perc = Some(event.miss_prob_perc);
 
         let AttackOutcome {
             damage, hit_type, ..
@@ -4312,6 +4364,8 @@ pub fn predict_attack(
         area_targets,
         expected_roll_outcome,
         effective_armor_value: effective_armor_value.unwrap(),
+        crit_prob_perc: crit_prob_perc.unwrap(),
+        miss_prob_perc: miss_prob_perc.unwrap(),
         highest_hit_type,
     }
 }
@@ -4400,7 +4454,8 @@ impl RollInstruction {
         }
 
         let unmodified_roll = mode
-            .simulated_roll()
+            .simulated_d20_and_damage_factor()
+            .map(|r| r.d20)
             .unwrap_or(roll_d20_with_advantage(advantage));
         let result = unmodified_roll as i32 + flat_bonus;
 
@@ -4694,6 +4749,7 @@ impl AbilityResolvedEvent {
                 TargetResult {
                     damage: o.outcome.actual_damage(),
                     is_buff: o.outcome.is_entirely_positive(),
+                    crit_miss_prob_perc: o.outcome.crit_miss_prob_perc(),
                 },
             );
         }
@@ -4702,6 +4758,7 @@ impl AbilityResolvedEvent {
                 let entry = affected_targets.entry(o.target_id).or_insert(TargetResult {
                     damage: None,
                     is_buff: false,
+                    crit_miss_prob_perc: None,
                 });
                 entry.damage = match (entry.damage, o.outcome.actual_damage()) {
                     (None, None) => None,
@@ -4711,6 +4768,9 @@ impl AbilityResolvedEvent {
                 };
                 if o.outcome.is_entirely_positive() {
                     entry.is_buff = true;
+                }
+                if let Some(crit_miss_prob_perc) = o.outcome.crit_miss_prob_perc() {
+                    entry.crit_miss_prob_perc = Some(crit_miss_prob_perc);
                 }
             }
         }
@@ -4722,6 +4782,7 @@ impl AbilityResolvedEvent {
 struct TargetResult {
     damage: Option<(u32, DamageType)>,
     is_buff: bool,
+    crit_miss_prob_perc: Option<(u32, u32)>,
 }
 
 #[derive(Debug, Clone)]
@@ -4732,6 +4793,8 @@ pub struct AttackedEvent {
     pub detail_lines: Vec<String>,
     pub circle_outcome: Option<(&'static str, Range, Vec<DecoratedTargetOutcome>)>,
     effective_armor_value: u32,
+    crit_prob_perc: u32,
+    miss_prob_perc: u32,
     pub extra_sound: Option<SoundId>,
 }
 
@@ -4851,6 +4914,15 @@ impl AbilityTargetOutcome {
         match self {
             AbilityTargetOutcome::HitTarget { hit_type, .. } => *hit_type,
             AbilityTargetOutcome::AttackedEnemy(attacked_event) => attacked_event.outcome.hit_type,
+        }
+    }
+
+    pub fn crit_miss_prob_perc(&self) -> Option<(u32, u32)> {
+        match self {
+            AbilityTargetOutcome::HitTarget { .. } => None,
+            AbilityTargetOutcome::AttackedEnemy(attacked_event) => {
+                Some((attacked_event.crit_prob_perc, attacked_event.miss_prob_perc))
+            }
         }
     }
 
@@ -5401,12 +5473,12 @@ impl Condition {
         use Condition::*;
         match self {
             NaturesBlessing => formatc!(
-                "Deals |<value>+{dmg_bonus}| |<sword>| attack damage.\nThe next time you would take damage, |<condition>{cond:?}| is consumed and the damage is negated.", 
+                "You deal |<value>+{dmg_bonus}| |<sword>| attack damage.\nThe next time you would take damage, |<condition>{cond:?}| is consumed and the damage is negated.", 
                 dmg_bonus=NATURES_BLESSING_ATK_DMG_BONUS,
                 cond=Condition::NaturesBlessing
             ),
             Dazed => "|<value>-5| |<evasion>| Evasion.\n|<value>-5| |<red_dice>| |<stat>Attack|.",
-            Blinded => "The miss chance of attacks and certain abilities is increased to |<value>25%| (from |<value>5%|).\nAutomatically |<keyword>Flanked| when attacked.",
+            Blinded => "The miss chance of attacks and certain abilities is increased by |<value>25%|.\nAutomatically |<keyword>Flanked| when attacked.",
             Raging => "|<keyword>Advantage| on melee attacks (until end of turn).",
             Slowed => "|<value>-2| |<ap>| AP per turn.",
             Hastened => "|<value>+1| |<ap>| AP per turn.",
@@ -5425,7 +5497,7 @@ impl Condition {
             Dead => "This character is dead.",
             ReaperApCooldown => "Can not gain more resources from |<keyword>Reaper| this turn.",
             OneQuickDash => "Your next |<keyword>Dash| costs |<value>0| |<ap>| AP.",
-            OneFreeBlock => "Your next |<keyword>Block| is free.",
+            OneFreeBlock => "Your next |<reaction>| |<keyword>Block| is free.",
             BloodRage => "|<value>+25%| damage (passive skill).",
             CriticalCharge => "|<value>+3| |<blue_dice>| |<stat>Spell| (passive skill).",
             ThrillOfBattle => "|<value>+5| |<mixed_dice>| |<stat>Attack/Spell| (passive skill).",
@@ -5446,7 +5518,7 @@ impl Condition {
             StanceFury => formatc!("When you take attack damage, gain |<value>1| |<stamina>| stamina and |<value>1| |<condition>{:?}|.", Condition::EmpoweredAttack),
             StanceBulwark => formatcp!("|<value>+ {STANCE_BULWARK_TOUGHNESS_BONUS}| |<toughness>| Toughness.\n|<reaction>| |<keyword>Block| is free once per turn, and has unlimited uses.\nCannot move.",),
             StanceAggressive => formatcp!(
-                "|<keyword>Quick strike| is unlocked.\n|<keyword>Dash| costs |<value>0| |<ap>| AP once per turn.", 
+                "|<enhancement>| |<keyword>Quick strike| is unlocked.\n|<keyword>Dash| costs |<value>0| |<ap>| AP once per turn.", 
             ),
             StanceContemplation => formatcp!("Upon exiting this stance, gain |<value>{}| |<ap>| AP.", STANCE_CONTEMPLATION_AP_AMOUNT),
             StanceBerserk => formatcp!("When a character dies next to you, gain |<value>{}| |<ap>| AP.", STANCE_BERSERK_AP_AMOUNT),
@@ -5717,7 +5789,7 @@ impl Stance {
     }
 }
 
-const STANCE_BERSERK_AP_AMOUNT: u32 = 2;
+const STANCE_BERSERK_AP_AMOUNT: u32 = 3;
 const STANCE_CONTEMPLATION_AP_AMOUNT: u32 = 2;
 const STANCE_ACROBAT_MOVE_AMOUNT: u32 = 4;
 
@@ -6640,19 +6712,25 @@ impl AbilityTarget {
     }
 }
 
-struct PreparedAttackRoll {
-    attack_bonus: DiceRollBonus,
-    contributors: Vec<(&'static str, RollBonusContributor)>,
-    unmodified_roll: u32,
+#[derive(Debug, Clone, PartialEq)]
+pub struct PreparedAttackRoll {
+    pub attack_bonus: DiceRollBonus,
+    pub contributors: Vec<(&'static str, RollBonusContributor)>,
+    pub result: RollResult,
 }
 
-fn prepare_attack_roll(
+pub struct AttackRollInput<'a> {
+    pub predetermined_roll: Option<RollResult>,
+    pub pathfind_grid: &'a PathfindGrid,
+}
+
+fn roll_for_attack(
     attacker: &Character,
     hand: HandType,
     defender: &Character,
     enhancements: &[(&'static str, AttackEnhancementEffect)],
     ability_roll_advantage: i32,
-    pathfind_grid: &PathfindGrid,
+    roll_input: &AttackRollInput,
 ) -> PreparedAttackRoll {
     let (attack_bonus, contributors) = attack_roll_bonus(
         attacker,
@@ -6660,13 +6738,20 @@ fn prepare_attack_roll(
         defender,
         &enhancements,
         ability_roll_advantage,
-        &pathfind_grid,
+        roll_input.pathfind_grid,
     );
-    let unmodified_roll: u32 = roll_d20_with_advantage(attack_bonus.advantage);
+
+    let roll = roll_input.predetermined_roll.unwrap_or_else(|| {
+        RollResult::new(
+            roll_d20_with_advantage(attack_bonus.advantage),
+            rand::rng().random(),
+        )
+    });
+
     PreparedAttackRoll {
         attack_bonus,
         contributors,
-        unmodified_roll,
+        result: roll,
     }
 }
 
@@ -7775,15 +7860,10 @@ impl Character {
         self.update_player_encumbrance();
         self.action_points.current.set(ACTION_POINTS_PER_TURN);
         self.regain_full_free_movement();
+        self.abilities_on_cooldown.borrow_mut().clear();
         self.on_health_changed();
         self.on_new_round();
-
         self.set_current_game_time(0);
-        assert!(
-            self.current_game_time.get() == 0,
-            "{}",
-            self.current_game_time.get()
-        );
     }
 
     fn on_new_round(&self) {
@@ -9131,13 +9211,13 @@ impl<'a> DamageCalculator<'a> {
                     return 0;
                 }
                 HitType::Weak => {
-                    push(" -50% |<faded>(Weak)|".into());
-                    multiplicative_amount -= (dmg_calculation as f32 * 0.5).ceil() as i32;
+                    push(" -30% |<faded>(Weak)|".into());
+                    multiplicative_amount -= (dmg_calculation as f32 * 0.3).ceil() as i32;
                 }
                 HitType::Regular => {}
                 HitType::Strong => {
-                    push(" +50% (|<strong_hit>|)".into());
-                    multiplicative_amount += (dmg_calculation as f32 * 0.5).ceil() as i32;
+                    push(" +30% (|<strong_hit>|)".into());
+                    multiplicative_amount += (dmg_calculation as f32 * 0.3).ceil() as i32;
                 }
                 HitType::Critical => {
                     push(" +75% (|<critical_hit>|)".into());
@@ -9546,7 +9626,7 @@ pub struct Weapon {
     pub icon: EquipmentIconId,
     pub range: WeaponRange,
     pub action_point_cost: u32,
-    pub damage: u32,
+    pub damage: DamageRange,
     pub grip: WeaponGrip,
     pub attack_attribute: AttackAttribute,
     pub attack_enhancement: Option<AttackEnhancement>,
@@ -9557,6 +9637,24 @@ pub struct Weapon {
     pub on_damage: Option<AttackHitEffect>,
     pub on_kill_apply_self: Option<ApplyEffect>,
     pub weight: u32,
+}
+
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub struct DamageRange {
+    min: u32,
+    max: u32,
+}
+
+impl DamageRange {
+    pub const fn new(min: u32, max: u32) -> Self {
+        Self { min, max }
+    }
+}
+
+impl Display for DamageRange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_fmt(format_args!("{}-{}", self.min, self.max))
+    }
 }
 
 impl Weapon {
@@ -9578,7 +9676,7 @@ impl Weapon {
             icon: EquipmentIconId::Undefined,
             range: WeaponRange::Melee,
             action_point_cost: 3,
-            damage: 0,
+            damage: DamageRange::new(1, 2),
             grip: WeaponGrip::MainHand,
             attack_attribute: AttackAttribute::Strength,
             attack_enhancement: None,
@@ -9773,7 +9871,7 @@ impl From<Range> for f32 {
     }
 }
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq)]
 pub enum RollBonusContributor {
     Advantage(i32),
     FlatAmount(i32),

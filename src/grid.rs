@@ -80,7 +80,7 @@ use crate::{
         are_entities_within_melee, extend_to_range, line_visitor, oscillate, oscillate_loop,
         oscillate_plateau, oscillate_square, plus_minus, pos_f32, rgb, COL_BLUE, COL_BRIGHT,
         COL_ERROR, COL_GOLD, COL_GREEN_0, COL_GREEN_1, COL_GREEN_2, COL_GREEN_3, COL_LIGHT_BLUE,
-        COL_RED, COL_RED_BRIGHT, COL_RED_BRIGHTER,
+        COL_RED, COL_RED_BRIGHT, COL_RED_BRIGHTER, COL_TEXT_REGULAR,
     },
 };
 use crate::{
@@ -6205,29 +6205,23 @@ impl GameGrid {
                 "|<sword>|".to_string()
             };
 
+            let mut headers = vec![header];
+
             let x0 = health_x + health_w / 2.0;
             let y0 = health_y + health_h + 2.0;
 
-            let outcome_text;
-            let positive;
-            if let Some(expected) = preview.prediction.expected_roll_outcome {
-                positive = expected >= 10.5;
-                let expected_str = format!("{}", plus_minus((expected - 10.5).round() as i32),);
-                outcome_text = Some(expected_str);
-            } else {
-                positive = true;
-                outcome_text = None;
+            if let Some(crit_perc) = preview.prediction.crit_prob_perc {
+                if crit_perc > 0 {
+                    headers.push(format!("{}% |<faded>crit|", crit_perc));
+                }
+            }
+            if let Some(miss_perc) = preview.prediction.miss_prob_perc {
+                if miss_perc > 0 {
+                    headers.push(format!("{}% |<faded>miss|", miss_perc));
+                }
             }
 
-            draw_prediction(
-                (x0, y0),
-                &self.big_font,
-                &header,
-                &self.big_font,
-                &preview.prediction.details,
-                outcome_text,
-                positive,
-            );
+            draw_prediction((x0, y0), &headers, &preview.prediction.details);
         }
 
         for animation in &self.character_animations {
@@ -7888,13 +7882,12 @@ fn has_non_empty_movement_path(ui_state: &UiState) -> bool {
 
 pub fn draw_prediction(
     mid_pos: (f32, f32),
-    header_font: &Font,
-    header: &str,
-    details_font: &Font,
+    headers: &[String],
     details: &[(&'static str, Goodness)],
-    outcome_text: Option<String>,
-    positive: bool,
 ) {
+    let header_font = BIG_FONT.get().unwrap();
+    let details_font = BIG_FONT.get().unwrap();
+
     let (xmid, y) = mid_pos;
 
     let header_font_size = 12;
@@ -7902,21 +7895,26 @@ pub fn draw_prediction(
     let header_params = TextParams {
         font: Some(header_font),
         font_size: header_font_size,
-        color: WHITE,
+        color: COL_TEXT_REGULAR,
         ..Default::default()
     };
 
     let vert_margin = 2.0;
     let detail_hor_margin = 2.0;
-    let header_pad = 5.0; //2.0;
+    let header_pad = 2.0; //2.0;
     let detail_pad = 2.0;
 
-    let header_dim = measure_text_with_font_tags(header, Some(header_font), header_font_size, 1.0);
-    let header_w = header_dim.width + header_pad * 2.0;
-    let mut header_h = 0.0;
-    if header_dim.height.is_finite() {
-        header_h = header_dim.offset_y + header_pad * 2.0;
+    let header_line_h = 18.0;
+
+    let mut header_w: f32 = 0.0;
+    let mut measured_headers = vec![];
+    for header in headers {
+        let dim = measure_text_with_font_tags(header, Some(header_font), header_font_size, 1.0);
+        measured_headers.push((header, dim.width));
+        header_w = header_w.max(dim.width);
     }
+    //header_w += header_pad * 2.0;
+    let header_h = headers.len() as f32 * header_line_h + header_pad * 2.0;
 
     let mut details_w = 0.0;
     let mut details_max_offset = 0.0;
@@ -7943,55 +7941,22 @@ pub fn draw_prediction(
         details_w += (details.len() - 1) as f32 * detail_hor_margin;
     }
 
-    let outcome_w = outcome_text
-        .as_ref()
-        .map(|s| measure_tiny_font(s).0)
-        .unwrap_or(0.0);
-
-    let outcome_margin = 3.0;
-
-    let mut x0 = xmid - (header_w + outcome_margin + outcome_w) / 2.0;
+    let mut x0 = xmid - (header_w) / 2.0;
     let mut y0 = y; // - h;
 
-    let header_y = y0 + header_pad + header_dim.offset_y;
-
-    let total_w = header_w + outcome_margin * 2.0 + outcome_w;
-
+    let total_w = header_w + header_pad * 2.0;
     draw_rectangle(x0, y0, total_w, header_h, Color::new(0.0, 0.0, 0.0, 0.8));
 
-    draw_text_with_font_tags(
-        header,
-        x0 + header_pad,
-        header_y,
-        header_params.clone(),
-        true,
-    );
+    y0 += header_pad - 3.0;
 
-    if let Some(s) = &outcome_text {
-        let outcome_x = x0 + header_w + outcome_margin;
+    for (header, w) in measured_headers {
+        let params = header_params.clone();
 
-        // Draw a faded dice symbol behind the text
-        let dice_text = "<mixed_dice>";
-        let dice_dim = measure_text_with_font_tags(dice_text, None, 16, 1.0);
-        let dice_x = outcome_x + outcome_w / 2.0 - dice_dim.width / 2.0;
-        draw_text_with_font_tags(dice_text, dice_x, header_y, Default::default(), true);
-        draw_rectangle(
-            dice_x,
-            y0,
-            dice_dim.width,
-            header_h,
-            Color::new(0.0, 0.0, 0.0, 0.5),
-        );
-
-        let color = if positive {
-            TinyFontColor::Green
-        } else {
-            TinyFontColor::Red
-        };
-        draw_tiny_font(s, outcome_x, header_y - 1.0, color);
+        draw_text_with_font_tags(header, xmid - w / 2.0, y0 + header_line_h, params, true);
+        y0 += header_line_h;
     }
 
-    y0 += header_dim.offset_y + header_pad * 2.0 + vert_margin;
+    y0 += header_pad + vert_margin;
 
     x0 = xmid - details_w / 2.0;
 

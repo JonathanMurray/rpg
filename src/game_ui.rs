@@ -31,15 +31,17 @@ use crate::{
     core::{
         distance_between, predict_ability, predict_attack, Ability, AbilityAnimation,
         AbilityAreaOutcome, AbilityEnhancement, AbilityId, AbilityResolvedEvent, AbilityRollType,
-        AbilityTarget, AbilityTargetOutcome, Action, ActionReach, ActionTarget, AppliedEffect,
-        ApplyCondition, ApplyEffect, AreaShape, AttackAction, AttackEnhancement,
-        AttackEnhancementEffect, AttackOutcome, AttackedEvent, BaseAction, Character,
-        CharacterFacing, CharacterId, Characters, CircleEffect, ConcreteCircle, Condition,
-        CoreGame, DamageInterval, DamageSource, DamageType, DecoratedTargetOutcome, GameEvent,
-        GameOverType, HandType, HitType, IncludeCircleEffects, MovedEvent, MovementType,
-        OnAttackedReaction, OnHitReaction, Position, TargetAcquisition, TargetPoint,
-        TargetPrediction, WeaponType, MOVE_COST_FACTOR_IN_LIQUID,
+        AbilityTarget, AbilityTargetOutcome, Action, ActionPerformanceMode, ActionReach,
+        ActionTarget, AppliedEffect, ApplyCondition, ApplyEffect, AreaShape, AttackAction,
+        AttackEnhancement, AttackEnhancementEffect, AttackOutcome, AttackRollInput, AttackedEvent,
+        BaseAction, Character, CharacterFacing, CharacterId, Characters, CircleEffect,
+        ConcreteCircle, Condition, CoreGame, DamageInterval, DamageSource, DamageType,
+        DecoratedTargetOutcome, GameEvent, GameOverType, HandType, HitType, IncludeCircleEffects,
+        MovedEvent, MovementType, OnAttackedReaction, OnHitReaction, Position, PreparedAttackRoll,
+        RollResult, TargetAcquisition, TargetPoint, TargetPrediction, WeaponType,
+        MOVE_COST_FACTOR_IN_LIQUID,
     },
+    d20,
     data::{inspire, KILL},
     drawing::draw_dashed_line_ex,
     equipment_ui::{EquipmentConsumption, EquipmentDrag},
@@ -85,7 +87,7 @@ pub enum UiState {
         attacker: CharacterId,
         defender: CharacterId,
         reactor: CharacterId,
-        unmodified_roll: u32,
+        prepared_roll: PreparedAttackRoll,
         selected: Option<OnAttackedReaction>,
     },
     ReactingToHit {
@@ -1176,14 +1178,17 @@ impl UserInterface {
                 let attacker = self.characters.get_rc(self.active_character_id);
 
                 let prediction = predict_attack(
-                    &self.game_grid.pathfind_grid,
                     &self.characters,
                     attacker,
                     attack.hand,
                     &selected_enhancement_effects,
                     target_char,
                     None,
-                    None,
+                    true,
+                    &AttackRollInput {
+                        predetermined_roll: None,
+                        pathfind_grid: &self.game_grid.pathfind_grid,
+                    },
                 );
 
                 self.game_grid.clear_target_effect_previews();
@@ -1193,11 +1198,14 @@ impl UserInterface {
                             character_id: *ch_id,
                             prediction: TargetPrediction {
                                 damage: *damage,
+                                // TODO
                                 is_buff: false,
                                 details: vec![],
                                 // TODO
                                 expected_roll_outcome: None,
                                 effective_armor_value: None,
+                                crit_prob_perc: None,
+                                miss_prob_perc: None,
                             },
                         });
                 }
@@ -1493,7 +1501,7 @@ impl UserInterface {
         let defender_char;
         let mut defender_reaction = None;
         let attack_hand = HandType::MainHand;
-        let mut predetermined_roll = None;
+        let mut prepared_attack_roll = None;
 
         self.game_grid.clear_target_effect_previews();
 
@@ -1502,14 +1510,14 @@ impl UserInterface {
                 attacker,
                 defender,
                 reactor,
-                unmodified_roll,
+                prepared_roll,
                 selected,
             } => {
                 attacker_char = self.characters.get_rc(*attacker);
                 defender_char = self.characters.get_rc(*defender);
                 defender_reaction = selected.map(|r| (*reactor, r));
-                dbg!(unmodified_roll);
-                predetermined_roll = Some(*unmodified_roll);
+                dbg!(prepared_roll);
+                prepared_attack_roll = Some(prepared_roll.clone());
             }
             UiState::ReactingToMovementAttackOpportunity {
                 reactor,
@@ -1544,16 +1552,33 @@ impl UserInterface {
             _ => unreachable!(),
         }
 
-        let prediction = TargetPrediction::from(predict_attack(
-            &self.game_grid.pathfind_grid,
+        let attack_roll_input = {
+            let mut d20_and_damage_factor = None;
+            if let Some(prepared) = &prepared_attack_roll {
+                d20_and_damage_factor = Some(prepared.result);
+            }
+            AttackRollInput {
+                predetermined_roll: d20_and_damage_factor,
+                pathfind_grid: &self.game_grid.pathfind_grid,
+            }
+        };
+
+        let mut prediction = TargetPrediction::from(predict_attack(
             &self.characters,
             attacker_char,
             attack_hand,
             &[],
             defender_char,
             defender_reaction,
-            predetermined_roll,
+            true,
+            &attack_roll_input,
         ));
+
+        if prepared_attack_roll.is_some() {
+            // If the outcome is already decided, showing % crit/miss chance is unnecessary and confusing.
+            prediction.crit_prob_perc = None;
+            prediction.miss_prob_perc = None;
+        }
 
         self.game_grid
             .set_target_effect_preview(TargetEffectPreview {

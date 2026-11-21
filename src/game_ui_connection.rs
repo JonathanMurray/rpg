@@ -13,7 +13,7 @@ use macroquad::{
     window::{clear_background, next_frame},
 };
 
-use crate::core::{GameEvent, Position};
+use crate::core::{GameEvent, Position, PreparedAttackRoll};
 
 use super::bot::bot_choose_action;
 use super::bot::{bot_choose_attack_reaction, bot_choose_hit_reaction};
@@ -43,7 +43,7 @@ enum MessageFromGame {
         attacker: CharacterId,
         defender: CharacterId,
         reactor: CharacterId,
-        unmodified_roll: u32,
+        prepared_roll: PreparedAttackRoll,
     },
     AwaitingChooseOnHitReaction {
         attacker: CharacterId,
@@ -118,7 +118,7 @@ impl GameUserInterfaceConnection {
         attacker: CharacterId,
         defender: CharacterId,
         reactor: CharacterId,
-        unmodified_roll: u32,
+        prepared_roll: PreparedAttackRoll,
     ) -> Result<Option<OnAttackedReaction>, QuitEvent> {
         match self
             .run_ui(
@@ -127,7 +127,7 @@ impl GameUserInterfaceConnection {
                     attacker,
                     defender,
                     reactor,
-                    unmodified_roll,
+                    prepared_roll,
                 },
             )
             .await?
@@ -252,7 +252,7 @@ impl _GameUserInterfaceConnection {
                 attacker,
                 defender,
                 reactor,
-                unmodified_roll,
+                prepared_roll,
             } => {
                 if players_turn {
                     // TODO
@@ -265,7 +265,7 @@ impl _GameUserInterfaceConnection {
                         attacker,
                         defender,
                         reactor,
-                        unmodified_roll,
+                        prepared_roll,
                         selected: None,
                     });
                 }

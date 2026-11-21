@@ -384,10 +384,12 @@ impl EquipmentSection {
             None
         };
 
+        /*
         let money_text = MoneyText {
             character: Rc::clone(character),
             font: simple_font.clone(),
         };
+         */
 
         let char_eq_column = Element::Container(Container {
             layout_dir: LayoutDirection::Vertical,
@@ -411,7 +413,8 @@ impl EquipmentSection {
                 ),
                 equipped_section,
                 Element::Empty(0.0, 2.0),
-                Element::Box(Box::new(money_text)),
+                // TODO
+                //Element::Box(Box::new(money_text)),
             ],
             ..Default::default()
         });

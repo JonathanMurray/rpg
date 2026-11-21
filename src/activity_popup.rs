@@ -744,7 +744,7 @@ impl ActivityPopup {
                 attacker: attacker_id,
                 defender: defender_id,
                 reactor: reactor_id,
-                unmodified_roll,
+                prepared_roll: attack_roll,
                 ..
             } => {
                 self.relevant_character_id = *reactor_id;
@@ -755,7 +755,7 @@ impl ActivityPopup {
                     "|<name>{}| is attacking |<name>{}|!",
                     attacker.name, defender.name
                 ));
-                lines.push(format!("They rolled a {}", unmodified_roll));
+                lines.push(format!("They rolled a {}", attack_roll.result.d20));
 
                 let reactor = self.characters.get_rc(*reactor_id);
 

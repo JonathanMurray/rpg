@@ -140,7 +140,7 @@ fn condition_info_str(info: &ConditionInfo) -> String {
     let mut s = info.name.to_string();
 
     if let Some(stacks) = info.stacks {
-        s.push_str(&format!(" x{stacks}"));
+        s.push_str(&format!(" |<value>x {stacks}|"));
     }
     if let Some(remaining_rounds) = info.remaining_rounds {
         let suffix = if remaining_rounds > 1 { "s" } else { "" };

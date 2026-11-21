@@ -573,7 +573,7 @@ pub fn make_starting_party() -> (Rc<Party>, Vec<Character>) {
     bob.learn_ability(&DASH);
     bob.learn_ability(shield_bash());
     bob.learn_ability_enhancement(&SHIELD_BASH_KNOCKBACK);
-    bob.learn_ability_enhancement(&DASH_MOMENTUM);
+    //bob.learn_ability_enhancement(&DASH_MOMENTUM);
     bob.try_gain_equipment(EquipmentEntry::Consumable(HEALTH_POTION));
 
     //bob.learn_ability(&CHANGE_STANCE);
@@ -631,6 +631,7 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
     test_fighter.learn_ability(&DASH);
     test_fighter.learn_ability_enhancement(&DASH_MOMENTUM);
     test_fighter.learn_attack_enhancement(*quick_attack());
+    test_fighter.learn_ability(&SWEEP_ATTACK);
     test_fighter.health.lose(10);
     test_fighter.try_gain_equipment(EquipmentEntry::Consumable(HEALTH_POTION));
     test_fighter.try_gain_equipment(EquipmentEntry::Consumable(TOXIC_GRENADE));

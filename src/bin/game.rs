@@ -257,10 +257,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                     ),
                     (
                         PlayerId::Bob,
-                        CharacterGrowth::of(
-                            vec![ButtonAction::Passive(PassiveSkill::Reaper)],
-                            vec![EquipmentEntry::Consumable(LIQUID_FIRE)],
-                        ),
+                        CharacterGrowth::of(vec![], vec![EquipmentEntry::Consumable(LIQUID_FIRE)]),
                     ),
                 ],
             ),

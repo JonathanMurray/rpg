@@ -42,7 +42,7 @@ fn roll_d20() -> u32 {
     result
 }
 
-#[derive(Default, Copy, Clone, Debug)]
+#[derive(Default, Copy, Clone, Debug, PartialEq)]
 pub struct DiceRollBonus {
     pub advantage: i32,
     pub flat_amount: i32,
