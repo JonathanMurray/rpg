@@ -23,7 +23,7 @@ use rpg::core::{Character, CharacterId, HandType, Party, SpriteVariant};
 
 use rpg::drawing::{draw_loading_text, draw_loading_text_progress};
 use rpg::game_ui::{draw_rectangle_lines2, UiState};
-use rpg::game_ui_connection::{QuitEvent, QUIT_WITH_ESCAPE};
+use rpg::game_ui_connection::{DebugEvent, QUIT_WITH_ESCAPE};
 use rpg::grid::{ControlPoint, GameGrid};
 use rpg::init_fight_map::GameInitState;
 use rpg::map_data::{create_character, create_game_grid, CharacterData, CharacterType, MapData};

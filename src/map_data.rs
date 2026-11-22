@@ -579,9 +579,6 @@ pub fn make_starting_party() -> (Rc<Party>, Vec<Character>) {
     //bob.learn_ability(&CHANGE_STANCE);
     //bob.learn_attack_enhancement(*quick_attack());
 
-    // TODO
-    bob.learn_ability(&KILL);
-
     let player_characters = vec![alice, bob];
 
     (party, player_characters)

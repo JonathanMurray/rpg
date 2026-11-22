@@ -358,10 +358,16 @@ async fn run_fight_loop(
     next_frame().await;
     next_frame().await;
     dbg!(get_time());
-    core_game
-        .run()
-        .await
-        .expect("'quit' is only implemented for Editor, as of yet");
+    let result = core_game.run().await;
+
+    match result {
+        Ok(()) => {
+            println!("player won, fair n' square")
+        }
+        Err(debug_event) => {
+            println!("player exited manually: {:?}", debug_event)
+        }
+    }
 }
 
 fn window_conf() -> Conf {

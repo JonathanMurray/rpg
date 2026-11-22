@@ -77,7 +77,10 @@ pub struct GameUserInterfaceConnection {
 }
 
 #[derive(Debug)]
-pub struct QuitEvent;
+pub enum DebugEvent {
+    Quit,
+    Win,
+}
 
 impl GameUserInterfaceConnection {
     pub fn uninitialized() -> Self {
@@ -96,12 +99,12 @@ impl GameUserInterfaceConnection {
         &self,
         game: &CoreGame,
         message: MessageFromGame,
-    ) -> Result<UiOutcome, QuitEvent> {
+    ) -> Result<UiOutcome, DebugEvent> {
         let inner_ref = self.inner.borrow_mut();
         inner_ref.as_ref().unwrap().run_ui(game, message).await
     }
 
-    pub async fn select_action(&self, game: &CoreGame) -> Result<ActionOrSwitchTo, QuitEvent> {
+    pub async fn select_action(&self, game: &CoreGame) -> Result<ActionOrSwitchTo, DebugEvent> {
         match self
             .run_ui(game, MessageFromGame::AwaitingChooseAction)
             .await?
@@ -119,7 +122,7 @@ impl GameUserInterfaceConnection {
         defender: CharacterId,
         reactor: CharacterId,
         prepared_roll: PreparedAttackRoll,
-    ) -> Result<Option<OnAttackedReaction>, QuitEvent> {
+    ) -> Result<Option<OnAttackedReaction>, DebugEvent> {
         match self
             .run_ui(
                 game,
@@ -144,7 +147,7 @@ impl GameUserInterfaceConnection {
         reactor: CharacterId,
         damage: u32,
         within_melee: bool,
-    ) -> Result<Option<OnHitReaction>, QuitEvent> {
+    ) -> Result<Option<OnHitReaction>, DebugEvent> {
         match self
             .run_ui(
                 game,
@@ -168,7 +171,7 @@ impl GameUserInterfaceConnection {
         reactor: CharacterId,
         target: CharacterId,
         movement: Vec<Position>,
-    ) -> Result<bool, QuitEvent> {
+    ) -> Result<bool, DebugEvent> {
         match self
             .run_ui(
                 game,
@@ -191,7 +194,7 @@ impl GameUserInterfaceConnection {
         reactor: CharacterId,
         attacker: CharacterId,
         victim: CharacterId,
-    ) -> Result<bool, QuitEvent> {
+    ) -> Result<bool, DebugEvent> {
         match self
             .run_ui(
                 game,
@@ -231,7 +234,7 @@ impl _GameUserInterfaceConnection {
         &self,
         game: &CoreGame,
         msg_from_game: MessageFromGame,
-    ) -> Result<UiOutcome, QuitEvent> {
+    ) -> Result<UiOutcome, DebugEvent> {
         let mut user_interface = self.user_interface.borrow_mut();
 
         let players_turn = game.is_players_turn();
@@ -348,7 +351,11 @@ impl _GameUserInterfaceConnection {
             }
 
             if is_key_pressed(KeyCode::Escape) && QUIT_WITH_ESCAPE.load(Ordering::SeqCst) {
-                return Err(QuitEvent);
+                return Err(DebugEvent::Quit);
+            }
+            if get_keys_pressed().contains(&KeyCode::Enter) {
+                // TODO
+                return Err(DebugEvent::Win);
             }
 
             let mut player_choice = user_interface.update(game, elapsed);

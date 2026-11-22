@@ -22,7 +22,7 @@ use crate::core::AppliedEffect::GainedActionPoints;
 use crate::d20::{self, probability_of_d20_reaching, roll_d20_with_advantage, DiceRollBonus};
 
 use crate::data::{quick_attack, PassiveSkill};
-use crate::game_ui_connection::{ActionOrSwitchTo, GameUserInterfaceConnection, QuitEvent};
+use crate::game_ui_connection::{ActionOrSwitchTo, DebugEvent, GameUserInterfaceConnection};
 use crate::grid::{ControlPoint, ParticleShape};
 use crate::init_fight_map::GameInitState;
 use crate::pathfind::{Collision, Occupation, PathfindGrid, Surface, SurfaceBrushSize};
@@ -77,7 +77,7 @@ impl CoreGame {
         }
     }
 
-    pub async fn run(mut self) -> Result<(), QuitEvent> {
+    pub async fn run(mut self) -> Result<(), DebugEvent> {
         //self.log("The battle begins").await;
         //self.log("~ ~ ~ ~ ~ ~ ~ ~").await;
 
@@ -412,7 +412,7 @@ impl CoreGame {
         }
     }
 
-    async fn perform_pushed_characters(&self) -> Result<(), QuitEvent> {
+    async fn perform_pushed_characters(&self) -> Result<(), DebugEvent> {
         // First collect everyone that is being pushed
         let mut pushed_chars: HashMap<CharacterId, PushVector> = Default::default();
         for ch in self.characters.iter() {
@@ -585,7 +585,7 @@ impl CoreGame {
         &self,
         character: &Character,
         vector: PushVector,
-    ) -> Result<PushOutcome, QuitEvent> {
+    ) -> Result<PushOutcome, DebugEvent> {
         let vector = vector.xy();
 
         let dx = vector.0.signum();
@@ -700,7 +700,7 @@ impl CoreGame {
         positions
     }
 
-    async fn perform_action(&mut self, action: Action) -> Result<ActionOutcome, QuitEvent> {
+    async fn perform_action(&mut self, action: Action) -> Result<ActionOutcome, DebugEvent> {
         match action {
             Action::Attack {
                 hand,
@@ -1122,7 +1122,7 @@ impl CoreGame {
     async fn animate_pending_moves(
         &self,
         moves: &[(CharacterId, Position, Position, MovementType)],
-    ) -> Result<(), QuitEvent> {
+    ) -> Result<(), DebugEvent> {
         let mut moved_events = vec![];
         for (ch_id, from, to, movement_type) in moves.iter().copied() {
             moved_events.push(MovedEvent {
@@ -1154,7 +1154,7 @@ impl CoreGame {
         character_id: CharacterId,
         mut positions: Vec<Position>,
         movement_type: MovementType,
-    ) -> Result<(), QuitEvent> {
+    ) -> Result<(), DebugEvent> {
         let character = self.characters.get_rc(character_id);
         //dbg!(("perform movement: {:?}", &positions));
         let start_position = positions.remove(0);
@@ -2394,6 +2394,7 @@ impl CoreGame {
                             Box::new(AbilityTargetOutcome::HitTarget {
                                 applied_effects,
                                 hit_type: HitType::Regular,
+                                crit_miss_chance: None,
                             }),
                         ));
                     }
@@ -2538,40 +2539,46 @@ impl CoreGame {
         let real_game = mode.real_game();
 
         let mut roll_result = None;
+        let mut crit_miss_chance = None;
+        let hit_type;
 
-        let hit_type = match spell_target_effect.defense_type {
+        match spell_target_effect.defense_type {
             Some(defense_type) => {
                 let roll_instruction = roll_instruction.expect("defense requires roll");
                 let (result, advantage, advantage_reasons, diff) =
                     roll_instruction.execute(mode, caster, target, defense_type, detail_lines);
                 roll_result = Some(result);
-                if mode.force_regular_hit() {
+
+                // TODO: some abilities use attack modifier!
+                let uses_attack_modifier = false;
+                let targets_evasion = matches!(defense_type, DefenseType::Evasion);
+                let crit_miss = calculate_crit_miss_chance(
+                    caster,
+                    target,
+                    uses_attack_modifier,
+                    targets_evasion,
+                    advantage,
+                    diff,
+                    Some(detail_lines),
+                );
+                crit_miss_chance = Some(crit_miss);
+
+                if real_game.is_some() {
+                    if !advantage_reasons.is_empty() {
+                        detail_lines.push(roll_description(advantage, &advantage_reasons));
+                    }
+                    detail_lines.push(format!("Rolled: |<value>{}|", result.d20));
+                }
+
+                hit_type = if mode.force_regular_hit() {
                     HitType::Regular
                 } else {
-                    // TODO: some abilities use attack modifier!
-                    let uses_attack_modifier = false;
-                    let targets_evasion = matches!(defense_type, DefenseType::Evasion);
-                    let crit_miss_chance = calculate_crit_miss_chance(
-                        caster,
-                        target,
-                        uses_attack_modifier,
-                        targets_evasion,
-                        advantage,
-                        diff,
-                        Some(detail_lines),
-                    );
-
-                    if real_game.is_some() {
-                        if !advantage_reasons.is_empty() {
-                            detail_lines.push(roll_description(advantage, &advantage_reasons));
-                        }
-                        detail_lines.push(format!("Rolled: |<value>{}|", result.d20));
-                    }
-
-                    crit_miss_chance.resolve_hit_type(result.d20, detail_lines)
-                }
+                    crit_miss.resolve_hit_type(result.d20, detail_lines)
+                };
             }
-            None => HitType::Regular,
+            None => {
+                hit_type = HitType::Regular;
+            }
         };
 
         let mut applied_effects = vec![];
@@ -2736,6 +2743,7 @@ impl CoreGame {
         AbilityTargetOutcome::HitTarget {
             hit_type,
             applied_effects,
+            crit_miss_chance,
         }
     }
 
@@ -4190,12 +4198,8 @@ pub fn predict_ability(
     selected_target: &ActionTarget,
 ) -> AbilityPrediction {
     let mut targets: HashMap<CharacterId, TargetPrediction> = Default::default();
-    // PERFORMANCE NOTE: This is very inefficient. A single frame can take > 100ms due to calling this. Luckily, prediction happens infrequently
-    // and there's currently not much animation in the game that is noticeably affected.
-    // Exclude natural miss and natural crit in prediction
 
-    // TODO: instead of rolling 2 and 19 to avoid miss/crit, pass in some config to perform_ability (or perform_attack) to ignore miss/crit.
-    for simulated_roll in [RollResult::new(2, 0.0), RollResult::new(19, 1.0)] {
+    for simulated_roll in [RollResult::new(1, 0.0), RollResult::new(20, 1.0)] {
         let event = &pollster::FutureExt::block_on(CoreGame::perform_ability(
             caster,
             ability,
@@ -4204,13 +4208,13 @@ pub fn predict_ability(
             ActionPerformanceMode::SimulatedRoll {
                 pathfind_grid,
                 characters,
-                force_regular_hit: false,
+                force_regular_hit: true,
                 simulated_roll,
             },
         ))[0];
 
         for (target_id, result) in event.affected_targets() {
-            if simulated_roll.d20 == 2 {
+            if simulated_roll.d20 == 1 {
                 let mut details: Vec<(&'static str, Goodness)> = vec![];
 
                 // TODO: Extract this to one single function that also considers positioning,
@@ -4279,7 +4283,7 @@ pub fn predict_ability(
                         crit_miss_chance: result.crit_miss_chance,
                     },
                 );
-            } else if simulated_roll.d20 == 19 {
+            } else {
                 if let Some((dmg_amount, dmg_type)) = result.damage {
                     let target_prediction = targets.get_mut(&target_id).unwrap();
 
@@ -4875,6 +4879,7 @@ pub enum AbilityTargetOutcome {
     HitTarget {
         applied_effects: Vec<AppliedEffect>,
         hit_type: HitType,
+        crit_miss_chance: Option<CritMissChance>,
     },
     AttackedEnemy(AttackedEvent),
 }
@@ -4924,9 +4929,11 @@ impl AbilityTargetOutcome {
 
     pub fn crit_miss_chance(&self) -> Option<CritMissChance> {
         match self {
-            AbilityTargetOutcome::HitTarget { .. } => None,
+            AbilityTargetOutcome::HitTarget {
+                crit_miss_chance, ..
+            } => *crit_miss_chance,
             AbilityTargetOutcome::AttackedEnemy(attacked_event) => {
-                Some((attacked_event.crit_miss_chance))
+                Some(attacked_event.crit_miss_chance)
             }
         }
     }
