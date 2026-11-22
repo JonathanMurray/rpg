@@ -187,12 +187,20 @@ pub struct GenericBehaviour {
     current_goal: Cell<Option<(BotAction, Option<CharacterId>)>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FighterBehaviour {
     target_selection: EnemyTargetSelection,
+    prefer_attacking: bool,
 }
 
 impl FighterBehaviour {
+    pub fn new(prefer_attacking: bool) -> Self {
+        Self {
+            target_selection: Default::default(),
+            prefer_attacking,
+        }
+    }
+
     fn get_goal(&self, game: &CoreGame) -> BotGoal {
         let bot = game.characters.get_rc(game.active_character_id);
         let attack = bot.attack_action().unwrap();
@@ -202,10 +210,11 @@ impl FighterBehaviour {
 
         let mut candidates = candidate_ability_actions(bot);
 
-        if rand::random_bool(0.7) {
+        if self.prefer_attacking && rand::random_bool(0.7) {
             candidates.insert(0, BotAction::Attack);
         } else {
             candidates.push(BotAction::Attack);
+            CustomShuffle::shuffle(&mut candidates);
         }
 
         let mut actions = vec![];
@@ -838,13 +847,8 @@ fn may_use(bot: &Character, ability: &Ability, target: Option<&Character>) -> bo
             !target.unwrap().conditions.borrow().has(&Condition::Slowed)
         }
         AbilityId::HuldraHeal => !target.unwrap().health.is_at_max(),
-        /*
-        AbilityId::HuldraInfect => !target
-            .unwrap()
-            .conditions
-            .borrow()
-            .has(&Condition::Bleeding),
-             */
+        // TODO
+        AbilityId::EnemyBurningArrow => !bot.has_condition(&Condition::PreparedBurningArrow),
         _ => true,
     }
 }

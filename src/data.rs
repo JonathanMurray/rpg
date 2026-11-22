@@ -715,7 +715,6 @@ const fn arrow_ability(
         roll: Some(roll),
         target: target,
         audio_visuals: AudioVisuals {
-            speech: "[using arrow]",
             animation_color: color,
             animation: AbilityAnimation::RangedWeaponAttackLine,
             initiate_sound: Some(SoundId::ShootArrow),
@@ -2698,55 +2697,30 @@ pub const ICE_BOLT: Ability = Ability {
 
 pub const ENEMY_BURNING_ARROW: Ability = Ability {
     id: AbilityId::EnemyBurningArrow,
-    name: "Burning arrow",
-    description: "Deal |<value>2-4| |<sword>| damage to an enemy and \
-    |<value>2| |<fire>|fire damage to its surroundings.",
+    name: "Nock burning arrow",
+    description: "Prepare a |<keyword>Burning arrow|.",
     icon: IconId::Fireball,
-    action_point_cost: 3,
-    mana_cost: 0,
-    stamina_cost: 0,
-    requirement: None,
+    action_point_cost: 2,
 
-    roll: Some(AbilityRollType::RollAbilityWithAttackModifier),
-    target: AbilityTarget::Character {
-        acquisition: TargetAcquisition::Enemies,
-        reach: AbilityReach::Range(Range::f32(12.5)),
-        effect: AbilityTargetEffect::Spell(SpellTargetEffect {
-            defense_type: Some(DefenseType::Evasion),
-            damage: Some(AbilityDamage::Dynamic(
-                DamageRange::new(2, 4),
-                DamageType::Regular,
-            )),
+    roll: None,
+    target: AbilityTarget::None {
+        self_effect: Some(AbilityTargetEffect::Spell(SpellTargetEffect {
+            on_hit: &[apply_condition(Condition::PreparedBurningArrow)],
             ..SpellTargetEffect::default()
-        }),
-        circle_effect: Some(CircleEffect::new(
-            Range::f32(3.5),
-            TargetAcquisition::Any,
-            AbilityTargetEffect::Spell(SpellTargetEffect {
-                defense_type: Some(DefenseType::Toughness),
-                damage: Some(AbilityDamage::Fixed(2, DamageType::Fire)),
-                ..SpellTargetEffect::default()
-            }),
-            None,
-        )),
+        })),
+        self_circle: None,
         environment_effect: None,
     },
-    possible_enhancements: &[],
 
     audio_visuals: AudioVisuals {
         animation_color: RED,
-        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile {
-            trailing_particles: Some(FlipbookId::ShrinkingBlackCloud),
-        }),
-        initiate_sound: Some(SoundId::ShootArrow),
-        resolve_sound: Some(SoundId::FireballHit),
-        charge_fx: Some(AbilityChargeFx {
-            particle_shape: ParticleShape::Circle,
-        }),
+        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::None),
+        initiate_sound: Some(SoundId::BuffBrace),
         ..AudioVisuals::default()
     },
     ..Ability::default()
 };
+
 
 pub const LIGHTNING_BOLT_REACH: AbilityEnhancement = AbilityEnhancement {
     name: "Reach",

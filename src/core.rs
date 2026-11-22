@@ -1222,8 +1222,6 @@ impl CoreGame {
                                 )
                                 .await?;
 
-                            dbg!(chooses_to_use_opportunity_attack);
-
                             if chooses_to_use_opportunity_attack {
                                 // Movement opportunity attack
                                 self.perform_opportunity_attack(reactor, character).await;
@@ -1409,8 +1407,6 @@ impl CoreGame {
                 && other.is_swamp_dweller()
                 && poison_area.contains(&other.pos())
         });
-
-        dbg!(still_poisonous);
 
         if !still_poisonous {
             self.perform_environment_effect(
@@ -3456,6 +3452,34 @@ impl CoreGame {
             }
         }
 
+        for (condition, circle_effect) in attacker.attack_circle_effects() {
+            dbg!(&condition, &circle_effect);
+            // Need box pin to avoid
+            // error[E0733]: recursion in an async fn requires boxing
+            let area_target_outcomes = Box::pin(Self::perform_ability_area_effect(
+                EffectSource::Condition,
+                condition.name(),
+                Some(&RollInstruction::RollWithAttackModifier {
+                    attack_modifier,
+                    outgoing_bonuses: attack_bonus_contributors.to_vec(),
+                }),
+                &[],
+                attacker,
+                defender.pos(),
+                ShapedEffect::from_circle_effect(circle_effect.clone()),
+                &mut detail_lines,
+                mode,
+            ))
+            .await;
+
+            let radius = area_target_outcomes.circle.unwrap().radius;
+            circle_outcome = Some((condition.name(), radius, area_target_outcomes.targets));
+
+            if game.is_some() {
+                attacker.lose_condition(condition);
+            }
+        }
+
         AttackedEvent {
             attacker: attacker.id(),
             target: defender.id(),
@@ -4638,6 +4662,7 @@ impl CollisionEvent {
 enum EffectSource {
     Ability(AbilityId),
     Arrow,
+    Condition,
 }
 
 impl EffectSource {
@@ -4649,6 +4674,8 @@ impl EffectSource {
                 with_attack_roll,
             },
             EffectSource::Arrow => DamageSource::Arrow(hit_type),
+            // TODO: or set the correct condition? (for what purpose?)
+            EffectSource::Condition => DamageSource::Unknown,
         }
     }
 }
@@ -5433,6 +5460,7 @@ pub enum Condition {
     StanceBerserk,
     StanceWind,
     StanceAcrobat,
+    PreparedBurningArrow,
 }
 
 impl Condition {
@@ -5475,8 +5503,10 @@ impl Condition {
             ArcaneBlessing => "Arcane blessing",
             SpellFinesse => "Spell finesse",
             Frosty => "Frosty",
-            StanceFury => "Fury stance",
 
+            PreparedBurningArrow => "Burning arrow",
+
+            StanceFury => "Fury stance",
             StanceBulwark => "Bulwark stance",
             StanceAggressive => "Aggressive stance",
             StanceContemplation => "Contemplation stance",
@@ -5540,6 +5570,8 @@ impl Condition {
             SpellFinesse => "After spending mana on a spell enhancement, regain |<value>1| |<mana>| mana.",
             Frosty =>  "|<value>-1| |<ap>| AP per turn.\nResistant: |<value>-25%| |<fire>||<faded>fire dmg|.",
 
+            PreparedBurningArrow => formatc!("Your next attack will deal {PREPARED_BURNING_ARROW_DMG_AMOUNT} |<fire>||<faded>fire dmg| in an area and set the ground on fire."),
+
             StanceFury => formatc!("When you take attack damage, gain |<value>1| |<stamina>| stamina and |<value>1| |<condition>{:?}|.", Condition::EmpoweredAttack),
             StanceBulwark => formatcp!("|<value>+ {STANCE_BULWARK_TOUGHNESS_BONUS}| |<toughness>| Toughness.\n|<reaction>| |<keyword>Block| is free once per turn, and has unlimited uses.\nCannot move.",),
             StanceAggressive => formatcp!(
@@ -5592,6 +5624,8 @@ impl Condition {
             SpellFinesse => true,
             Frosty => false,
 
+            PreparedBurningArrow => true,
+
             StanceFury | StanceBulwark | StanceAggressive | StanceContemplation | StanceBerserk
             | StanceWind | StanceAcrobat => true,
         }
@@ -5630,6 +5664,26 @@ impl Condition {
             Self::EmpoweredAttack => Some(condition_state.stacks.unwrap()),
             Self::Ferocity => Some(condition_state.stacks.unwrap()),
             Self::NaturesBlessing => Some(NATURES_BLESSING_ATK_DMG_BONUS),
+            _ => None,
+        }
+    }
+
+    const fn attack_circle_effect(&self) -> Option<CircleEffect> {
+        match self {
+            Self::PreparedBurningArrow => Some(CircleEffect {
+                radius: Range::Melee,
+                area_effect: AreaEffect {
+                    acquisition: TargetAcquisition::Any,
+                    target_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
+                        damage: Some(AbilityDamage::Fixed(
+                            PREPARED_BURNING_ARROW_DMG_AMOUNT,
+                            DamageType::Fire,
+                        )),
+                        ..SpellTargetEffect::default()
+                    }),
+                    create_surface: Some(Surface::Fire),
+                },
+            }),
             _ => None,
         }
     }
@@ -5735,6 +5789,8 @@ impl Condition {
             StanceWind => StatusId::Frost,
             StanceAcrobat => StatusId::Hastened,
 
+            PreparedBurningArrow => StatusId::Arrow,
+
             _ => {
                 if self.is_positive() {
                     StatusId::PlaceholderPositive
@@ -5830,6 +5886,8 @@ const NEAR_DEATH_AP_PENALTY: u32 = 2;
 const FROSTY_AP_PENALTY: u32 = 1;
 const HASTENED_AP_BONUS: u32 = 1;
 const NATURES_BLESSING_ATK_DMG_BONUS: u32 = 2;
+
+const PREPARED_BURNING_ARROW_DMG_AMOUNT: u32 = 1;
 
 #[derive(Debug, Copy, Clone, PartialEq, Hash)]
 pub struct ConditionInfo {
@@ -8875,13 +8933,21 @@ impl Character {
 
     pub fn attack_dmg_bonuses(&self) -> Vec<(Condition, u32)> {
         let mut res = vec![];
-
         for (cond, state) in &self.conditions.borrow().map {
             if let Some(bonus) = cond.attack_dmg_bonus(state) {
                 res.push((*cond, bonus));
             }
         }
+        res
+    }
 
+    pub fn attack_circle_effects(&self) -> Vec<(Condition, CircleEffect)> {
+        let mut res = vec![];
+        for (cond, _state) in &self.conditions.borrow().map {
+            if let Some(circle_effect) = cond.attack_circle_effect() {
+                res.push((*cond, circle_effect));
+            }
+        }
         res
     }
 

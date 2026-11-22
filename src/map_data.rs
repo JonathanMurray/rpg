@@ -5,7 +5,7 @@ use indexmap::{IndexMap, IndexSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    bot::BotBehaviour,
+    bot::{BotBehaviour, FighterBehaviour},
     core::{
         Ability, ArrowStack, Attributes, Bot, Character, CharacterId, CharacterKind, Condition,
         EquipmentEntry, EquipmentSlotRole::MainHand, HandType, Party, PlayerId, Position, Shield,
@@ -16,15 +16,15 @@ use crate::{
         BAD_DAGGER, BAD_RAPIER, BAD_SMALL_SHIELD, BAD_SWORD, BAD_WAR_HAMMER, BATTLEMAGE_SIGIL,
         BOSS_AXE, BRACE, CHAIN_MAIL, CHANGE_STANCE, CHEAT_BOW, COLD_ARROW_CONSUMABLE, DASH,
         DASH_MOMENTUM, DRAUG_CLAW, DRAUG_HAUNT, DRAUG_NECKLACE, DRUID_COAT, ENEMY_BRACE,
-        ENEMY_BURNING_ARROW, ENEMY_ESCAPE, ENEMY_INSPIRE, ENEMY_TACKLE, ENERGY_POTION,
-        ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST, EXPLODING_ARROW_CONSUMABLE,
-        FIRE_ARROW_CONSUMABLE, FIRE_BOLT, HEALING_NOVA, HULDRA_BLOOD_MAGIC, HULDRA_INFECT,
-        HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL, KILL_SELF,
-        LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE, LUNGE_ATTACK, MANA_POTION,
-        NATURES_BLESSING, NECROTIC_BAND, PENETRATING_ARROWS, RUBY, SAPHIRE, SHACKLED_MIND_EXPOSE,
-        SLASHING_RAPIER, SMALL_SHIELD, SPIKE_SHIELD, SPIKE_TRAP, STAFF, STAFF_OF_PRESERVATION,
-        STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH, TOXIC_GRENADE, WAR_AXE, WAR_HAMMER,
-        ZERO_BOW, ZERO_SWORD,
+      ENEMY_BURNING_ARROW, ENEMY_ESCAPE, ENEMY_INSPIRE, ENEMY_TACKLE,
+        ENERGY_POTION, ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST,
+        EXPLODING_ARROW_CONSUMABLE, FIRE_ARROW_CONSUMABLE, FIRE_BOLT, HEALING_NOVA,
+        HULDRA_BLOOD_MAGIC, HULDRA_INFECT, HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT,
+        INSPIRE_BLOODLUST, KILL, KILL_SELF, LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE,
+        LUNGE_ATTACK, MANA_POTION, NATURES_BLESSING, NECROTIC_BAND, PENETRATING_ARROWS, RUBY,
+        SAPHIRE, SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD, SPIKE_SHIELD, SPIKE_TRAP,
+        STAFF, STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH,
+        TOXIC_GRENADE, WAR_AXE, WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
     },
     grid::{ControlPoint, GameGrid},
     pathfind::{Elevation, Occupation, PathfindGrid, Surface},
@@ -318,7 +318,7 @@ pub fn create_character(
         }
         CharacterType::Skeleton => {
             let skeleton = Character::new(
-                bot(BotBehaviour::Fighter(Default::default()), 14.0),
+                bot(BotBehaviour::Fighter(FighterBehaviour::new(true)), 14.0),
                 "Skeleton",
                 SoundId::Damage,
                 PortraitId::Skeleton,
@@ -341,7 +341,7 @@ pub fn create_character(
         }
         CharacterType::SkeletonLeader => {
             let skeleton = Character::new(
-                bot(BotBehaviour::Fighter(Default::default()), 14.0),
+                bot(BotBehaviour::Fighter(FighterBehaviour::new(true)), 14.0),
                 "Skeleton",
                 SoundId::Damage,
                 PortraitId::Skeleton,
@@ -360,7 +360,7 @@ pub fn create_character(
         }
         CharacterType::SkeletonBoss => {
             let skeleton = Character::new(
-                bot(BotBehaviour::Fighter(Default::default()), 14.0),
+                bot(BotBehaviour::Fighter(FighterBehaviour::new(true)), 14.0),
                 "Skeleton boss",
                 SoundId::Damage,
                 PortraitId::Skeleton,
@@ -408,7 +408,7 @@ pub fn create_character(
         CharacterType::Ghoul1 => {
             // TODO these should have archer behaviour, i.e. run away from melee
             let ghoul = Character::new(
-                bot(BotBehaviour::Fighter(Default::default()), 11.0),
+                bot(BotBehaviour::Fighter(FighterBehaviour::new(false)), 11.0),
                 "Troublemaker",
                 SoundId::Damage,
                 PortraitId::Pyromaniac,
@@ -423,7 +423,7 @@ pub fn create_character(
         }
         CharacterType::Ghoul2 => {
             let ghoul = Character::new(
-                bot(BotBehaviour::Fighter(Default::default()), 14.0),
+                bot(BotBehaviour::Fighter(FighterBehaviour::new(true)), 14.0),
                 "Ghoul",
                 SoundId::Damage,
                 PortraitId::Ghoul,
@@ -438,7 +438,7 @@ pub fn create_character(
         }
         CharacterType::Scoundrel => {
             let scoundrel = Character::new(
-                bot(BotBehaviour::Fighter(Default::default()), 14.0),
+                bot(BotBehaviour::Fighter(FighterBehaviour::new(true)), 14.0),
                 "Scoundrel",
                 SoundId::Damage,
                 PortraitId::Scoundrel,
@@ -453,7 +453,7 @@ pub fn create_character(
         }
         CharacterType::Ogre => {
             let ogre = Character::new(
-                bot(BotBehaviour::Fighter(Default::default()), 12.0),
+                bot(BotBehaviour::Fighter(FighterBehaviour::new(true)), 12.0),
                 "Ogre",
                 SoundId::DamageOgre,
                 PortraitId::Ogre,
@@ -489,7 +489,7 @@ pub fn create_character(
         }
         CharacterType::Enslaved => {
             let enslaved = Character::new(
-                bot(BotBehaviour::Fighter(Default::default()), 12.0),
+                bot(BotBehaviour::Fighter(FighterBehaviour::new(true)), 12.0),
                 "Enslaved",
                 SoundId::DamageOgre,
                 PortraitId::Enslaved,
