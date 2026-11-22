@@ -83,8 +83,6 @@ impl ConditionsList {
             color: COL_TEXT_REGULAR,
             ..Default::default()
         };
-        let (mouse_x, mouse_y) = mouse_position();
-
         let mut max_w = 0.0;
 
         let mut y_offset = 0.0;
@@ -114,14 +112,14 @@ impl ConditionsList {
             let text_w = dim.width;
             let text_h = dim.height;
             let w = text_w + status_w + icon_text_margin;
-            if (x..x0 + text_w).contains(&mouse_x) && (y0 - text_h..y0).contains(&mouse_y) {
-                let rect = Rect::new(x, y0 - text_h, w, text_h);
+            let rect = Rect::new(x, y0 - text_h - 4.0, w, CONDITIONS_LIST_LINE_H);
+            if rect.contains(mouse_position().into()) {
+                //if (x..x0 + text_w).contains(&mouse_x) && (y0 - text_h..y0).contains(&mouse_y) {
                 draw_rectangle(rect.x, rect.y, rect.w, rect.h, WHITE.with_alpha(0.2));
                 self.hovered_tooltip.set(Some((rect, *info)));
             }
 
-            let (text_w, text_h) =
-                draw_text_with_font_tags(text, x0, y0, text_params.clone(), true);
+            draw_text_with_font_tags(text, x0, y0, text_params.clone(), true);
 
             if w > max_w {
                 max_w = w;
