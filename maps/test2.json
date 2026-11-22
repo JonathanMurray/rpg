@@ -311,10 +311,10 @@
       "name": null
     },
     {
-      "type_": "Ghoul1",
+      "type_": "Skeleton",
       "pos": [
-        19,
-        22
+        22,
+        25
       ],
       "health": null,
       "main_hand": null,

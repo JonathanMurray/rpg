@@ -25,11 +25,11 @@ use crate::{
     },
     core::{
         Ability, AbilityEnhancement, AttackEnhancement, BaseAction, ChangedEquipmentSignal,
-        Character, OnAttackedReaction, OnHitReaction, Party, WeaponType,
+        Character, OnAttackedReaction, OnHitReaction, Party, PassiveSkill, WeaponType,
     },
     data::{
-        quick_attack, PassiveSkill, BRACE, CRIPPLING_SHOT, HEALING_NOVA, LUNGE_ATTACK, MIND_BLAST,
-        OLD_FIREBALL, OVERWHELMING, SCREAM, SHACKLED_MIND, SMITE, SWEEP_ATTACK,
+        quick_attack, BRACE, CRIPPLING_SHOT, HEALING_NOVA, LUNGE_ATTACK, MIND_BLAST, OLD_FIREBALL,
+        OVERWHELMING, SCREAM, SHACKLED_MIND, SMITE, SWEEP_ATTACK,
     },
     non_combat_ui::{NonCombatCharacterUi, PortraitRow},
     resources::{EquipmentIconId, PortraitId},

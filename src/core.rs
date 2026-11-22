@@ -21,7 +21,7 @@ use crate::bot::BotBehaviour;
 use crate::core::AppliedEffect::GainedActionPoints;
 use crate::d20::{self, probability_of_d20_reaching, roll_d20_with_advantage, DiceRollBonus};
 
-use crate::data::{quick_attack, PassiveSkill, FIRE_BOLT, UNDEFINED_ABILITY};
+use crate::data::{quick_attack, FIRE_BOLT, UNDEFINED_ABILITY};
 use crate::game_ui_connection::{ActionOrSwitchTo, DebugEvent, GameUserInterfaceConnection};
 use crate::grid::{ControlPoint, ParticleShape};
 use crate::init_fight_map::GameInitState;
@@ -79,32 +79,24 @@ impl CoreGame {
     }
 
     pub async fn run(mut self) -> Result<(), DebugEvent> {
-        //self.log("The battle begins").await;
-        //self.log("~ ~ ~ ~ ~ ~ ~ ~").await;
-
         for character in self.characters.iter() {
             character.on_battle_start();
-            // The condition's duration is set relative to the character's turn index, so that it affects each character
-            // equally long, after they move out of a surface.
-            /*
-            let char_game_time = if character.player_controlled() {
-                0
-            } else {
-                character.index_in_round.get().unwrap()
-            };
-             */
             self.handle_character_standing_on_surface(character).await;
         }
 
         self.on_character_positions_changed();
-
         self.spawn_undeads_at_start_of_battle().await;
-
         for player_char in self.player_characters() {
             self.set_character_part_of_active_group(player_char).await;
         }
-
         self.ui_handle_event(GameEvent::NewRoundStarted(0)).await;
+
+        // There can be deferred effects from battle initialisation, e.g. ShieldBearer passive granting condition on start of round
+        for ch in self.characters.iter() {
+            for (label, apply_effect) in ch.deferred_effects.borrow_mut().drain(..) {
+                self.perform_apply_effect(apply_effect, ch, label).await;
+            }
+        }
 
         loop {
             println!(
@@ -1518,7 +1510,7 @@ impl CoreGame {
         }
 
         for character in self.characters.iter() {
-            if character.knows_passive(PassiveSkill::ThrillOfBattle) {
+            if character.has_passive(PassiveSkill::ThrillOfBattle) {
                 let mut num_adjacent_enemies = 0;
                 for (pos, player_controlled) in &positions {
                     if *player_controlled != character.player_controlled()
@@ -3082,7 +3074,7 @@ impl CoreGame {
                 }
             }
 
-            if attacker.knows_passive(PassiveSkill::Honorless) {
+            if attacker.has_passive(PassiveSkill::Honorless) {
                 let bonus_dmg = 1;
                 let flanking = is_target_flanked(attacker.pos(), defender);
                 if flanking {
@@ -3104,7 +3096,7 @@ impl CoreGame {
             };
 
             if matches!(hit_type, HitType::Critical)
-                && attacker.knows_passive(PassiveSkill::WeaponProficiency)
+                && attacker.has_passive(PassiveSkill::WeaponProficiency)
             {
                 armor_penetrators.push((2, PassiveSkill::WeaponProficiency.name()));
             }
@@ -3791,7 +3783,7 @@ impl CoreGame {
 
         let mut apply_effects = vec![];
 
-        if character.knows_passive(PassiveSkill::RisingTemper) {
+        if character.has_passive(PassiveSkill::RisingTemper) {
             apply_effects.push((
                 PassiveSkill::RisingTemper.name(),
                 apply_condition_stacks(Condition::Ferocity, 1),
@@ -5888,6 +5880,7 @@ const HASTENED_AP_BONUS: u32 = 1;
 const NATURES_BLESSING_ATK_DMG_BONUS: u32 = 2;
 
 const PREPARED_BURNING_ARROW_DMG_AMOUNT: u32 = 1;
+const SHIELD_BEARER_BLOCK_AMOUNT: u32 = 2;
 
 #[derive(Debug, Copy, Clone, PartialEq, Hash)]
 pub struct ConditionInfo {
@@ -7465,6 +7458,7 @@ impl Character {
     }
 
     fn defer_effect(&self, label: impl Into<Cow<'static, str>>, effect: ApplyEffect) {
+        dbg!(&self.name, effect);
         self.deferred_effects
             .borrow_mut()
             .push((label.into(), effect));
@@ -7575,7 +7569,7 @@ impl Character {
 
     fn on_health_changed(&self) {
         let health_ratio = self.health.ratio();
-        let has_blood_rage_passive = self.knows_passive(PassiveSkill::BloodRage);
+        let has_blood_rage_passive = self.has_passive(PassiveSkill::BloodRage);
 
         if has_blood_rage_passive && health_ratio <= 0.5 {
             self.conditions.borrow_mut().add(Condition::BloodRage);
@@ -7620,7 +7614,7 @@ impl Character {
     }
 
     fn on_mana_changed(&self) {
-        let add = self.knows_passive(PassiveSkill::CriticalCharge) && self.mana.ratio() <= 0.5;
+        let add = self.has_passive(PassiveSkill::CriticalCharge) && self.mana.ratio() <= 0.5;
         self.conditions
             .borrow_mut()
             .add_or_remove(Condition::CriticalCharge, add);
@@ -7682,7 +7676,7 @@ impl Character {
     }
 
     fn reaper_resource_gains(&self) -> Option<(u32, u32)> {
-        if self.knows_passive(PassiveSkill::Reaper) {
+        if self.has_passive(PassiveSkill::Reaper) {
             let (sta, ap) = if self.has_condition(&Condition::ReaperApCooldown) {
                 (0, 0)
             } else {
@@ -7720,7 +7714,7 @@ impl Character {
             }
         }
 
-        if self.knows_passive(PassiveSkill::Undead) {
+        if self.has_passive(PassiveSkill::Undead) {
             total_modifier -= 0.35;
         }
 
@@ -8022,6 +8016,13 @@ impl Character {
         self.has_taken_a_turn_this_round.set(false);
         self.has_used_main_hand_reaction_this_round.set(false);
         self.has_used_off_hand_reaction_this_round.set(false);
+
+        if self.has_passive(PassiveSkill::ShieldBearer) {
+            self.defer_effect(
+                PassiveSkill::ShieldBearer.name(),
+                apply_condition_stacks(Condition::Protected, SHIELD_BEARER_BLOCK_AMOUNT),
+            );
+        }
     }
 
     fn update_player_encumbrance(&self) {
@@ -8513,7 +8514,7 @@ impl Character {
     }
 
     pub fn can_use_opportunity_attack(&self, target: CharacterId) -> bool {
-        if !self.knows_passive(PassiveSkill::Vigilant) {
+        if !self.has_passive(PassiveSkill::Vigilant) {
             if let Some(engaged_target) = self.engagement_target.get() {
                 if engaged_target != target {
                     // If you're engaging someone else, you're focused on that and miss the opportunity
@@ -8719,12 +8720,12 @@ impl Character {
             })
     }
 
-    pub fn knows_passive(&self, passive: PassiveSkill) -> bool {
+    pub fn has_passive(&self, passive: PassiveSkill) -> bool {
         self.known_passive_skills.borrow().contains(&passive)
     }
 
     fn is_swamp_dweller(&self) -> bool {
-        self.knows_passive(PassiveSkill::SwampDweller)
+        self.has_passive(PassiveSkill::SwampDweller)
     }
 
     pub fn known_abilities(&self) -> Vec<&'static Ability> {
@@ -8862,7 +8863,7 @@ impl Character {
             protection += shield.armor;
         }
 
-        if self.knows_passive(PassiveSkill::HardenedSkin) {
+        if self.has_passive(PassiveSkill::HardenedSkin) {
             protection += 1;
         }
         protection
@@ -9218,7 +9219,7 @@ impl Character {
         stacks: Option<u32>,
         ends_at: Option<u32>,
     ) -> bool {
-        if self.knows_passive(PassiveSkill::Undead) && condition == Condition::Bleeding {
+        if self.has_passive(PassiveSkill::Undead) && condition == Condition::Bleeding {
             println!("Undead immune to bleeding");
             return false;
         }
@@ -9464,7 +9465,7 @@ fn is_target_flanked(attacker_pos: Position, target: &Character) -> bool {
         attacker_pos
     );
 
-    let target_is_immune_to_flanking = target.knows_passive(PassiveSkill::ThrillOfBattle);
+    let target_is_immune_to_flanking = target.has_passive(PassiveSkill::ThrillOfBattle);
 
     if target_is_immune_to_flanking {
         return false;
@@ -10243,4 +10244,103 @@ pub const fn apply_condition_rounds(condition: Condition, rounds: u32) -> ApplyE
 
 pub const fn lose_condition(condition: Condition) -> ApplyEffect {
     ApplyEffect::LoseCondition { condition }
+}
+
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub enum PassiveSkill {
+    HardenedSkin,
+    WeaponProficiency,
+    CriticalCharge,
+    Reaper,
+    BloodRage,
+    ThrillOfBattle,
+    Honorless,
+    Vigilant,
+    RisingTemper,
+    SwampDweller,
+    Slasher,
+    ShieldBearer,
+    Undead,
+}
+
+impl PassiveSkill {
+    pub fn name(&self) -> &'static str {
+        use PassiveSkill::*;
+        match self {
+            HardenedSkin => "Hardened skin",
+            WeaponProficiency => "Weapon proficiency",
+            CriticalCharge => "Critical charge",
+            Reaper => "Reaper",
+            BloodRage => "Blood rage",
+            ThrillOfBattle => "Thrill of battle",
+            Honorless => "Honorless",
+            Vigilant => "Vigilant",
+            RisingTemper => "Rising temper",
+            SwampDweller => "Swamp dweller",
+            Slasher => "Slasher",
+            ShieldBearer => "Shield bearer",
+            Undead => "Undead",
+        }
+    }
+
+    pub fn icon(&self) -> IconId {
+        use PassiveSkill::*;
+        match self {
+            HardenedSkin => IconId::HardenedSkin,
+            WeaponProficiency => IconId::WeaponProficiency,
+            CriticalCharge => IconId::CriticalCharge,
+            Reaper => IconId::Reaper,
+            // TODO: unique icon
+            BloodRage => IconId::Rage,
+            // TODO: unique icon
+            ThrillOfBattle => IconId::MeleeAttack,
+            // TODO: unique icon
+            Honorless => IconId::RangedAttack,
+            // TODO: unique icon
+            Vigilant => IconId::MeleeAttack,
+            // TODO: unique icon
+            RisingTemper => IconId::Rage,
+            SwampDweller => IconId::SwampDweller,
+
+            Slasher => IconId::Slashing,
+            ShieldBearer => IconId::ShieldBash,
+            Undead => IconId::Undead,
+        }
+    }
+
+    pub fn description(&self) -> Cow<'static, str> {
+        use PassiveSkill::*;
+        match self {
+            HardenedSkin => "|<value>+1| |<shield>| armor".into(),
+            WeaponProficiency => "|<critical_hit>| |<trigger>On critical hit:| Attacks penetrate |<value>2| |<shield>| armor.".into(),
+            CriticalCharge => "|<value>+3| |<blue_dice>| |<stat>Spell|, while at/below |<value>50%| |<mana>| mana.".into(),
+            Reaper => "|<trigger>On kill:| gain |<value>2| |<stamina>| stamina and |<value>2| |<ap>| AP |<faded>(once per turn)|.".into(),
+            BloodRage => "|<value>+25%| attack damage, while at/below |<value>50%| |<heart>| health. Immune to |<keyword>Near-death|.".into(),
+            ThrillOfBattle => "|<value>+3| |<mixed_dice>||<stat>Attack/Spell|, while adjacent to more than one enemy. Immune to |<keyword>Flanked|.".into(),
+            Honorless => "Attacks deal |<value>+1| damage against |<keyword>Flanked| targets.".into(),
+            Vigilant => "Can |<reaction>| opportunity attack an enemy, even while engaging with another enemy.".into(),
+            RisingTemper => format!("|<trigger>End of turn:| gain |<value>1| {}", Condition::Ferocity.name_with_icon()).into(),
+            SwampDweller => format!("Immune to {}. While standing in water, the water is |<keyword>Poisonous|.", Condition::Poisoned.name_with_icon()).into(),
+            Slasher => format!("Inflicts {} when dealing attack damage.", Condition::Bleeding.name_with_icon()).into(),
+            ShieldBearer => format!("Blocks one attack per turn (|<value>-{}| damage).", SHIELD_BEARER_BLOCK_AMOUNT).into(),
+            Undead => format!("Immune to {}. |<value>-35%| |<boot>| movement speed.", Condition::Bleeding.name_with_icon()).into(),
+        }
+    }
+
+    pub fn keywords(&self) -> &'static [Keyword] {
+        use PassiveSkill::*;
+        match self {
+            BloodRage => &[Keyword::Cond(Condition::NearDeath, None)],
+            RisingTemper => &[Keyword::Cond(Condition::Ferocity, None)],
+            SwampDweller => &[Keyword::Cond(Condition::Poisoned, None)],
+            Slasher => &[Keyword::Cond(Condition::Bleeding, None)],
+            ShieldBearer => &[Keyword::Cond(
+                Condition::Protected,
+                Some(SHIELD_BEARER_BLOCK_AMOUNT),
+            )],
+            Undead => &[Keyword::Cond(Condition::Bleeding, None)],
+            WeaponProficiency => &[Keyword::Crit],
+            _ => &[],
+        }
+    }
 }

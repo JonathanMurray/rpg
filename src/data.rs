@@ -1911,11 +1911,12 @@ pub const INFLICT_WOUNDS: Ability = Ability {
     ..Ability::default()
 };
 
+const HAUNT_DMG: DamageRange = DamageRange::new(2, 4);
 pub const DRAUG_HAUNT: Ability = Ability {
     id: AbilityId::DraugHaunt,
     name: "Haunt",
 
-    description: "Deal |<value>3| damage in a small area.",
+    description: formatc!("Deal |<value>{HAUNT_DMG}| damage in a small area."),
     icon: IconId::DraugHaunt,
     action_point_cost: 3,
     mana_cost: 0,
@@ -1936,10 +1937,7 @@ pub const DRAUG_HAUNT: Ability = Ability {
             TargetAcquisition::Enemies,
             AbilityTargetEffect::Spell(SpellTargetEffect {
                 defense_type: Some(DefenseType::Will),
-                damage: Some(AbilityDamage::Dynamic(
-                    DamageRange::new(2, 4),
-                    DamageType::Regular,
-                )),
+                damage: Some(AbilityDamage::Dynamic(HAUNT_DMG, DamageType::Regular)),
                 ..SpellTargetEffect::default()
             }),
             None,
@@ -1958,10 +1956,14 @@ pub const DRAUG_HAUNT: Ability = Ability {
     ..Ability::default()
 };
 
+const CLAW_DMG: DamageRange = DamageRange::new(2, 4);
 pub const DRAUG_CLAW: Ability = Ability {
     id: AbilityId::DraugClaw,
     name: "Claw",
-    description: "Deal |<value>4| damage and inflict |<keyword>Blinded|.",
+    description: formatc!(
+        "Deal |<value>{CLAW_DMG}| damage and inflict |<condition>{cond:?}|.",
+        cond = Condition::Blinded
+    ),
     icon: IconId::DraugClaw,
     action_point_cost: 3,
     mana_cost: 0,
@@ -1975,10 +1977,7 @@ pub const DRAUG_CLAW: Ability = Ability {
         reach: AbilityReach::Range(Range::Melee),
         effect: AbilityTargetEffect::Spell(SpellTargetEffect {
             defense_type: Some(DefenseType::Evasion),
-            damage: Some(AbilityDamage::Dynamic(
-                DamageRange::new(2, 4),
-                DamageType::Regular,
-            )),
+            damage: Some(AbilityDamage::Dynamic(CLAW_DMG, DamageType::Regular)),
             on_hit: &[apply_condition_rounds(Condition::Blinded, 1)],
             ..SpellTargetEffect::default()
         }),
@@ -2721,7 +2720,6 @@ pub const ENEMY_BURNING_ARROW: Ability = Ability {
     ..Ability::default()
 };
 
-
 pub const LIGHTNING_BOLT_REACH: AbilityEnhancement = AbilityEnhancement {
     name: "Reach",
     description: "",
@@ -3007,94 +3005,3 @@ pub const ARCANE_POTION: Consumable = Consumable {
     ),
     ..Consumable::default()
 };
-
-#[derive(Debug, Copy, Clone, PartialEq)]
-pub enum PassiveSkill {
-    HardenedSkin,
-    WeaponProficiency,
-    CriticalCharge,
-    Reaper,
-    BloodRage,
-    ThrillOfBattle,
-    Honorless,
-    Vigilant,
-    RisingTemper,
-    SwampDweller,
-    Slasher,
-    Undead,
-}
-
-impl PassiveSkill {
-    pub fn name(&self) -> &'static str {
-        use PassiveSkill::*;
-        match self {
-            HardenedSkin => "Hardened skin",
-            WeaponProficiency => "Weapon proficiency",
-            CriticalCharge => "Critical charge",
-            Reaper => "Reaper",
-            BloodRage => "Blood rage",
-            ThrillOfBattle => "Thrill of battle",
-            Honorless => "Honorless",
-            Vigilant => "Vigilant",
-            RisingTemper => "Rising temper",
-            SwampDweller => "Swamp dweller",
-            Slasher => "Slasher",
-            Undead => "Undead",
-        }
-    }
-
-    pub fn icon(&self) -> IconId {
-        use PassiveSkill::*;
-        match self {
-            HardenedSkin => IconId::HardenedSkin,
-            WeaponProficiency => IconId::WeaponProficiency,
-            CriticalCharge => IconId::CriticalCharge,
-            Reaper => IconId::Reaper,
-            // TODO: unique icon
-            BloodRage => IconId::Rage,
-            // TODO: unique icon
-            ThrillOfBattle => IconId::MeleeAttack,
-            // TODO: unique icon
-            Honorless => IconId::RangedAttack,
-            // TODO: unique icon
-            Vigilant => IconId::MeleeAttack,
-            // TODO: unique icon
-            RisingTemper => IconId::Rage,
-            SwampDweller => IconId::SwampDweller,
-
-            Slasher => IconId::Slashing,
-            Undead => IconId::Undead,
-        }
-    }
-
-    pub fn description(&self) -> Cow<'static, str> {
-        use PassiveSkill::*;
-        match self {
-            HardenedSkin => "|<value>+1| |<shield>| armor".into(),
-            WeaponProficiency => "|<critical_hit>| |<trigger>On critical hit:| Attacks penetrate |<value>2| |<shield>| armor.".into(),
-            CriticalCharge => "|<value>+3| |<blue_dice>| |<stat>Spell|, while at/below |<value>50%| |<mana>| mana.".into(),
-            Reaper => "|<trigger>On kill:| gain |<value>2| |<stamina>| stamina and |<value>2| |<ap>| AP |<faded>(once per turn)|.".into(),
-            BloodRage => "|<value>+25%| attack damage, while at/below |<value>50%| |<heart>| health. Immune to |<keyword>Near-death|.".into(),
-            ThrillOfBattle => "|<value>+3| |<mixed_dice>||<stat>Attack/Spell|, while adjacent to more than one enemy. Immune to |<keyword>Flanked|.".into(),
-            Honorless => "Attacks deal |<value>+1| damage against |<keyword>Flanked| targets.".into(),
-            Vigilant => "Can |<reaction>| opportunity attack an enemy, even while engaging with another enemy.".into(),
-            RisingTemper => format!("|<trigger>End of turn:| gain |<value>1| {}", Condition::Ferocity.name_with_icon()).into(),
-            SwampDweller => format!("Immune to {}. While standing in water, the water is |<keyword>Poisonous|.", Condition::Poisoned.name_with_icon()).into(),
-            Slasher => format!("Inflicts {} when dealing attack damage.", Condition::Bleeding.name_with_icon()).into(),
-            Undead => format!("Immune to {}. |<value>-35%| |<boot>| movement speed.", Condition::Bleeding.name_with_icon()).into(),
-        }
-    }
-
-    pub fn keywords(&self) -> &'static [Keyword] {
-        use PassiveSkill::*;
-        match self {
-            BloodRage => &[Keyword::Cond(Condition::NearDeath, None)],
-            RisingTemper => &[Keyword::Cond(Condition::Ferocity, None)],
-            SwampDweller => &[Keyword::Cond(Condition::Poisoned, None)],
-            Slasher => &[Keyword::Cond(Condition::Bleeding, None)],
-            Undead => &[Keyword::Cond(Condition::Bleeding, None)],
-            WeaponProficiency => &[Keyword::Crit],
-            _ => &[],
-        }
-    }
-}

@@ -8,23 +8,23 @@ use crate::{
     bot::{BotBehaviour, FighterBehaviour},
     core::{
         Ability, ArrowStack, Attributes, Bot, Character, CharacterId, CharacterKind, Condition,
-        EquipmentEntry, EquipmentSlotRole::MainHand, HandType, Party, PlayerId, Position, Shield,
-        Weapon,
+        EquipmentEntry, EquipmentSlotRole::MainHand, HandType, Party, PassiveSkill, PlayerId,
+        Position, Shield, Weapon,
     },
     data::{
         quick_attack, ADRENALIN_POTION, ARCANE_BOW, ARCANE_RING, ASSASSINS_VIAL, BAD_BOW,
         BAD_DAGGER, BAD_RAPIER, BAD_SMALL_SHIELD, BAD_SWORD, BAD_WAR_HAMMER, BATTLEMAGE_SIGIL,
         BOSS_AXE, BRACE, CHAIN_MAIL, CHANGE_STANCE, CHEAT_BOW, COLD_ARROW_CONSUMABLE, DASH,
         DASH_MOMENTUM, DRAUG_CLAW, DRAUG_HAUNT, DRAUG_NECKLACE, DRUID_COAT, ENEMY_BRACE,
-      ENEMY_BURNING_ARROW, ENEMY_ESCAPE, ENEMY_INSPIRE, ENEMY_TACKLE,
-        ENERGY_POTION, ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST,
-        EXPLODING_ARROW_CONSUMABLE, FIRE_ARROW_CONSUMABLE, FIRE_BOLT, HEALING_NOVA,
-        HULDRA_BLOOD_MAGIC, HULDRA_INFECT, HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT,
-        INSPIRE_BLOODLUST, KILL, KILL_SELF, LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE,
-        LUNGE_ATTACK, MANA_POTION, NATURES_BLESSING, NECROTIC_BAND, PENETRATING_ARROWS, RUBY,
-        SAPHIRE, SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD, SPIKE_SHIELD, SPIKE_TRAP,
-        STAFF, STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH,
-        TOXIC_GRENADE, WAR_AXE, WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
+        ENEMY_BURNING_ARROW, ENEMY_ESCAPE, ENEMY_INSPIRE, ENEMY_TACKLE, ENERGY_POTION,
+        ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST, EXPLODING_ARROW_CONSUMABLE,
+        FIRE_ARROW_CONSUMABLE, FIRE_BOLT, HEALING_NOVA, HULDRA_BLOOD_MAGIC, HULDRA_INFECT,
+        HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL, KILL_SELF,
+        LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE, LUNGE_ATTACK, MANA_POTION,
+        NATURES_BLESSING, NECROTIC_BAND, PENETRATING_ARROWS, RAPIER, RUBY, SAPHIRE,
+        SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD, SPIKE_SHIELD, SPIKE_TRAP, STAFF,
+        STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
+        WAR_AXE, WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
     },
     grid::{ControlPoint, GameGrid},
     pathfind::{Elevation, Occupation, PathfindGrid, Surface},
@@ -33,10 +33,10 @@ use crate::{
 };
 
 use crate::data::{
-    inspire, shield_bash, PassiveSkill, ARCANE_POTION, BOW, CRIPPLING_SHOT, DAGGER,
-    FIREBALL_INFERNO, HEALTH_POTION, INFLICT_WOUNDS, INFLICT_WOUNDS_NECROTIC_INFLUENCE,
-    LEATHER_ARMOR, MASSIVE_RADIUS, MEDIUM_SHIELD, NATURES_BLESSING_ENERGIZE, PIERCING_SHOT, REACH,
-    SHACKLED_MIND, SHIELD_BASH_KNOCKBACK, SHIRT, SMITE, SWEEP_ATTACK, SWORD,
+    inspire, shield_bash, ARCANE_POTION, BOW, CRIPPLING_SHOT, DAGGER, FIREBALL_INFERNO,
+    HEALTH_POTION, INFLICT_WOUNDS, INFLICT_WOUNDS_NECROTIC_INFLUENCE, LEATHER_ARMOR,
+    MASSIVE_RADIUS, MEDIUM_SHIELD, NATURES_BLESSING_ENERGIZE, PIERCING_SHOT, REACH, SHACKLED_MIND,
+    SHIELD_BASH_KNOCKBACK, SHIRT, SMITE, SWEEP_ATTACK, SWORD,
 };
 
 pub fn create_game_grid(
@@ -326,15 +326,14 @@ pub fn create_character(
                 Attributes::new(4, 4, 4, 1),
                 pos,
             );
-            skeleton.health.change_max_value_to(35);
+            skeleton.health.change_max_value_to(28);
             skeleton.armor_piece.set(Some(SHIRT));
-            skeleton.set_weapon(HandType::MainHand, SLASHING_RAPIER);
+            skeleton.set_weapon(HandType::MainHand, RAPIER);
             skeleton.set_shield(SMALL_SHIELD);
 
             //skeleton.learn_ability(ENEMY_BRACE);
             //skeleton.learn_ability(ENEMY_SLASHING_ATTACK);
             //skeleton.learn_attack_enhancement(ENEMY_SLASHING);
-            skeleton.learn_passive(PassiveSkill::Slasher);
             skeleton.learn_passive(PassiveSkill::Undead);
 
             skeleton
@@ -353,7 +352,6 @@ pub fn create_character(
             skeleton.armor_piece.set(Some(LEATHER_ARMOR));
             skeleton.set_weapon(HandType::MainHand, BAD_RAPIER);
             skeleton.set_shield(SMALL_SHIELD);
-            skeleton.learn_ability(&ENEMY_BRACE);
             skeleton.learn_ability(&ENEMY_INSPIRE);
             skeleton.learn_passive(PassiveSkill::Undead);
             skeleton
@@ -518,6 +516,10 @@ pub fn create_character(
     }
     if let Some(name) = &char_data.name {
         char.name = name.clone();
+    }
+
+    if char.shield().is_some() && !char.player_controlled() {
+        char.learn_passive(PassiveSkill::ShieldBearer);
     }
 
     char.set_id(id);
