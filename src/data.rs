@@ -3022,7 +3022,7 @@ impl PassiveSkill {
         use PassiveSkill::*;
         match self {
             HardenedSkin => "|<value>+1| |<shield>| armor".into(),
-            WeaponProficiency => "|<trigger>On strong / critical hit:| Attacks penetrate |<value>2| |<shield>| armor.".into(),
+            WeaponProficiency => "|<critical_hit>| |<trigger>On critical hit:| Attacks penetrate |<value>2| |<shield>| armor.".into(),
             CriticalCharge => "|<value>+3| |<blue_dice>| |<stat>Spell|, while at/below |<value>50%| |<mana>| mana.".into(),
             Reaper => "|<trigger>On kill:| gain |<value>2| |<stamina>| stamina and |<value>2| |<ap>| AP |<faded>(once per turn)|.".into(),
             BloodRage => "|<value>+25%| attack damage, while at/below |<value>50%| |<heart>| health. Immune to |<keyword>Near-death|.".into(),
@@ -3044,7 +3044,7 @@ impl PassiveSkill {
             SwampDweller => &[Keyword::Cond(Condition::Poisoned, None)],
             Slasher => &[Keyword::Cond(Condition::Bleeding, None)],
             Undead => &[Keyword::Cond(Condition::Bleeding, None)],
-            WeaponProficiency => &[Keyword::StrongWeak, Keyword::Crit],
+            WeaponProficiency => &[Keyword::Crit],
             _ => &[],
         }
     }

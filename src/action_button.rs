@@ -460,7 +460,7 @@ fn base_action_tooltip(base_action: &BaseAction, character: Option<&Character>) 
                 "Move a limited distance for free every turn. Spend |<ap>| AP to move further.",
             )),
             technical_description: vec![
-                "Free: |<boot>||<stat>Movement| |<range>|".to_string(),
+                "Free: |<boot>||<stat>Bonus move| |<range>|".to_string(),
                 format!(
                     "Additional: |<value>{}| |<range>| per |<ap>| AP",
                     MOVE_DISTANCE_PER_RESOURCE

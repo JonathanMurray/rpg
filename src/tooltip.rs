@@ -3,6 +3,7 @@ use std::{
     sync::atomic::{AtomicBool, AtomicU32},
 };
 
+use const_format::formatcp;
 use macroquad::{
     color::{Color, GRAY, LIGHTGRAY, ORANGE, RED, WHITE, YELLOW},
     math::Rect,
@@ -16,8 +17,9 @@ use crate::{
     action_button,
     base_ui::{draw_text_with_font_tags, measure_text_with_font_tags},
     core::{
-        cond_description_with_populated_stacks, AttackEnhancement, Condition, ConditionInfo,
-        Goodness, OnAttackedReaction, OPPORTUNITY_ATTACK_AP_COST, OPPORTUNITY_ATTACK_STAMINA_COST,
+        base_crit_percentage, cond_description_with_populated_stacks, AttackEnhancement, Condition,
+        ConditionInfo, Goodness, OnAttackedReaction, CRIT_BONUS_PERCENTAGE,
+        OPPORTUNITY_ATTACK_AP_COST, OPPORTUNITY_ATTACK_STAMINA_COST,
     },
     drawing::draw_rounded_rectangle_lines,
     resources::{draw_icon, draw_status_icon, IconId, StatusId, BIG_FONT, SIMPLE_FONT},
@@ -33,7 +35,6 @@ pub enum Keyword {
     OpportunityAttack,
     Advantage,
     Pushed,
-    StrongWeak,
     Crit,
     Flanked,
 }
@@ -66,37 +67,35 @@ impl Keyword {
             ),
             Keyword::Advantage => "Advantage / Disadvantage".to_string(),
             Keyword::Pushed => "Pushed".to_string(),
-            Keyword::StrongWeak => "Strong |<strong_hit>| / Weak |<weak_hit>| hit".to_string(),
             Keyword::Crit => "Critical hit |<critical_hit>|".to_string(),
             Keyword::Flanked => "Flanked".to_string(),
             Keyword::SpikesSurface => "spikes (surface)".to_string(),
         }
     }
 
-    pub fn description(&self) -> String {
+    pub fn description(&self) -> Cow<'static, str> {
         match self {
             Keyword::Cond(condition, amount) => {
                 if let Some(stacks) = amount {
-                    cond_description_with_populated_stacks(*condition, *stacks)
+                    cond_description_with_populated_stacks(*condition, *stacks).into()
                 } else{
-                    condition.description().to_string()
+                    condition.description().into()
                 }
             },
-            Keyword::AttackEnhancement(enhancement) => format!("|<enhancement>| |<keyword>Enhancement| |<faded>(attack)|\n\n{}",  enhancement.description),
-            Keyword::OnAttackedReaction(reaction) => format!("|<reaction>| |<keyword>Reaction| |<faded>(incoming attack)|\n\n{}", reaction.description),
-            Keyword::OpportunityAttack => "|<reaction>| |<keyword>Reaction|\n\nAttack an enemy that drops their guard.".to_string(),
-            Keyword::Advantage => "Roll extra |<mixed_dice>| dice and take the highest / lowest result".to_string(),
+            Keyword::AttackEnhancement(enhancement) => format!("|<enhancement>| |<keyword>Enhancement| |<faded>(attack)|\n\n{}",  enhancement.description).into(),
+            Keyword::OnAttackedReaction(reaction) => format!("|<reaction>| |<keyword>Reaction| |<faded>(incoming attack)|\n\n{}", reaction.description).into(),
+            Keyword::OpportunityAttack => "|<reaction>| |<keyword>Reaction|\n\nAttack an enemy that drops their guard.".into(),
+            Keyword::Advantage => "Roll extra |<mixed_dice>| dice and take the highest / lowest result".into(),
             Keyword::Pushed => {
-                "|<range>| Distance: |<value>x| |<faded>(resisted by |<toughness>|Toughness|<faded>)|\n|<trigger>On collision:| take |<value>1| damage per remaining distance.".to_string()
-            }
-            Keyword::StrongWeak => {
-                "Modified damage or effectiveness, triggered by certain |<mixed_dice>| dice outcomes.\n|<strong_hit>| |<trigger>16 or higher:| |<value>+50%|.\n|<weak_hit>| |<trigger>5 or lower:| |<value>-50%|.".to_string()
+                "|<range>| Distance: |<value>x| |<faded>(resisted by |<toughness>|Toughness|<faded>)|\n|<trigger>On collision:| take |<value>1| damage per remaining distance.".into()
             }
             Keyword::Crit => {
-                "|<value>+75%| damage or effectiveness.\nTriggers when |<mixed_dice>| dice roll is |<value>20| (before modifiers).".to_string()
+                formatcp!("|<value>+{bonus_perc}%| damage or effectiveness.\nThe crit chance is |<value>{prob_perc}%| against an equally matched opponent.",
+                    bonus_perc = CRIT_BONUS_PERCENTAGE,
+                    prob_perc = base_crit_percentage()).into()
             }
-            Keyword::Flanked => "Critical hit chance increased by |<value>20%|.".to_string(),
-            Keyword::SpikesSurface => "|<value>50%| slower movement and |<value>1| damage per step.".to_string()
+            Keyword::Flanked => "Critical hit chance increased by |<value>20%|.".into(),
+            Keyword::SpikesSurface => "|<value>50%| slower movement and |<value>1| damage per step.".into()
         }
     }
 
@@ -124,7 +123,6 @@ impl Keyword {
             Keyword::OpportunityAttack => Goodness::Neutral,
             Keyword::Advantage => Goodness::Neutral,
             Keyword::Pushed => Goodness::Bad,
-            Keyword::StrongWeak => Goodness::Neutral,
             Keyword::Crit => Goodness::Good,
             Keyword::Flanked => Goodness::Bad,
             Keyword::SpikesSurface => Goodness::Bad,
@@ -375,7 +373,7 @@ pub fn draw_tooltip(
         tooltip_rect.h,
         1.0,
         GRAY,
-        3.0,
+        4.0,
         None,
     );
 

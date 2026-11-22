@@ -3098,7 +3098,7 @@ impl CoreGame {
                 crit_miss_chance.resolve_hit_type(unmodified_d20, &mut detail_lines)
             };
 
-            if matches!(hit_type, HitType::Strong | HitType::Critical)
+            if matches!(hit_type, HitType::Critical)
                 && attacker.knows_passive(PassiveSkill::WeaponProficiency)
             {
                 armor_penetrators.push((2, PassiveSkill::WeaponProficiency.name()));
@@ -3788,6 +3788,12 @@ impl CoreGame {
     }
 }
 
+const BASE_CRIT_THRESHOLD: u32 = 18;
+pub const fn base_crit_percentage() -> u32 {
+    assert!(BASE_CRIT_THRESHOLD <= 21);
+    (21 - BASE_CRIT_THRESHOLD) * 5
+}
+
 fn calculate_crit_miss_chance(
     actor: &Character,
     defender: &Character,
@@ -3799,7 +3805,7 @@ fn calculate_crit_miss_chance(
 ) -> CritMissChance {
     let flanking = is_target_flanked(actor.pos(), defender);
 
-    let base_crit_threshold = (18 - diff).max(0).min(21) as u32;
+    let base_crit_threshold = (BASE_CRIT_THRESHOLD as i32 - diff).max(0).min(21) as u32;
     let base_miss_threshold = (0 - diff).max(0).min(20) as u32;
 
     let mut push = |line| {
@@ -3938,19 +3944,9 @@ fn collect_attack_on_kill_effects(
 fn modify_stacks_by_hit_type(stacks: &mut u32, hit_type: HitType, reduced_to_nothing: &mut bool) {
     match hit_type {
         HitType::Miss => *stacks = 0,
-        HitType::Weak => {
-            // -50% Graze
-            *stacks -= (*stacks as f32 * 0.5).ceil() as u32;
-        }
         HitType::Regular => {}
-        HitType::Strong => {
-            // +50% Strong
-            *stacks += (*stacks as f32 * 0.5).ceil() as u32;
-        }
         HitType::Critical => {
-            // +75% Strong
-            println!("increased effect from {} by 75% from crit", stacks); //TODO
-            *stacks += (*stacks as f32 * 0.75).ceil() as u32;
+            *stacks += (*stacks as f32 * CRIT_BONUS_PERCENTAGE as f32 / 100.0).ceil() as u32;
         }
     }
 
@@ -4855,9 +4851,7 @@ pub struct AttackOutcome {
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum HitType {
     Miss,
-    Weak,
     Regular,
-    Strong,
     Critical,
 }
 
@@ -4866,8 +4860,6 @@ impl HitType {
         match self {
             HitType::Miss => None,
             HitType::Regular => None,
-            HitType::Weak => Some("<weak_hit>"),
-            HitType::Strong => Some("<strong_hit>"),
             HitType::Critical => Some("<critical_hit>"),
         }
     }
@@ -9232,20 +9224,12 @@ impl<'a> DamageCalculator<'a> {
                     push(" -100% |<faded>(Miss)|".into());
                     return 0;
                 }
-                HitType::Weak => {
-                    push(" -30% |<faded>(Weak)|".into());
-                    multiplicative_amount -= (dmg_calculation as f32 * 0.3).ceil() as i32;
-                    panic!("weak hit deprecated");
-                }
                 HitType::Regular => {}
-                HitType::Strong => {
-                    push(" +30% (|<strong_hit>|)".into());
-                    multiplicative_amount += (dmg_calculation as f32 * 0.3).ceil() as i32;
-                    panic!("strong hit deprecated");
-                }
                 HitType::Critical => {
-                    push(" +75% (|<critical_hit>|)".into());
-                    multiplicative_amount += (dmg_calculation as f32 * 0.75).ceil() as i32;
+                    push(format!(" +{CRIT_BONUS_PERCENTAGE}% (|<critical_hit>|)").into());
+                    multiplicative_amount += (dmg_calculation as f32 * CRIT_BONUS_PERCENTAGE as f32
+                        / 100.0)
+                        .ceil() as i32;
                 }
             }
         }
@@ -9313,6 +9297,8 @@ impl<'a> DamageCalculator<'a> {
         dmg_calculation.max(0) as u32
     }
 }
+
+pub const CRIT_BONUS_PERCENTAGE: u32 = 75;
 
 fn is_target_flanked(attacker_pos: Position, target: &Character) -> bool {
     println!(

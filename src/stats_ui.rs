@@ -146,7 +146,7 @@ pub fn build_character_stats_table(
                 "Added to your |<blue_dice>| |<stat>Spell| rolls.".to_string(),
                 "Higher rolls mean more favourable outcomes.".to_string(),
             ],
-            vec![Keyword::Crit, Keyword::StrongWeak],
+            vec![Keyword::Crit],
         ),
         (
             "Atk mod |<red_dice>|",
@@ -156,7 +156,7 @@ pub fn build_character_stats_table(
                 "Added to your |<red_dice>| |<stat>Attack| rolls.".to_string(),
                 "Higher rolls mean more favourable outcomes.".to_string(),
             ],
-            vec![Keyword::Crit, Keyword::StrongWeak],
+            vec![Keyword::Crit],
         ),
         (
             "Atk dmg |<sword>|",

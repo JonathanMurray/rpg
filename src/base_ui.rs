@@ -29,8 +29,8 @@ use crate::{
     sounds::{SoundId, SoundPlayer},
     tooltip::{draw_tooltip, Keyword, Side, TooltipPositionPreference},
     util::{
-        oscillate, oscillate_loop, COL_ALICE, COL_BOB, COL_BRIGHT, COL_CLARA, COL_ENEMY,
-        COL_LIGHT_BLUE, COL_TEXT_FADED,
+        oscillate, oscillate_loop, COL_ALICE, COL_BOB, COL_BRIGHT, COL_CLARA, COL_ENEMY, COL_GOLD,
+        COL_GREEN_3, COL_LIGHT_BLUE, COL_TEXT_FADED,
     },
 };
 
@@ -788,7 +788,7 @@ fn draw_text_part(
         }
     } else if consume_prefix_tag("<stat>", &mut part) {
         if render_tags {
-            params.color = COL_LIGHT_BLUE;
+            params.color = COL_GREEN_3;
         }
     } else if consume_prefix_tag("<name>", &mut part) {
         if render_tags {
