@@ -26,7 +26,7 @@ use crate::{
         SpellEnhancementEffect, SpellTargetEffect, SpellTravelAnimation, Stance, TargetAcquisition,
         Trinket, Weapon, WeaponGrip, WeaponRange, WeaponType,
     },
-    grid::ParticleShape,
+    grid::ParticleShape::{self, Circle},
     pathfind::Surface,
     resources::{
         BeamFxId, CharacterSpriteId, EquipmentIconId, EquipmentSpriteId, FlipbookId, IconId,
@@ -35,6 +35,8 @@ use crate::{
     tooltip::Keyword,
     util::{COL_BLUE, COL_GREEN_1, COL_GREEN_3, COL_RED},
 };
+
+pub const UNDEFINED_ABILITY: Ability = Ability::default();
 
 pub const SHIRT: ArmorPiece = ArmorPiece {
     name: "Shirt",
@@ -591,6 +593,7 @@ pub const ARCANE_BOW: Weapon = Weapon {
     ..Weapon::default()
 };
 
+// TODO replace with consumable
 pub const PENETRATING_ARROWS: Arrow = Arrow {
     name: "Penetrating arrows",
     description: "Bypasses |<value>3| of the target's |<shield>| armor.",
@@ -599,62 +602,134 @@ pub const PENETRATING_ARROWS: Arrow = Arrow {
     ..Arrow::default()
 };
 
-pub const BARBED_ARROWS: Arrow = Arrow {
-    name: "Barbed arrows",
-    description: "Inflicts |<value>3| |<keyword>Bleeding|.",
-    icon: EquipmentIconId::BarbedArrow,
-    on_damage_apply: Some(apply_condition_stacks(Condition::Bleeding, 3)),
-    ..Arrow::default()
-};
-
-pub const COLD_ARROWS: Arrow = Arrow {
-    name: "Cold arrows",
-    description: "Inflicts |<keyword>Hindered|.",
+pub const COLD_ARROW_CONSUMABLE: Consumable = Consumable {
+    name: "Cold arrow",
     icon: EquipmentIconId::ColdArrow,
-    on_damage_apply: Some(apply_condition_rounds(Condition::Frosty, 1)),
-    // TODO better sound?
-    resolve_sound: Some(SoundId::NoisyCrash),
-    resolve_animation: Some(FlipbookId::IceGlitter),
-    ..Arrow::default()
+    ability: &COLD_ARROW_ABILITY,
+    ..Consumable::default()
 };
+const COLD_ARROW_ABILITY: Ability = arrow_ability(
+    AbilityId::Arrow,
+    "Cold arrow",
+    formatc!(
+        "Perform a ranged attack and inflict |<condition>{:?}|.",
+        Condition::Frosty
+    ),
+    AbilityRollType::RollDuringAttack(0),
+    AbilityTarget::Character {
+        acquisition: TargetAcquisition::Enemies,
+        reach: AbilityReach::Range(Range::Tenths(135)),
+        effect: AbilityTargetEffect::PerformAttack(AbilityAttackEffect {
+            on_hit: Some(apply_condition_rounds(Condition::Frosty, 1)),
+            ..AbilityAttackEffect::default()
+        }),
+        circle_effect: None,
+        environment_effect: None,
+    },
+    COL_RED,
+);
 
-pub const FIRE_ARROWS: Arrow = Arrow {
-    name: "Fire arrows",
-    description:
-        "Deals |<value>2| |<fire>|fire damage in a small area and sets the ground on fire.",
+pub const FIRE_ARROW_CONSUMABLE: Consumable = Consumable {
+    name: "Fire arrow",
     icon: EquipmentIconId::FireArrow,
-    circle_effect: Some(CircleEffect::new(
-        Range::Melee,
-        TargetAcquisition::Any,
-        AbilityTargetEffect::Spell(SpellTargetEffect {
-            damage: Some(AbilityDamage::Fixed(2, DamageType::Fire)),
-            ..SpellTargetEffect::default()
-        }),
-        Some(Surface::Fire),
-    )),
-    resolve_sound: Some(SoundId::Burning),
-    ..Arrow::default()
+    ability: &FIRE_ARROW_ABILITY,
+    ..Consumable::default()
 };
+const FIRE_ARROW_DMG: u32 = 2;
+const FIRE_ARROW_ABILITY: Ability = arrow_ability(
+    AbilityId::Arrow,
+    "Fire arrow",
+    formatc!(
+        "Perform a ranged attack against the first enemy hit. Deals |<value>{FIRE_ARROW_DMG}| \
+    |<fire>|fire damage in the impact area and sets the ground on fire."
+    ),
+    AbilityRollType::RollDuringAttack(0),
+    AbilityTarget::Projectile {
+        range: Range::Tenths(135),
+        impact_effect: AbilityTargetEffect::PerformAttack(AbilityAttackEffect::default()),
+        impact_circle: Some(CircleEffect {
+            radius: Range::Tenths(25),
+            area_effect: AreaEffect {
+                acquisition: TargetAcquisition::Any,
+                target_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
+                    damage: Some(AbilityDamage::Fixed(FIRE_ARROW_DMG, DamageType::Fire)),
+                    ..SpellTargetEffect::default()
+                }),
+                create_surface: Some(Surface::Fire),
+            },
+        }),
+    },
+    COL_RED,
+);
 
-pub const EXPLODING_ARROWS: Arrow = Arrow {
-    name: "Exploding arrows",
-    description:
-        "Deals |<value>3| |<fire>|fire damage in an area and |<keyword>Pushes| targets back.",
+pub const EXPLODING_ARROW_CONSUMABLE: Consumable = Consumable {
+    name: "Exploding arrow",
     icon: EquipmentIconId::ExplodingArrow,
-    circle_effect: Some(CircleEffect::new(
-        Range::Tenths(35),
-        TargetAcquisition::Any,
-        AbilityTargetEffect::Spell(SpellTargetEffect {
-            damage: Some(AbilityDamage::Fixed(3, DamageType::Fire)),
-            defense_type: Some(DefenseType::Toughness),
-            on_hit: &[ApplyEffect::Pushed(2)],
-            ..SpellTargetEffect::default()
-        }),
-        None,
-    )),
-    resolve_sound: Some(SoundId::Explosion),
-    ..Arrow::default()
+    ability: &EXPLODING_ARROW_ABILITY,
+    ..Consumable::default()
 };
+const EXPLODING_ARROW_DMG: u32 = 3;
+const EXPLODING_ARROW_ABILITY: Ability = arrow_ability(
+    AbilityId::Arrow,
+    "Exploding arrow",
+    formatcp!(
+        "Perform a ranged attack against the first enemy hit. Deals |<value>{EXPLODING_ARROW_DMG}| \
+    |<fire>|fire damage in the impact area and |<keyword>Pushes| targets back."
+    ),
+    AbilityRollType::RollDuringAttack(0),
+    AbilityTarget::Projectile {
+        range: Range::Tenths(135),
+        impact_effect: AbilityTargetEffect::PerformAttack(AbilityAttackEffect::default()),
+        impact_circle: Some(CircleEffect {
+            radius: Range::Tenths(35),
+            area_effect: AreaEffect {
+                acquisition: TargetAcquisition::Any,
+                target_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
+                    damage: Some(AbilityDamage::Fixed(EXPLODING_ARROW_DMG, DamageType::Fire)),
+                    defense_type: None,
+                    on_hit: &[ApplyEffect::Pushed(2)],
+                    ..SpellTargetEffect::default()
+                }),
+                create_surface: None,
+            },
+        }),
+    },
+    COL_RED,
+);
+
+const fn arrow_ability(
+    id: AbilityId,
+    name: &'static str,
+    description: &'static str,
+    roll: AbilityRollType,
+    target: AbilityTarget,
+    color: Color,
+) -> Ability {
+    Ability {
+        id,
+        name,
+        description,
+        icon: IconId::RangedAttack,
+        action_point_cost: 3,
+        requirement: Some(EquipmentRequirement::Weapon(WeaponType::Ranged)),
+        roll: Some(roll),
+        target: target,
+        audio_visuals: AudioVisuals {
+            speech: "[using arrow]",
+            animation_color: color,
+            animation: AbilityAnimation::RangedWeaponAttackLine,
+            initiate_sound: Some(SoundId::ShootArrow),
+            resolve_sound: Some(SoundId::HitArrow),
+            // TODO should depend on which arrow
+            character_target_effect: Some((FlipbookId::FireBomb, 0.5)),
+            charge_fx: Some(AbilityChargeFx {
+                particle_shape: ParticleShape::Rect,
+            }),
+            ..AudioVisuals::default()
+        },
+        ..Ability::default()
+    }
+}
 
 pub const ARCANE_RING: Trinket = Trinket {
     name: "Arcane ring",
@@ -754,8 +829,8 @@ pub const RUBY: Trinket = Trinket {
 pub const LIQUID_FIRE: Consumable = Consumable {
     name: "Liquid fire",
     icon: EquipmentIconId::LiquidFire,
-    weight: 0,
     ability: &LIQUID_FIRE_ABILITY,
+    ..Consumable::default()
 };
 
 const LIQUID_FIRE_ABILITY: Ability = grenade_ability(
@@ -782,8 +857,8 @@ const LIQUID_FIRE_ABILITY: Ability = grenade_ability(
 pub const TOXIC_GRENADE: Consumable = Consumable {
     name: "Toxic grenade",
     icon: EquipmentIconId::ToxicGrenade,
-    weight: 0,
     ability: &TOXIC_GRENADE_ABILITY,
+    ..Consumable::default()
 };
 
 const TOXIC_GRENADE_ABILITY: Ability = grenade_ability(
@@ -2857,7 +2932,6 @@ pub const SEARING_LIGHT: Ability = Ability {
 pub const HEALTH_POTION: Consumable = Consumable {
     name: "Health potion",
     icon: EquipmentIconId::HealthPotion,
-    weight: 0,
     ability: &potion_ability(
         AbilityId::HealthPotion,
         "Health potion",
@@ -2865,12 +2939,12 @@ pub const HEALTH_POTION: Consumable = Consumable {
         &[apply_condition_stacks(Condition::HealthPotionRecovering, 3)],
         COL_RED,
     ),
+    ..Consumable::default()
 };
 
 pub const MANA_POTION: Consumable = Consumable {
     name: "Mana potion",
     icon: EquipmentIconId::ManaPotion,
-    weight: 0,
     ability: &potion_ability(
         AbilityId::ManaPotion,
         "Mana potion",
@@ -2878,6 +2952,7 @@ pub const MANA_POTION: Consumable = Consumable {
         &[ApplyEffect::GainMana(5)],
         COL_BLUE,
     ),
+    ..Consumable::default()
 };
 
 const fn potion_ability(
@@ -2923,7 +2998,6 @@ const fn potion_ability(
 pub const ADRENALIN_POTION: Consumable = Consumable {
     name: "Adrenaline potion",
     icon: EquipmentIconId::AdrenalinPotion,
-    weight: 0,
     ability: &potion_ability(
         AbilityId::AdrenalinPotion,
         "Adrenaline potion",
@@ -2931,12 +3005,12 @@ pub const ADRENALIN_POTION: Consumable = Consumable {
         &[apply_condition_rounds(Condition::Adrenalin, 3)],
         YELLOW,
     ),
+    ..Consumable::default()
 };
 
 pub const ENERGY_POTION: Consumable = Consumable {
     name: "Energy potion",
     icon: EquipmentIconId::EnergyPotion,
-    weight: 0,
     ability: &potion_ability(
         AbilityId::EnergyPotion,
         "Energy potion",
@@ -2944,12 +3018,12 @@ pub const ENERGY_POTION: Consumable = Consumable {
         &[ApplyEffect::GainStamina(10)],
         COL_GREEN_1,
     ),
+    ..Consumable::default()
 };
 
 pub const ARCANE_POTION: Consumable = Consumable {
     name: "Arcane potion",
     icon: EquipmentIconId::ArcanePotion,
-    weight: 0,
     ability: &potion_ability(
         AbilityId::ArcanePotion,
         "Arcane potion",
@@ -2957,6 +3031,7 @@ pub const ARCANE_POTION: Consumable = Consumable {
         &[apply_condition_stacks(Condition::ArcaneSurge, 5)],
         PURPLE,
     ),
+    ..Consumable::default()
 };
 
 #[derive(Debug, Copy, Clone, PartialEq)]

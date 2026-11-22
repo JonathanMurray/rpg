@@ -54,8 +54,8 @@ use crate::{
         ActionReach, ActionTarget, AppliedEffect, ApplyCondition, ApplyEffect, AreaShape,
         AttackAction, AttackEnhancement, AttackEnhancementOnHitEffect, AudioVisuals, BaseAction,
         Character, CharacterFacing, CircleEffect, ConcreteCircle, Condition, Goodness, HitType,
-        MovementType, Position, PushVector, SpellTravelAnimation, SpriteVariant, TargetAcquisition,
-        TargetLine, TargetPoint, TargetPrediction, MOVE_DISTANCE_PER_RESOURCE,
+        Knockback, MovementType, Position, PushVector, SpellTravelAnimation, SpriteVariant,
+        TargetAcquisition, TargetLine, TargetPoint, TargetPrediction, MOVE_DISTANCE_PER_RESOURCE,
     },
     drawing::{
         draw_cornered_rectangle_lines, draw_cross, draw_crosshair, draw_dashed_line_ex,
@@ -71,9 +71,10 @@ use crate::{
     resources::{
         character_sprite_height, draw_beam_fx, draw_character_sprite, draw_icon, draw_status_icon,
         draw_terrain, draw_tiny_font, measure_tiny_font, BeamFxId, CharacterSpriteId,
-        EquipmentSpriteId, FlipbookAnimation, FlipbookId, IconId, LiquidType, Sprite,
-        SpriteHighlight, StatusId, TerrainId, TinyFontColor, WallOrientation, WaterOrientation,
-        BIG_FONT, SIMPLE_FONT,
+        EquipmentSpriteId, FlipbookAnimation, FlipbookId,
+        IconId::{self},
+        LiquidType, Sprite, SpriteHighlight, StatusId, TerrainId, TinyFontColor, WallOrientation,
+        WaterOrientation, BIG_FONT, SIMPLE_FONT,
     },
     sounds::{SoundId, SoundPlayer},
     util::{
@@ -3619,25 +3620,27 @@ impl GameGrid {
             }
         }
 
-        let mut is_casting: Option<&mut &'static Ability> = None;
+        let mut casting_ability_fx: Option<&mut &'static Ability> = None;
         if let UiState::ConfiguringAction(ConfiguredAction::UseAbility {
             ability,
             selected_enhancements,
+            target,
             ..
         }) = ui_state
         {
             self.acquire_pushed_targets_from_ability(
                 ability,
+                target,
                 selected_enhancements,
                 &mut pushed_targets,
             );
 
             if ability.audio_visuals.charge_fx.is_some() {
-                is_casting = Some(ability);
+                casting_ability_fx = Some(ability);
             }
         }
 
-        if let Some(ability) = is_casting {
+        if let Some(ability) = casting_ability_fx {
             if self
                 .ability_cast_particle_emitter
                 .as_ref()
@@ -5215,50 +5218,50 @@ impl GameGrid {
     fn acquire_pushed_targets_from_ability(
         &self,
         ability: &Ability,
+        target: &ActionTarget,
         selected_enhancements: &[&AbilityEnhancement],
         pushed_targets: &mut Vec<(CharacterId, PushVector)>,
     ) {
         let active_char_pos = self.characters[&self.active_character_id].pos();
 
-        let mut ability_knockback = ability.knockback();
+        let mut ability_knockback = ability.knockback(target);
 
         for enhancement in selected_enhancements {
             //dbg!(enhancement);
             if let Some(e) = enhancement.spell_effect {
                 for apply_effect in e.target_on_hit.iter() {
                     if let ApplyEffect::Pushed(amount) = *apply_effect {
-                        ability_knockback = Some(amount);
+                        ability_knockback = Some(Knockback::with_no_pos(amount));
                     }
                 }
             }
             if let Some(e) = enhancement.attack_effect {
                 if let Some(ApplyEffect::Pushed(amount)) = e.on_target {
-                    ability_knockback = Some(amount);
+                    ability_knockback = Some(Knockback::with_no_pos(amount));
                 }
                 if let Some(AttackEnhancementOnHitEffect::Target(
                     _def,
                     ApplyEffect::Pushed(amount),
                 )) = e.on_damage_effect
                 {
-                    ability_knockback = Some(amount);
+                    ability_knockback = Some(Knockback::with_no_pos(amount));
                 }
             }
         }
 
-        if let Some(base_push_amount) = ability_knockback {
+        if let Some(knockback) = ability_knockback {
             //self.draw_occupation(OccupationFilter::Terrain);
 
             // We assume that any character with a target effect preview is affected by the ability push
             for target_id in self.target_effect_previews.keys() {
                 let target = &self.characters[target_id];
                 let push_amount = effective_push_amount(
-                    base_push_amount,
+                    knockback.amount,
                     &self.characters[&self.active_character_id],
                     target,
                 );
-
-                let pushed_vec = pushed_vector(active_char_pos, target.pos(), push_amount);
-
+                let source_pos = knockback.circle_pos.unwrap_or(active_char_pos);
+                let pushed_vec = pushed_vector(source_pos, target.pos(), push_amount);
                 pushed_targets.push((*target_id, pushed_vec));
             }
         }
@@ -5295,7 +5298,7 @@ impl GameGrid {
                         ) {
                             let effect = circle_effect.area_effect.target_effect;
 
-                            if let Some(base_push_amount) = effect.knockback() {
+                            if let Some(base_push_amount) = effect.push_amount() {
                                 //self.draw_filled_occupied_cells();
 
                                 let push_amount =

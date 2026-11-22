@@ -35,7 +35,7 @@ use crate::{
     },
     drawing::{draw_dashed_line, draw_dashed_rectangle_lines},
     game_ui::draw_rectangle_lines2,
-    resources::{draw_eq_icon, EquipmentIconId},
+    resources::{draw_eq_icon, EquipmentIconId, SIMPLE_FONT},
     sounds::{SoundId, SoundPlayer},
     tooltip::{
         draw_regular_tooltip, draw_tooltip, keyword_cost_str, Keyword, Side,
@@ -46,15 +46,19 @@ use crate::{
 const INVENTORY_SIZE: usize = 6;
 const EQUIPPED_SIZE: usize = 4;
 
-pub fn equipment_tooltip(entry: &EquipmentEntry) -> Tooltip {
-    match entry {
+pub fn equipment_tooltip(entry: &EquipmentEntry, character: Option<&Character>) -> Tooltip {
+    let tooltip = match entry {
         EquipmentEntry::Weapon(weapon) => weapon_tooltip(weapon),
         EquipmentEntry::Shield(shield) => shield_tooltip(shield),
         EquipmentEntry::Armor(armor) => armor_tooltip(armor),
         EquipmentEntry::Arrows(stack) => arrow_tooltip(stack),
         EquipmentEntry::Trinket(trinket) => trinket_tooltip(trinket),
-        EquipmentEntry::Consumable(consumable) => consumable_tooltip(consumable),
-    }
+        EquipmentEntry::Consumable(consumable) => consumable_tooltip(consumable, character),
+    };
+
+    tooltip.validate_strings();
+
+    tooltip
 }
 
 fn arrow_tooltip(stack: &ArrowStack) -> Tooltip {
@@ -79,6 +83,7 @@ fn arrow_tooltip(stack: &ArrowStack) -> Tooltip {
     if let Some(circle_effect) = &stack.arrow.circle_effect {
         describe_area_effect(
             None,
+            None,
             AreaShape::Circle(circle_effect.radius),
             &circle_effect.area_effect,
             &mut t,
@@ -94,9 +99,9 @@ fn trinket_tooltip(trinket: &Trinket) -> Tooltip {
     t
 }
 
-fn consumable_tooltip(consumable: &Consumable) -> Tooltip {
+fn consumable_tooltip(consumable: &Consumable, character: Option<&Character>) -> Tooltip {
     let a = consumable.ability;
-    let mut tooltip = ability_tooltip(a, None);
+    let mut tooltip = ability_tooltip(a, character);
     tooltip.description = Some(
         format!(
             "|<right_click>| |<trigger>Right-click| to use{} :\n{}",
@@ -341,10 +346,14 @@ impl EquipmentSection {
         include_stash: bool,
         sound_player: SoundPlayer,
     ) -> Self {
-        let (inventory_section, mut equipment_slots) =
-            build_inventory_section(simple_font, &character.inventory, InventoryType::Personal);
+        let (inventory_section, mut equipment_slots) = build_inventory_section(
+            simple_font,
+            &character.inventory,
+            InventoryType::Personal,
+            character,
+        );
 
-        let (equipped_section, equipped_slots) = build_equipped_section(simple_font);
+        let (equipped_section, equipped_slots) = build_equipped_section(character);
 
         /*
         let equipment_stats_table = Rc::new(RefCell::new(EquipmentStatsTable::new(
@@ -360,6 +369,7 @@ impl EquipmentSection {
                 simple_font,
                 character.party_stash(),
                 InventoryType::PartyStash,
+                character,
             );
             equipment_slots.extend_from_slice(&stash_slots);
 
@@ -451,8 +461,9 @@ impl EquipmentSection {
          */
 
         for (i, maybe_entry) in self.character.inventory.iter().enumerate() {
-            self.equipment_slots[i].borrow_mut().content =
-                maybe_entry.get().map(EquipmentSlotContent::new);
+            self.equipment_slots[i].borrow_mut().content = maybe_entry
+                .get()
+                .map(|e| EquipmentSlotContent::new(e, &self.character));
         }
 
         let roles = [
@@ -468,7 +479,7 @@ impl EquipmentSection {
                 .content = self
                 .character
                 .equipment(*role)
-                .map(EquipmentSlotContent::new);
+                .map(|e| EquipmentSlotContent::new(e, &self.character));
         }
 
         const SLOT_MAIN_HAND: usize = 0;
@@ -482,7 +493,10 @@ impl EquipmentSection {
                 if w.grip == WeaponGrip::TwoHanded {
                     self.equipment_slots[INVENTORY_SIZE + SLOT_OFF_HAND]
                         .borrow_mut()
-                        .content = Some(EquipmentSlotContent::offhand_shadow(content.equipment));
+                        .content = Some(EquipmentSlotContent::offhand_shadow(
+                        content.equipment,
+                        &self.character,
+                    ));
                 }
             }
         }
@@ -491,7 +505,9 @@ impl EquipmentSection {
             for (i, maybe_entry) in self.character.party_stash().iter().enumerate() {
                 self.equipment_slots[INVENTORY_SIZE + EQUIPPED_SIZE + i]
                     .borrow_mut()
-                    .content = maybe_entry.get().map(EquipmentSlotContent::new);
+                    .content = maybe_entry
+                    .get()
+                    .map(|e| EquipmentSlotContent::new(e, &self.character));
             }
         }
     }
@@ -598,9 +614,15 @@ impl EquipmentSection {
             if is_hovered {
                 if is_mouse_button_pressed(MouseButton::Right) {
                     if let Some(content) = &slot.content {
-                        if let EquipmentEntry::Consumable(..) = content.equipment {
-                            requested_consumption =
-                                Some(EquipmentConsumption { equipment_idx: idx });
+                        if let EquipmentEntry::Consumable(consumable) = content.equipment {
+                            if self.character.fullfils_consumable_requirement(&consumable) {
+                                requested_consumption =
+                                    Some(EquipmentConsumption { equipment_idx: idx });
+                                self.sound_player.play(SoundId::ClickButton);
+                            } else {
+                                requested_consumption = None;
+                                self.sound_player.play(SoundId::Invalid);
+                            }
                         }
                     }
                 } else if is_mouse_button_pressed(MouseButton::Left) {
@@ -747,6 +769,7 @@ fn build_inventory_section(
     font: &Font,
     inventory: &[Cell<Option<EquipmentEntry>>; 6],
     inventory_type: InventoryType,
+    character: &Character,
 ) -> (Element, Vec<Rc<RefCell<EquipmentSlot>>>) {
     let mut slots: Vec<Rc<RefCell<EquipmentSlot>>> = inventory
         .iter()
@@ -756,7 +779,7 @@ fn build_inventory_section(
                 InventoryType::Personal => EquipmentSlotRole::Inventory(i),
                 InventoryType::PartyStash => EquipmentSlotRole::PartyStash(i),
             };
-            EquipmentSlot::new(font.clone(), maybe_entry.get(), role, None)
+            EquipmentSlot::new(font.clone(), maybe_entry.get(), role, None, character)
         })
         .map(|slot| Rc::new(RefCell::new(slot)))
         .collect();
@@ -790,7 +813,8 @@ fn build_inventory_section(
     (section, cloned_slots)
 }
 
-pub fn build_equipped_section(font: &Font) -> (Element, Vec<Rc<RefCell<EquipmentSlot>>>) {
+pub fn build_equipped_section(character: &Character) -> (Element, Vec<Rc<RefCell<EquipmentSlot>>>) {
+    let font = SIMPLE_FONT.get().unwrap();
     let placeholder_text =
         "|<left_click>| |<trigger>Drag| something from your inventory to equip it.";
     let mut slots: Vec<Rc<RefCell<EquipmentSlot>>> = [
@@ -802,6 +826,7 @@ pub fn build_equipped_section(font: &Font) -> (Element, Vec<Rc<RefCell<Equipment
                 EquipmentIconId::PlaceholderMainhand,
                 vec!["(Main-hand)".to_string(), placeholder_text.to_string()],
             )),
+            character,
         ),
         EquipmentSlot::new(
             font.clone(),
@@ -811,6 +836,7 @@ pub fn build_equipped_section(font: &Font) -> (Element, Vec<Rc<RefCell<Equipment
                 EquipmentIconId::PlaceholderArmor,
                 vec!["(Armor)".to_string(), placeholder_text.to_string()],
             )),
+            character,
         ),
         EquipmentSlot::new(
             font.clone(),
@@ -820,6 +846,7 @@ pub fn build_equipped_section(font: &Font) -> (Element, Vec<Rc<RefCell<Equipment
                 EquipmentIconId::PlaceholderOffhand,
                 vec!["(Off-hand)".to_string(), placeholder_text.to_string()],
             )),
+            character,
         ),
         EquipmentSlot::new(
             font.clone(),
@@ -829,6 +856,7 @@ pub fn build_equipped_section(font: &Font) -> (Element, Vec<Rc<RefCell<Equipment
                 EquipmentIconId::PlaceholderArrows,
                 vec!["(Arrows)".to_string(), placeholder_text.to_string()],
             )),
+            character,
         ),
         EquipmentSlot::new(
             font.clone(),
@@ -838,6 +866,7 @@ pub fn build_equipped_section(font: &Font) -> (Element, Vec<Rc<RefCell<Equipment
                 EquipmentIconId::PlaceholderTrinket,
                 vec!["(Trinket)".to_string(), placeholder_text.to_string()],
             )),
+            character,
         ),
     ]
     .into_iter()
@@ -894,19 +923,19 @@ pub struct EquipmentSlotContent {
 }
 
 impl EquipmentSlotContent {
-    pub fn new(equipment: EquipmentEntry) -> Self {
+    pub fn new(equipment: EquipmentEntry, character: &Character) -> Self {
         Self {
             icon: equipment.icon(),
-            tooltip: equipment_tooltip(&equipment),
+            tooltip: equipment_tooltip(&equipment, Some(character)),
             equipment,
             is_off_hand_shadow: false,
         }
     }
 
-    pub fn offhand_shadow(equipment: EquipmentEntry) -> Self {
+    pub fn offhand_shadow(equipment: EquipmentEntry, character: &Character) -> Self {
         Self {
             icon: equipment.icon(),
-            tooltip: equipment_tooltip(&equipment),
+            tooltip: equipment_tooltip(&equipment, Some(character)),
             equipment,
             is_off_hand_shadow: true,
         }
@@ -925,6 +954,7 @@ impl EquipmentSlot {
         content: Option<EquipmentEntry>,
         role: EquipmentSlotRole,
         placeholder: Option<(EquipmentIconId, Vec<String>)>,
+        character: &Character,
     ) -> Self {
         Self {
             font,
@@ -939,7 +969,7 @@ impl EquipmentSlot {
                 ..Default::default()
             },
             size: (40.0, 40.0),
-            content: content.map(EquipmentSlotContent::new),
+            content: content.map(|e| EquipmentSlotContent::new(e, character)),
             last_drawn_rect: Default::default(),
             role,
             placeholder,
@@ -1044,7 +1074,7 @@ impl Drawable for EquipmentSlot {
                 draw_tooltip(
                     TooltipPositionPreference::RelativeToRect(rect, Side::BottomRight),
                     &tooltip.header,
-                    None,
+                    tooltip.error.as_ref(),
                     &content_lines,
                     &tooltip.keywords,
                     None,

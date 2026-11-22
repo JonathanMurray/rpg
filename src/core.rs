@@ -21,11 +21,12 @@ use crate::bot::BotBehaviour;
 use crate::core::AppliedEffect::GainedActionPoints;
 use crate::d20::{self, probability_of_d20_reaching, roll_d20_with_advantage, DiceRollBonus};
 
-use crate::data::{quick_attack, PassiveSkill};
+use crate::data::{quick_attack, PassiveSkill, FIRE_BOLT, UNDEFINED_ABILITY};
 use crate::game_ui_connection::{ActionOrSwitchTo, DebugEvent, GameUserInterfaceConnection};
 use crate::grid::{ControlPoint, ParticleShape};
 use crate::init_fight_map::GameInitState;
 use crate::pathfind::{Collision, Occupation, PathfindGrid, Surface, SurfaceBrushSize};
+use crate::resources::IconId::Equip;
 use crate::resources::{
     BeamFxId, CharacterSpriteId, EquipmentIconId, EquipmentSpriteId, FlipbookId, IconId,
     PortraitId, StatusId,
@@ -6236,6 +6237,21 @@ impl AudioVisuals {
     }
 }
 
+#[derive(Debug, Copy, Clone)]
+pub struct Knockback {
+    pub amount: u32,
+    pub circle_pos: Option<Position>,
+}
+
+impl Knockback {
+    pub fn with_no_pos(amount: u32) -> Self {
+        Self {
+            amount,
+            circle_pos: None,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Ability {
     pub id: AbilityId,
@@ -6295,9 +6311,41 @@ impl Ability {
         }
     }
 
-    pub fn knockback(&self) -> Option<u32> {
-        match self.target {
-            AbilityTarget::Character { effect, .. } => effect.knockback(),
+    pub fn knockback(&self, target: &ActionTarget) -> Option<Knockback> {
+        match &self.target {
+            AbilityTarget::Character { effect, .. } => effect
+                .push_amount()
+                .map(|amount| Knockback::with_no_pos(amount)),
+            AbilityTarget::PositionCircle { circle_effect, .. } => {
+                let circle_pos = match target {
+                    ActionTarget::Position(pos) => Some(*pos),
+                    _ => None,
+                };
+                circle_effect
+                    .area_effect
+                    .push_amount()
+                    .map(|amount| Knockback { amount, circle_pos })
+            }
+            AbilityTarget::Projectile {
+                impact_effect,
+                impact_circle,
+                ..
+            } => {
+                let circle_pos = match target {
+                    ActionTarget::Projectile(target_line) => Some(target_line.destination),
+                    _ => None,
+                };
+                if let Some(amount) = impact_effect.push_amount() {
+                    Some(Knockback { amount, circle_pos })
+                } else if let Some(circle) = impact_circle {
+                    circle
+                        .area_effect
+                        .push_amount()
+                        .map(|amount| Knockback { amount, circle_pos })
+                } else {
+                    None
+                }
+            }
             _ => None,
         }
     }
@@ -6403,6 +6451,7 @@ pub enum AbilityId {
     SearingLight,
     Execute,
 
+    Arrow,
     Grenade,
     ManaPotion,
     HealthPotion,
@@ -6466,7 +6515,7 @@ pub enum AbilityTargetEffect {
 }
 
 impl AbilityTargetEffect {
-    pub fn knockback(&self) -> Option<u32> {
+    pub fn push_amount(&self) -> Option<u32> {
         if let AbilityTargetEffect::Spell(sne) = self {
             for effect in sne.on_hit.iter() {
                 if let ApplyEffect::Pushed(amount) = effect {
@@ -6643,6 +6692,12 @@ pub struct AreaEffect {
     pub acquisition: TargetAcquisition,
     pub target_effect: AbilityTargetEffect,
     pub create_surface: Option<Surface>,
+}
+
+impl AreaEffect {
+    pub fn push_amount(&self) -> Option<u32> {
+        self.target_effect.push_amount()
+    }
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Hash)]
@@ -7181,6 +7236,12 @@ pub enum SpriteVariant {
     ShootingSpell,
 }
 
+#[derive(Debug, Copy, Clone, Default, PartialEq)]
+pub struct EquippedInHands {
+    pub main_hand_weapon: Option<Weapon>,
+    pub off_hand_shield: bool,
+}
+
 #[derive(Clone)]
 pub struct Character {
     id: Cell<Option<CharacterId>>,
@@ -7333,6 +7394,15 @@ impl Character {
             push_vector: Cell::new(None),
             has_escaped_from_battle: Cell::new(false),
             cheat_ignore_costs: Cell::new(false),
+        }
+    }
+
+    pub fn equipped_in_hands(&self) -> EquippedInHands {
+        let main_hand_weapon = self.weapon(HandType::MainHand);
+        let off_hand_shield = self.shield().is_some();
+        EquippedInHands {
+            main_hand_weapon,
+            off_hand_shield,
         }
     }
 
@@ -8218,6 +8288,22 @@ impl Character {
         ap >= cost
     }
 
+    pub fn fullfils_consumable_requirement(&self, consumable: &Consumable) -> bool {
+        if let Some(requirement) = consumable.ability.requirement {
+            self.fulfills_equipment_requirement(requirement)
+        } else {
+            true
+        }
+    }
+
+    pub fn fulfills_equipment_requirement(&self, requirement: EquipmentRequirement) -> bool {
+        match requirement {
+            EquipmentRequirement::Weapon(WeaponType::Melee) => self.has_equipped_melee_weapon(),
+            EquipmentRequirement::Weapon(WeaponType::Ranged) => self.has_equipped_ranged_weapon(),
+            EquipmentRequirement::Shield => self.shield().is_some(),
+        }
+    }
+
     pub fn can_use_ability(&self, ability: &Ability) -> bool {
         if self.abilities_on_cooldown.borrow().contains(&ability.id) {
             return false;
@@ -8229,15 +8315,12 @@ impl Character {
             }
         }
 
-        if ability.requires_shield() && self.shield().is_none() {
-            return false;
+        if let Some(requirement) = ability.requirement {
+            if !self.fulfills_equipment_requirement(requirement) {
+                return false;
+            }
         }
-        if ability.requires_melee_weapon() && !self.has_equipped_melee_weapon() {
-            return false;
-        }
-        if ability.requires_ranged_weapon() && !self.has_equipped_ranged_weapon() {
-            return false;
-        }
+
         let cost = self.ability_cost(ability);
         self.action_points.current() >= cost.ap
             && self.stamina.current() >= cost.stamina
@@ -9670,6 +9753,20 @@ impl DamageRange {
             delta: max - min,
         }
     }
+
+    pub fn plus(self, change: i32) -> Self {
+        if (self.min as i32 + change) >= 0 {
+            Self {
+                min: (self.min as i32 + change) as u32,
+                delta: self.delta,
+            }
+        } else {
+            Self {
+                min: self.min,
+                delta: (self.delta as i32 + change).max(0) as u32,
+            }
+        }
+    }
 }
 
 impl_fmt! {
@@ -9979,6 +10076,17 @@ pub struct Consumable {
     pub icon: EquipmentIconId,
     pub weight: u32,
     pub ability: &'static Ability,
+}
+
+impl Consumable {
+    pub const fn default() -> Self {
+        Self {
+            name: "NO_NAME",
+            icon: EquipmentIconId::Undefined,
+            weight: 0,
+            ability: &UNDEFINED_ABILITY,
+        }
+    }
 }
 
 impl EquipmentEntry {

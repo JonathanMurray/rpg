@@ -665,9 +665,12 @@ impl ActivityPopup {
                 if let Some(tooltip) = tooltip.as_ref() {
                     let tooltip = tooltip.tooltip();
                     lines.push(tooltip.header.to_string());
+
+                    /*
                     if let Some(description) = tooltip.description.as_ref() {
                         lines.push(description.to_string());
                     }
+                     */
 
                     if !tooltip.technical_description.is_empty() {
                         //lines.push("".to_string());
@@ -682,6 +685,7 @@ impl ActivityPopup {
                         ..
                     } => {
                         let character = self.characters.get_rc(active_character_id);
+
                         let known_attack_enhancements =
                             character.known_attack_enhancements(attack.hand);
 

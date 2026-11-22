@@ -234,10 +234,12 @@ fn ability_usability_problem(
 ) -> Option<UsabilityProblem> {
     if !relevant_character.can_use_ability(ability) {
         // TODO There could be other explanations!
+        /*
         println!(
             "{} cannot use ability {}",
             relevant_character.name, ability.name
         );
+         */
         return Some(UsabilityProblem::NotEnoughAp);
     }
 
@@ -1418,9 +1420,10 @@ impl UserInterface {
                     // we have to build a new tooltip here on-the-fly instead of relying on the one tracked by the button.
                     // The "use consumable" button's UI doesn't have any knowledge of the ability, so using that one would
                     // give a useless tooltip
+                    let active_character = self.characters.get_rc(self.active_character_id);
                     relevant_tooltip = Some(ActionTooltip::new(
                         ButtonAction::Action(BaseAction::UseAbility(*a)),
-                        None,
+                        Some(Rc::clone(active_character)),
                     ));
                 }
 

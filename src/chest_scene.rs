@@ -16,7 +16,7 @@ use crate::{
     base_ui::{draw_text_crisp, Drawable},
     core::{ArrowStack, Character, EquipmentEntry},
     data::{
-        ADRENALIN_POTION, ARCANE_POTION, BARBED_ARROWS, CHAIN_MAIL, ENERGY_POTION, MEDIUM_SHIELD,
+        ADRENALIN_POTION, ARCANE_POTION, CHAIN_MAIL, ENERGY_POTION, MEDIUM_SHIELD,
         PENETRATING_ARROWS,
     },
     equipment_ui::equipment_tooltip,
@@ -103,7 +103,7 @@ pub async fn run_chest_loop(
                         },
                     );
 
-                    let tooltip = equipment_tooltip(&entry.item);
+                    let tooltip = equipment_tooltip(&entry.item, None);
                     let tooltip_rect = draw_regular_tooltip(
                         TooltipPositionPreference::HorCenteredAt((
                             icon_x + icon_w / 2.0,
@@ -213,8 +213,6 @@ pub fn generate_chest_content() -> Vec<ChestEntry> {
     let candidate_chest_rewards = vec![
         EquipmentEntry::Armor(CHAIN_MAIL),
         EquipmentEntry::Shield(MEDIUM_SHIELD),
-        EquipmentEntry::Arrows(ArrowStack::new(&PENETRATING_ARROWS, 3)),
-        EquipmentEntry::Arrows(ArrowStack::new(&BARBED_ARROWS, 3)),
         EquipmentEntry::Consumable(ARCANE_POTION),
         EquipmentEntry::Consumable(ENERGY_POTION),
         EquipmentEntry::Consumable(ADRENALIN_POTION),

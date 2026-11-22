@@ -21,9 +21,9 @@ use crate::{
     base_ui::{draw_text_crisp, Drawable, TextLine},
     core::{ArrowStack, Character, EquipmentEntry, Party},
     data::{
-        ADRENALIN_POTION, ARCANE_POTION, BARBED_ARROWS, BOW, CHAIN_MAIL, COLD_ARROWS, DAGGER,
-        ENERGY_POTION, EXPLODING_ARROWS, HEALTH_POTION, LEATHER_ARMOR, MANA_POTION, MEDIUM_SHIELD,
-        PENETRATING_ARROWS, RAPIER, SMALL_SHIELD, SWORD, WAR_HAMMER,
+        ADRENALIN_POTION, ARCANE_POTION, BOW, CHAIN_MAIL, DAGGER, ENERGY_POTION, HEALTH_POTION,
+        LEATHER_ARMOR, MANA_POTION, MEDIUM_SHIELD, PENETRATING_ARROWS, RAPIER, SMALL_SHIELD, SWORD,
+        WAR_HAMMER,
     },
     equipment_ui::equipment_tooltip,
     non_combat_ui::NonCombatPartyUi,
@@ -159,7 +159,7 @@ pub async fn run_shop_loop(
                     .with_depth(DARKGRAY, 1.0)
                     .draw(icon_x + icon_w / 2.0 - text_dim.width / 2.0, icon_y - 22.0);
 
-                    let tooltip = equipment_tooltip(&entry.item);
+                    let tooltip = equipment_tooltip(&entry.item, Some(character));
                     let tooltip_rect = draw_regular_tooltip(
                         TooltipPositionPreference::HorCenteredAt((
                             icon_x + icon_w / 2.0,
@@ -243,19 +243,6 @@ pub fn generate_shop_contents() -> Vec<ShopEntry> {
         (EquipmentEntry::Consumable(ADRENALIN_POTION), 6),
         (EquipmentEntry::Consumable(ENERGY_POTION), 6),
         (EquipmentEntry::Consumable(ARCANE_POTION), 4),
-        (
-            EquipmentEntry::Arrows(ArrowStack::new(&PENETRATING_ARROWS, 3)),
-            4,
-        ),
-        (
-            EquipmentEntry::Arrows(ArrowStack::new(&BARBED_ARROWS, 3)),
-            4,
-        ),
-        (EquipmentEntry::Arrows(ArrowStack::new(&COLD_ARROWS, 3)), 4),
-        (
-            EquipmentEntry::Arrows(ArrowStack::new(&EXPLODING_ARROWS, 3)),
-            4,
-        ),
     ];
 
     select_n_random(candidate_items, 5)

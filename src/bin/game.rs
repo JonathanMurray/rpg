@@ -16,11 +16,11 @@ use rpg::action_button::ButtonAction;
 use rpg::core::{ArrowStack, BaseAction, Character, EquipmentEntry, Party, PlayerId};
 
 use rpg::data::{
-    quick_attack, PassiveSkill, ARCANE_BOW, ARCANE_POTION, BARBED_ARROWS, BATTLEMAGE_SIGIL,
-    CHANGE_STANCE, CRIPPLING_SHOT, EXPLODING_ARROWS, HUNGERING_BLADE, INSPIRE_BLOODLUST,
-    LEATHER_ARMOR, LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS, NATURES_BLESSING,
-    NATURES_BLESSING_ENERGIZE, NECROTIC_BAND, PIERCING_SHOT, STAFF_OF_PRESERVATION, SWEEP_ATTACK,
-    SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
+    quick_attack, PassiveSkill, ARCANE_BOW, ARCANE_POTION, BATTLEMAGE_SIGIL, CHANGE_STANCE,
+    CRIPPLING_SHOT, EXPLODING_ARROW_CONSUMABLE, HUNGERING_BLADE, INSPIRE_BLOODLUST, LEATHER_ARMOR,
+    LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS, NATURES_BLESSING, NATURES_BLESSING_ENERGIZE,
+    NECROTIC_BAND, PIERCING_SHOT, STAFF_OF_PRESERVATION, SWEEP_ATTACK, SWEEP_ATTACK_PUSH,
+    TOXIC_GRENADE,
 };
 use rpg::drawing::{draw_loading_text, draw_loading_text_progress};
 use rpg::game_over_scene::run_game_over_scene;
@@ -173,10 +173,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                                 ButtonAction::AttackEnhancement(CRIPPLING_SHOT),
                                 ButtonAction::Action(BaseAction::UseAbility(&NATURES_BLESSING)),
                             ],
-                            vec![EquipmentEntry::Arrows(ArrowStack::new(
-                                &EXPLODING_ARROWS,
-                                1,
-                            ))],
+                            vec![EquipmentEntry::Consumable(EXPLODING_ARROW_CONSUMABLE)],
                         ),
                     ),
                 ],
@@ -241,7 +238,8 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                         PlayerId::Alice,
                         CharacterGrowth::of(
                             vec![ButtonAction::AbilityEnhancement(&NATURES_BLESSING_ENERGIZE)],
-                            vec![EquipmentEntry::Arrows(ArrowStack::new(&BARBED_ARROWS, 1))],
+                            // TODO: penetrating arrow
+                            vec![],
                         ),
                     ),
                     (

@@ -154,22 +154,27 @@ pub async fn run_transition_loop(
 
     {
         let mut children = vec![];
-        for (char, growth) in &characters {
-            let resources_bars = ResourceBars::new(char);
+        for (character, growth) in &characters {
+            let resources_bars = ResourceBars::new(character);
 
             let portrait = PlayerCharacterPortrait::new(
-                char,
+                character,
                 simple_font.clone(),
-                char.portrait,
+                character.portrait,
                 sound_player.clone(),
             );
-            let name = Element::Text(TextLine::new(&char.name, 18, WHITE, Some(big_font.clone())));
+            let name = Element::Text(TextLine::new(
+                &character.name,
+                18,
+                WHITE,
+                Some(big_font.clone()),
+            ));
             let mut portrait_rows = vec![
                 Element::boxed(portrait),
                 name,
                 Element::boxed(resources_bars),
             ];
-            if let Some(lines) = restoration_texts.get(&char.player_id()) {
+            if let Some(lines) = restoration_texts.get(&character.player_id()) {
                 for line in lines {
                     portrait_rows.push(Element::Text(TextLine::new(
                         line,
@@ -196,7 +201,7 @@ pub async fn run_transition_loop(
 
                     let parent_action = match action {
                         ButtonAction::AbilityEnhancement(enhancement) => {
-                            let ability: &'static Ability = char
+                            let ability: &'static Ability = character
                                 .known_abilities()
                                 .iter()
                                 .filter(|a| a.possible_enhancements.contains(&enhancement))
@@ -205,7 +210,7 @@ pub async fn run_transition_loop(
                             Some(ButtonAction::Action(BaseAction::UseAbility(ability)))
                         }
                         ButtonAction::AttackEnhancement(..) => Some(ButtonAction::Action(
-                            BaseAction::Attack(char.attack_action().unwrap()),
+                            BaseAction::Attack(character.attack_action().unwrap()),
                         )),
                         _ => None,
                     };
@@ -215,7 +220,7 @@ pub async fn run_transition_loop(
                             action,
                             Some(Rc::clone(&event_queue)),
                             next_btn_id,
-                            Some(Rc::clone(char)),
+                            Some(Rc::clone(character)),
                         ));
                         hoverable_buttons.push(Rc::clone(&parent_btn));
                         next_btn_id += 1;
@@ -236,7 +241,7 @@ pub async fn run_transition_loop(
                         *action,
                         Some(Rc::clone(&event_queue)),
                         next_btn_id,
-                        Some(Rc::clone(char)),
+                        Some(Rc::clone(character)),
                     ));
                     hoverable_buttons.push(Rc::clone(&btn));
                     next_btn_id += 1;
@@ -284,6 +289,7 @@ pub async fn run_transition_loop(
                         Some(*eq_entry),
                         EquipmentSlotRole::Inventory(0),
                         None,
+                        character,
                     );
                     slots.push(Element::boxed(slot));
                 }

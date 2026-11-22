@@ -32,9 +32,9 @@ use crate::{
         AbilityTargetEffect, ApplyEffect, AreaEffect, AreaShape, AttackEnhancement,
         AttackEnhancementEffect, AttackEnhancementOnHitEffect, AttackHitEffect, BaseAction,
         Character, CircleEffect, Condition, Cost, DamageType, DefenseType, EnvironmentEffect,
-        EquipEffect, HandType, OnAttackedReaction, OnHitReaction, OnHitReactionEffect, Range,
-        Shield, TargetAcquisition, Weapon, WeaponType, MOVE_DISTANCE_PER_RESOURCE,
-        OPPORTUNITY_ATTACK_STAMINA_COST,
+        EquipEffect, EquippedInHands, HandType, OnAttackedReaction, OnHitReaction,
+        OnHitReactionEffect, Range, Shield, TargetAcquisition, Weapon, WeaponRange, WeaponType,
+        MOVE_DISTANCE_PER_RESOURCE, OPPORTUNITY_ATTACK_STAMINA_COST,
     },
     data::PassiveSkill,
     drawing::{draw_dashed_rectangle_lines, draw_rounded_rectangle_lines},
@@ -589,7 +589,7 @@ pub fn ability_tooltip(ability: &Ability, character: Option<&Character>) -> Tool
         t.technical_description.push("".to_string());
 
         if let Some(ch) = character {
-            t.error = check_ability_requirement(ch, ability);
+            t.error = check_ability_requirement(ch.equipped_in_hands(), ability);
         }
     }
 
@@ -620,14 +620,14 @@ pub fn ability_tooltip(ability: &Ability, character: Option<&Character>) -> Tool
                 range.range_with_icon(),
                 def
             ));
-            describe_ability_target_effect(&effect, &mut t);
+            describe_ability_target_effect(character, &effect, &mut t);
 
             if let Some(c) = impact_circle {
                 t.technical_description.push("".to_string());
                 let def = def_suffix(c.defense_type());
                 t.technical_description
                     .push(format!("|<multi_target>| |<radius>| {}{}", range, def));
-                describe_ability_target_effect(&c.area_effect.target_effect, &mut t);
+                describe_ability_target_effect(character, &c.area_effect.target_effect, &mut t);
             }
 
             if let Some(env_effect) = environment_effect {
@@ -643,7 +643,7 @@ pub fn ability_tooltip(ability: &Ability, character: Option<&Character>) -> Tool
             if let Some(effect) = self_effect {
                 t.technical_description
                     .push("|<single_target>| |<faded>(self):|".to_string());
-                describe_ability_target_effect(&effect, &mut t);
+                describe_ability_target_effect(character, &effect, &mut t);
             }
 
             if let Some(CircleEffect {
@@ -664,7 +664,7 @@ pub fn ability_tooltip(ability: &Ability, character: Option<&Character>) -> Tool
                 let def = def_suffix(target_effect.defense_type());
                 t.technical_description
                     .push(format!("|<multi_target>| {radius_str}{def}"));
-                describe_ability_target_effect(target_effect, &mut t);
+                describe_ability_target_effect(character, target_effect, &mut t);
 
                 if let Some(surface) = create_surface {
                     describe_create_surface(*surface, &mut t);
@@ -680,15 +680,20 @@ pub fn ability_tooltip(ability: &Ability, character: Option<&Character>) -> Tool
             range,
             circle_effect,
         } => describe_area_effect(
+            character,
             Some(*range),
             AreaShape::Circle(circle_effect.radius),
             &circle_effect.area_effect,
             &mut t,
         ),
 
-        AbilityTarget::Line { range, area_effect } => {
-            describe_area_effect(Some(*range), AreaShape::Line, area_effect, &mut t)
-        }
+        AbilityTarget::Line { range, area_effect } => describe_area_effect(
+            character,
+            Some(*range),
+            AreaShape::Line,
+            area_effect,
+            &mut t,
+        ),
 
         AbilityTarget::Projectile {
             range,
@@ -702,14 +707,14 @@ pub fn ability_tooltip(ability: &Ability, character: Option<&Character>) -> Tool
                 range.range_with_icon(),
                 def
             ));
-            describe_ability_target_effect(&*impact_effect, &mut t);
+            describe_ability_target_effect(character, &*impact_effect, &mut t);
 
             if let Some(c) = impact_circle {
                 t.technical_description.push("".to_string());
                 let def = def_suffix(c.defense_type());
                 t.technical_description
                     .push(format!("|<multi_target>| |<radius>| {}{}", range, def));
-                describe_ability_target_effect(&c.area_effect.target_effect, &mut t);
+                describe_ability_target_effect(character, &c.area_effect.target_effect, &mut t);
             }
         }
 
@@ -760,6 +765,7 @@ fn describe_create_surface(surface: Surface, t: &mut Tooltip) {
 }
 
 pub fn describe_area_effect(
+    character: Option<&Character>,
     range: Option<Range>,
     shape: AreaShape,
     area_effect: &AreaEffect,
@@ -794,14 +800,18 @@ pub fn describe_area_effect(
     };
     line.push_str(&def);
     t.technical_description.push(line);
-    describe_ability_target_effect(&effect, t);
+    describe_ability_target_effect(character, &effect, t);
 
     if let Some(surface) = area_effect.create_surface {
         describe_create_surface(surface, t);
     }
 }
 
-fn describe_ability_target_effect(effect: &AbilityTargetEffect, t: &mut Tooltip) {
+fn describe_ability_target_effect(
+    character: Option<&Character>,
+    effect: &AbilityTargetEffect,
+    t: &mut Tooltip,
+) {
     match effect {
         AbilityTargetEffect::Spell(effect) => {
             if let Some(ability_dmg) = effect.damage {
@@ -825,14 +835,27 @@ fn describe_ability_target_effect(effect: &AbilityTargetEffect, t: &mut Tooltip)
             let dmg_str = match ability_attack_effect.override_weapon_damage {
                 Some(override_dmg) => override_dmg.to_string(),
                 None => {
-                    if ability_attack_effect.damage_delta != 0 {
-                        format!(
-                            "|<faded>weapon damage| |<value>{}|",
-                            plus_minus(ability_attack_effect.damage_delta)
-                        )
-                    } else {
-                        "|<faded>weapon damage|".to_string()
-                    }
+                    let weapon_damage = character
+                        .map(|ch| {
+                            ch.weapon(HandType::MainHand).map(|w| {
+                                format!(
+                                    "|<value>{}|",
+                                    w.damage.plus(ability_attack_effect.damage_delta)
+                                )
+                            })
+                        })
+                        .flatten();
+
+                    weapon_damage.unwrap_or_else(|| {
+                        if ability_attack_effect.damage_delta != 0 {
+                            format!(
+                                "|<faded>weapon damage| |<value>{}|",
+                                plus_minus(ability_attack_effect.damage_delta)
+                            )
+                        } else {
+                            "|<faded>weapon damage|".into()
+                        }
+                    })
                 }
             };
             t.technical_description
@@ -876,8 +899,7 @@ pub struct ActionTooltip {
     tooltip: RefCell<Tooltip>,
     pub action: ButtonAction,
     character: Option<Rc<Character>>,
-    tooltip_is_based_on_equipped_weapon: Cell<Option<Weapon>>,
-    tooltip_is_based_on_equipped_shield: Cell<Option<Shield>>,
+    tooltip_is_based_on_equipped: Cell<EquippedInHands>,
 }
 
 impl ActionTooltip {
@@ -886,8 +908,7 @@ impl ActionTooltip {
             action,
             tooltip: RefCell::new(button_action_tooltip(&action, character.as_deref())),
             character,
-            tooltip_is_based_on_equipped_weapon: Default::default(),
-            tooltip_is_based_on_equipped_shield: Default::default(),
+            tooltip_is_based_on_equipped: Default::default(),
         }
     }
 
@@ -897,65 +918,19 @@ impl ActionTooltip {
 
     pub fn tooltip(&self) -> Ref<'_, Tooltip> {
         if let ButtonAction::Action(BaseAction::UseAbility(ability)) = self.action {
-            if ability.requires_melee_weapon() {
-                let equipped_weapon = match &self.character {
-                    Some(ch) => ch.weapon(HandType::MainHand),
-                    None => None,
-                };
-
-                if self.tooltip_is_based_on_equipped_weapon.get() != equipped_weapon {
-                    if self.character.as_ref().unwrap().has_equipped_melee_weapon() {
-                        self.tooltip.borrow_mut().error = None;
-                    } else {
-                        self.tooltip.borrow_mut().error = Some("Requires melee weapon!".into());
-                    }
-
-                    self.tooltip_is_based_on_equipped_weapon
-                        .set(equipped_weapon);
-                }
-            } else if ability.requires_ranged_weapon() {
-                let equipped_weapon = match &self.character {
-                    Some(ch) => ch.weapon(HandType::MainHand),
-                    None => None,
-                };
-
-                if self.tooltip_is_based_on_equipped_weapon.get() != equipped_weapon {
-                    if self
-                        .character
-                        .as_ref()
-                        .unwrap()
-                        .has_equipped_ranged_weapon()
-                    {
-                        self.tooltip.borrow_mut().error = None;
-                    } else {
-                        self.tooltip.borrow_mut().error = Some("Requires ranged weapon!".into());
-                    }
-
-                    self.tooltip_is_based_on_equipped_weapon
-                        .set(equipped_weapon);
-                }
-            } else if ability.requires_shield() {
-                let equipped_shield = self.character.as_ref().map(|ch| ch.shield()).flatten();
-
-                if self.tooltip_is_based_on_equipped_shield.get() != equipped_shield {
-                    //dbg!(&self.tooltip_is_based_on_equipped_shield);
-                    if equipped_shield.is_some() {
-                        self.tooltip.borrow_mut().error = None;
-                    } else {
-                        self.tooltip.borrow_mut().error = Some("Requires shield".into());
-                    }
-
-                    self.tooltip_is_based_on_equipped_shield
-                        .set(equipped_shield);
-                }
+            let character = self.character.as_ref().unwrap();
+            let equipped = character.equipped_in_hands();
+            if self.tooltip_is_based_on_equipped.get() != equipped {
+                self.tooltip.borrow_mut().error = check_ability_requirement(equipped, ability);
+                self.tooltip_is_based_on_equipped.set(equipped);
             }
         }
 
-        if let ButtonAction::Action(BaseAction::Attack(attack)) = self.action {
-            let equipped_weapon = self.character.as_ref().unwrap().weapon(attack.hand);
-
-            if self.tooltip_is_based_on_equipped_weapon.get() != equipped_weapon {
-                *self.tooltip.borrow_mut() = if let Some(weapon) = equipped_weapon {
+        if let ButtonAction::Action(BaseAction::Attack(_attack)) = self.action {
+            let character = self.character.as_ref().unwrap();
+            let equipped = character.equipped_in_hands();
+            if self.tooltip_is_based_on_equipped.get() != equipped {
+                *self.tooltip.borrow_mut() = if let Some(weapon) = equipped.main_hand_weapon {
                     let attack_type;
                     let description;
                     match weapon.weapon_type() {
@@ -1008,24 +983,22 @@ impl ActionTooltip {
                         ..Default::default()
                     }
                 };
-                self.tooltip_is_based_on_equipped_weapon
-                    .set(equipped_weapon);
+                self.tooltip_is_based_on_equipped.set(equipped);
             }
         }
 
         if let ButtonAction::OpportunityAttack = self.action {
-            let equipped_weapon = self.character.as_ref().unwrap().weapon(HandType::MainHand);
-            if self.tooltip_is_based_on_equipped_weapon.get() != equipped_weapon {
+            let equipped = self.character.as_ref().unwrap().equipped_in_hands();
+            if self.tooltip_is_based_on_equipped.get() != equipped {
                 *self.tooltip.borrow_mut() = Tooltip {
                     header: "Opportunity attack (1 AP)".to_string(),
                     technical_description: vec![
-                        format!("{} |<sword>|", equipped_weapon.unwrap().damage),
+                        format!("{} |<sword>|", equipped.main_hand_weapon.unwrap().damage),
                         "vs Evasion".to_string(),
                     ],
                     ..Default::default()
                 };
-                self.tooltip_is_based_on_equipped_weapon
-                    .set(equipped_weapon);
+                self.tooltip_is_based_on_equipped.set(equipped);
             }
         }
 
@@ -1315,23 +1288,23 @@ impl Drawable for ResourceRow {
 }
 
 fn check_ability_requirement(
-    character: &Character,
+    equipped: EquippedInHands,
     ability: &Ability,
 ) -> Option<Cow<'static, str>> {
     if ability.requires_melee_weapon() {
-        if character.has_equipped_melee_weapon() {
+        if equipped.main_hand_weapon.map(|w| w.weapon_type()) == Some(WeaponType::Melee) {
             None
         } else {
             Some("Requires melee weapon!".into())
         }
     } else if ability.requires_ranged_weapon() {
-        if character.has_equipped_ranged_weapon() {
+        if equipped.main_hand_weapon.map(|w| w.weapon_type()) == Some(WeaponType::Ranged) {
             None
         } else {
             Some("Requires ranged weapon!".into())
         }
     } else if ability.requires_shield() {
-        if character.shield().is_some() {
+        if equipped.off_hand_shield {
             None
         } else {
             Some("Requires shield".into())

@@ -13,17 +13,18 @@ use crate::{
     },
     data::{
         quick_attack, ADRENALIN_POTION, ARCANE_BOW, ARCANE_RING, ASSASSINS_VIAL, BAD_BOW,
-        BAD_DAGGER, BAD_RAPIER, BAD_SMALL_SHIELD, BAD_SWORD, BAD_WAR_HAMMER, BARBED_ARROWS,
-        BATTLEMAGE_SIGIL, BOSS_AXE, BRACE, CHAIN_MAIL, CHANGE_STANCE, CHEAT_BOW, COLD_ARROWS, DASH,
+        BAD_DAGGER, BAD_RAPIER, BAD_SMALL_SHIELD, BAD_SWORD, BAD_WAR_HAMMER, BATTLEMAGE_SIGIL,
+        BOSS_AXE, BRACE, CHAIN_MAIL, CHANGE_STANCE, CHEAT_BOW, COLD_ARROW_CONSUMABLE, DASH,
         DASH_MOMENTUM, DRAUG_CLAW, DRAUG_HAUNT, DRAUG_NECKLACE, DRUID_COAT, ENEMY_BRACE,
         ENEMY_BURNING_ARROW, ENEMY_ESCAPE, ENEMY_INSPIRE, ENEMY_TACKLE, ENERGY_POTION,
-        ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST, FIRE_ARROWS, FIRE_BOLT,
-        HEALING_NOVA, HULDRA_BLOOD_MAGIC, HULDRA_INFECT, HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT,
-        INSPIRE_BLOODLUST, KILL, KILL_SELF, LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE,
-        LUNGE_ATTACK, MANA_POTION, NATURES_BLESSING, NECROTIC_BAND, PENETRATING_ARROWS, RUBY,
-        SAPHIRE, SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD, SPIKE_SHIELD, SPIKE_TRAP,
-        STAFF, STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH,
-        TOXIC_GRENADE, WAR_AXE, WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
+        ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST, EXPLODING_ARROW_CONSUMABLE,
+        FIRE_ARROW_CONSUMABLE, FIRE_BOLT, HEALING_NOVA, HULDRA_BLOOD_MAGIC, HULDRA_INFECT,
+        HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL, KILL_SELF,
+        LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE, LUNGE_ATTACK, MANA_POTION,
+        NATURES_BLESSING, NECROTIC_BAND, PENETRATING_ARROWS, RUBY, SAPHIRE, SHACKLED_MIND_EXPOSE,
+        SLASHING_RAPIER, SMALL_SHIELD, SPIKE_SHIELD, SPIKE_TRAP, STAFF, STAFF_OF_PRESERVATION,
+        STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH, TOXIC_GRENADE, WAR_AXE, WAR_HAMMER,
+        ZERO_BOW, ZERO_SWORD,
     },
     grid::{ControlPoint, GameGrid},
     pathfind::{Elevation, Occupation, PathfindGrid, Surface},
@@ -33,10 +34,9 @@ use crate::{
 
 use crate::data::{
     inspire, shield_bash, PassiveSkill, ARCANE_POTION, BOW, CRIPPLING_SHOT, DAGGER,
-    EXPLODING_ARROWS, FIREBALL_INFERNO, HEALTH_POTION, INFLICT_WOUNDS,
-    INFLICT_WOUNDS_NECROTIC_INFLUENCE, LEATHER_ARMOR, MASSIVE_RADIUS, MEDIUM_SHIELD,
-    NATURES_BLESSING_ENERGIZE, PIERCING_SHOT, REACH, SHACKLED_MIND, SHIELD_BASH_KNOCKBACK, SHIRT,
-    SMITE, SWEEP_ATTACK, SWORD,
+    FIREBALL_INFERNO, HEALTH_POTION, INFLICT_WOUNDS, INFLICT_WOUNDS_NECROTIC_INFLUENCE,
+    LEATHER_ARMOR, MASSIVE_RADIUS, MEDIUM_SHIELD, NATURES_BLESSING_ENERGIZE, PIERCING_SHOT, REACH,
+    SHACKLED_MIND, SHIELD_BASH_KNOCKBACK, SHIRT, SMITE, SWEEP_ATTACK, SWORD,
 };
 
 pub fn create_game_grid(
@@ -549,10 +549,7 @@ pub fn make_starting_party() -> (Rc<Party>, Vec<Character>) {
     alice.set_weapon(HandType::MainHand, BOW);
     alice.try_gain_equipment(EquipmentEntry::Weapon(DAGGER));
 
-    alice.try_gain_equipment(EquipmentEntry::Arrows(ArrowStack {
-        arrow: &FIRE_ARROWS,
-        quantity: 3,
-    }));
+    alice.try_gain_equipment(EquipmentEntry::Consumable(FIRE_ARROW_CONSUMABLE));
 
     alice.armor_piece.set(Some(SHIRT));
     alice.learn_ability(&DASH);
@@ -630,9 +627,8 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
     test_fighter.learn_attack_enhancement(*quick_attack());
     test_fighter.learn_ability(&SWEEP_ATTACK);
     test_fighter.health.lose(10);
-    test_fighter.try_gain_equipment(EquipmentEntry::Consumable(HEALTH_POTION));
-    test_fighter.try_gain_equipment(EquipmentEntry::Consumable(TOXIC_GRENADE));
     test_fighter.try_gain_equipment(EquipmentEntry::Weapon(BOW));
+    test_fighter.try_gain_equipment(EquipmentEntry::Consumable(EXPLODING_ARROW_CONSUMABLE));
     test_fighter
 }
 
@@ -646,22 +642,12 @@ pub fn make_test_archer(party: &Rc<Party>) -> Character {
         Attributes::new(3, 5, 3, 3),
         (1, 10),
     );
-    test_archer.set_weapon(HandType::MainHand, CHEAT_BOW);
+    test_archer.set_weapon(HandType::MainHand, BOW);
     test_archer.armor_piece.set(Some(SHIRT));
-    test_archer
-        .arrows
-        .set(Some(ArrowStack::new(&EXPLODING_ARROWS, 3)));
-    test_archer.try_gain_equipment(EquipmentEntry::Arrows(ArrowStack::new(
-        &EXPLODING_ARROWS,
-        2,
-    )));
-    test_archer.try_gain_equipment(EquipmentEntry::Arrows(ArrowStack::new(&COLD_ARROWS, 2)));
-    test_archer.health.lose(10);
 
-    test_archer.try_gain_equipment(EquipmentEntry::Consumable(HEALTH_POTION));
-    test_archer.try_gain_equipment(EquipmentEntry::Consumable(MANA_POTION));
-    test_archer.try_gain_equipment(EquipmentEntry::Consumable(TOXIC_GRENADE));
-    test_archer.try_gain_equipment(EquipmentEntry::Consumable(LIQUID_FIRE));
+    test_archer.try_gain_equipment(EquipmentEntry::Consumable(EXPLODING_ARROW_CONSUMABLE));
+    test_archer.try_gain_equipment(EquipmentEntry::Consumable(COLD_ARROW_CONSUMABLE));
+    test_archer.health.lose(10);
 
     test_archer.trinket.set(Some(NECROTIC_BAND));
     test_archer.learn_ability(&NATURES_BLESSING);
