@@ -3,7 +3,20 @@
     39,
     39
   ],
-  "elevation": {},
+  "elevation": {
+    "(7, 19)": "High",
+    "(10, 19)": "High",
+    "(10, 22)": "High",
+    "(7, 22)": "High",
+    "(7, 13)": "High",
+    "(10, 13)": "High",
+    "(7, 16)": "High",
+    "(10, 16)": "High",
+    "(13, 22)": "High",
+    "(13, 19)": "High",
+    "(13, 16)": "High",
+    "(13, 13)": "High"
+  },
   "terrain_objects": {},
   "background": {
     "(-2, 4)": "Floor2",
@@ -287,32 +300,10 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "Bob",
-      "pos": [
-        19,
-        22
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Ogre",
-      "pos": [
-        13,
-        22
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
       "type_": "Ghoul1",
       "pos": [
-        16,
-        22
+        11,
+        18
       ],
       "health": null,
       "main_hand": null,
@@ -322,8 +313,30 @@
     {
       "type_": "Clara",
       "pos": [
-        16,
-        19
+        24,
+        22
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Skeleton",
+      "pos": [
+        13,
+        34
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Alice",
+      "pos": [
+        19,
+        16
       ],
       "health": null,
       "main_hand": null,

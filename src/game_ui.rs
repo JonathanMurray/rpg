@@ -1204,8 +1204,7 @@ impl UserInterface {
                                 // TODO
                                 expected_roll_outcome: None,
                                 effective_armor_value: None,
-                                crit_prob_perc: None,
-                                miss_prob_perc: None,
+                                crit_miss_chance: None,
                             },
                         });
                 }
@@ -1576,8 +1575,7 @@ impl UserInterface {
 
         if prepared_attack_roll.is_some() {
             // If the outcome is already decided, showing % crit/miss chance is unnecessary and confusing.
-            prediction.crit_prob_perc = None;
-            prediction.miss_prob_perc = None;
+            prediction.crit_miss_chance = None;
         }
 
         self.game_grid

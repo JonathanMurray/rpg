@@ -8,7 +8,8 @@ use std::rc::{Rc, Weak};
 use std::sync::OnceLock;
 
 use clap::builder::styling::Effects;
-use const_format::{formatc, formatcp, ConstDebug};
+use const_format::marker_traits::FormatMarker;
+use const_format::{formatc, formatcp, impl_fmt, ConstDebug, Formatter};
 use indexmap::IndexMap;
 use macroquad::color::{Color, BLACK};
 use macroquad::texture::Texture2D;
@@ -2522,40 +2523,6 @@ impl CoreGame {
         Box::new(outcome)
     }
 
-    fn determine_ability_hit_type(
-        caster: &Character,
-        ability_roll: AbilityRoll,
-        defense_type: DefenseType,
-        detail_lines: &mut Vec<String>,
-    ) -> HitType {
-        let (unmodified_roll, final_result) = (ability_roll.unmodified_roll, ability_roll.result);
-
-        if defense_type == DefenseType::Evasion {
-            if caster.has_condition(&Condition::Blinded) && unmodified_roll <= 5 {
-                detail_lines
-                    .push("  Miss |<faded>(rolled <= 5, |<keyword>Blinded|<faded>)|".to_string());
-                return HitType::Miss;
-            } else if unmodified_roll == 1 {
-                detail_lines.push("  Miss |<faded>(natural 1)|".to_string());
-                return HitType::Miss;
-            } else if unmodified_roll == 20 {
-                detail_lines.push("  Crit |<critical_hit>| |<faded>(natural 20)|".to_string());
-                return HitType::Critical;
-            }
-        }
-
-        if final_result <= 5 {
-            detail_lines.push("  Weak hit |<weak_hit>| |<faded>(5 or lower)|".to_string());
-            HitType::Weak
-        } else if final_result <= 15 {
-            detail_lines.push("  Hit |<faded>(6-15)|".to_string());
-            HitType::Regular
-        } else {
-            detail_lines.push("  Strong hit |<strong_hit>| |<faded>(16 or higher)|".to_string());
-            HitType::Strong
-        }
-    }
-
     async fn perform_spell_target_effect(
         caster: &Rc<Character>,
         effect_source: EffectSource,
@@ -2570,12 +2537,39 @@ impl CoreGame {
     ) -> AbilityTargetOutcome {
         let real_game = mode.real_game();
 
+        let mut roll_result = None;
+
         let hit_type = match spell_target_effect.defense_type {
             Some(defense_type) => {
                 let roll_instruction = roll_instruction.expect("defense requires roll");
-                let roll =
-                    roll_instruction.execute(mode, Some((target, defense_type)), detail_lines);
-                Self::determine_ability_hit_type(caster, roll, defense_type, detail_lines)
+                let (result, advantage, advantage_reasons, diff) =
+                    roll_instruction.execute(mode, caster, target, defense_type, detail_lines);
+                roll_result = Some(result);
+                if mode.force_regular_hit() {
+                    HitType::Regular
+                } else {
+                    // TODO: some abilities use attack modifier!
+                    let uses_attack_modifier = false;
+                    let targets_evasion = matches!(defense_type, DefenseType::Evasion);
+                    let crit_miss_chance = calculate_crit_miss_chance(
+                        caster,
+                        target,
+                        uses_attack_modifier,
+                        targets_evasion,
+                        advantage,
+                        diff,
+                        Some(detail_lines),
+                    );
+
+                    if real_game.is_some() {
+                        if !advantage_reasons.is_empty() {
+                            detail_lines.push(roll_description(advantage, &advantage_reasons));
+                        }
+                        detail_lines.push(format!("Rolled: |<value>{}|", result.d20));
+                    }
+
+                    crit_miss_chance.resolve_hit_type(result.d20, detail_lines)
+                }
             }
             None => HitType::Regular,
         };
@@ -2598,10 +2592,11 @@ impl CoreGame {
                     dmg_str.push_str(&format!("{} |<faded>({})|", dmg_calculation, label));
                     overall_dmg_type = dmg_type;
                 }
-                AbilityDamage::Dynamic(n, dmg_type) => {
-                    dmg_calculation = n as i32;
+                AbilityDamage::Dynamic(dmg, dmg_type) => {
+                    let (dmg, s) = roll_damage_amount(dmg, roll_result.unwrap().damage_factor);
+                    dmg_calculation = dmg as i32;
                     is_damage_affected_by_roll = true;
-                    dmg_str.push_str(&format!("{} |<faded>({})|", dmg_calculation, label));
+                    dmg_str.push_str(&format!("{} |<faded>({})|", s, label));
                     overall_dmg_type = dmg_type;
                 }
             };
@@ -2872,6 +2867,8 @@ impl CoreGame {
     ) -> AttackedEvent {
         let game = mode.real_game();
 
+        // TODO instead of needing to keep track of only writing details when real game, this could be a field in
+        // ActionPerformanceMode instead
         let mut detail_lines = vec![];
 
         let attack_bonus = prepared_roll.attack_bonus;
@@ -2970,74 +2967,17 @@ impl CoreGame {
             ));
         }
 
-        let flanking = is_target_flanked(attacker.pos(), defender);
+        let crit_miss_chance = calculate_crit_miss_chance(
+            attacker,
+            defender,
+            true,
+            true,
+            attack_bonus.advantage,
+            diff,
+            Some(&mut detail_lines),
+        );
 
-        let base_crit_threshold = (18 - diff).max(0).min(21) as u32;
-        let base_miss_threshold = (0 - diff).max(0).min(20) as u32;
-
-        let mut crit_threshold = base_crit_threshold;
-        if flanking {
-            let amount = 4;
-            crit_threshold -= amount;
-            if game.is_some() {
-                detail_lines.push(format!(
-                    "+20% crit chance |<faded>(|<keyword>Flanked|<faded>)|",
-                ));
-            }
-        }
-        if attacker.has_condition(&Condition::Bloodlust) {
-            let amount = 4;
-            crit_threshold -= amount;
-            if game.is_some() {
-                detail_lines.push(format!(
-                    "- 20% crit chance |<faded>(|<condition>{:?}|<faded>)|",
-                    Condition::Bloodlust
-                ));
-            }
-        }
-
-        let mut miss_threshold = base_miss_threshold;
-        let mut potential_miss_reasons = vec![];
-        if defender.has_condition(&Condition::StanceWind) {
-            let amount = 5;
-            miss_threshold += amount;
-            potential_miss_reasons
-                .push(format!("|<status>{:?}|", Condition::StanceWind.status_id()));
-            if game.is_some() {
-                detail_lines.push(format!(
-                    "+25% miss chance |<faded>(|<condition>{:?}|<faded>)|",
-                    Condition::StanceWind
-                ));
-            }
-        }
-        if attacker.has_condition(&Condition::Blinded) {
-            let amount = 4;
-            miss_threshold += amount;
-            potential_miss_reasons.push(format!("|<status>{:?}|", Condition::Blinded.status_id()));
-            if game.is_some() {
-                detail_lines.push(format!(
-                    "+20% miss chance |<faded>(|<condition>{:?}|<faded>)|",
-                    Condition::Blinded
-                ));
-            }
-        }
-
-        let bonus_with_adv = DiceRollBonus {
-            advantage: attack_bonus.advantage,
-            // Don't use attack_bonus.flat_amount here. We care about the _unmodified_ dice roll
-            flat_amount: 0,
-        };
-        let crit_perc =
-            (probability_of_d20_reaching(crit_threshold, bonus_with_adv) * 100.0).round() as u32;
-        let miss_perc = ((1.0 - probability_of_d20_reaching(miss_threshold + 1, bonus_with_adv))
-            * 100.0)
-            .round() as u32;
-        dbg!(base_miss_threshold, miss_perc);
-
-        detail_lines.push(format!("  Crit chance: |<value>{}%|", crit_perc as u32));
-        detail_lines.push(format!("  Miss chance: |<value>{}%|", miss_perc as u32));
-
-        if let Some(game) = game {
+        if let Some(_game) = game {
             if !roll_advantage_reasons.is_empty() {
                 detail_lines.push(roll_description(
                     attack_bonus.advantage,
@@ -3099,17 +3039,9 @@ impl CoreGame {
                 dmg_calculation = dmg as i32;
                 dmg_str.push_str(&dmg.to_string());
             } else {
-                let min_dmg = weapon.damage.min as i32;
-                let potential_dmg_bonus = weapon.damage.max as i32 - min_dmg;
-                let dmg_bonus = (roll.damage_factor.min(0.999) * (potential_dmg_bonus + 1) as f32)
-                    .floor() as i32;
-                dmg_calculation = min_dmg + dmg_bonus;
-                dmg_str.push_str(&format!(
-                    "|<value>{}| ({}-{})",
-                    dmg_calculation,
-                    min_dmg,
-                    min_dmg + potential_dmg_bonus
-                ));
+                let (dmg, s) = roll_damage_amount(weapon.damage, roll.damage_factor);
+                dmg_calculation = dmg as i32;
+                dmg_str.push_str(&s);
                 //dmg_str.push_str(&format!("{} |<faded>({})|", dmg_calculation, weapon.name));
             }
 
@@ -3147,6 +3079,7 @@ impl CoreGame {
 
             if attacker.knows_passive(PassiveSkill::Honorless) {
                 let bonus_dmg = 1;
+                let flanking = is_target_flanked(attacker.pos(), defender);
                 if flanking {
                     dmg_str.push_str(&format!(" +{} |<faded>(Honorless)|", bonus_dmg));
                     dmg_calculation += bonus_dmg;
@@ -3161,12 +3094,8 @@ impl CoreGame {
 
             let hit_type = if mode.force_regular_hit() {
                 HitType::Regular
-            } else if unmodified_d20 <= miss_threshold {
-                HitType::Miss
-            } else if unmodified_d20 >= crit_threshold {
-                HitType::Critical
             } else {
-                HitType::Regular
+                crit_miss_chance.resolve_hit_type(unmodified_d20, &mut detail_lines)
             };
 
             if matches!(hit_type, HitType::Strong | HitType::Critical)
@@ -3178,25 +3107,6 @@ impl CoreGame {
             if armor_value > 0 {
                 dmg_str.push_str(&format!(" -{armor_value} |<faded>(|<shield>|<faded>)|"));
                 dmg_calculation -= armor_value as i32;
-            }
-
-            match hit_type {
-                HitType::Miss => {
-                    let explanation = format!("|<faded>(rolled {} or lower)|", miss_threshold);
-                    detail_lines.push(format!("Miss! {}", explanation));
-                }
-                HitType::Regular => {
-                    detail_lines.push(format!(
-                        "  Hit |<faded>({}-{})|",
-                        miss_threshold + 1,
-                        crit_threshold - 1
-                    ));
-                }
-                HitType::Critical => {
-                    let explanation = format!("|<faded>(rolled {} or higher)", crit_threshold);
-                    detail_lines.push(format!("  Critical Hit |<critical_hit>| {}", explanation));
-                }
-                _ => unreachable!("weak/strong hit is deprecated"),
             }
 
             if hit_type == HitType::Miss {
@@ -3544,8 +3454,7 @@ impl CoreGame {
             detail_lines,
             circle_outcome,
             effective_armor_value: armor_value,
-            crit_prob_perc: crit_perc,
-            miss_prob_perc: miss_perc,
+            crit_miss_chance,
             extra_sound,
         }
     }
@@ -3879,6 +3788,131 @@ impl CoreGame {
     }
 }
 
+fn calculate_crit_miss_chance(
+    actor: &Character,
+    defender: &Character,
+    uses_attack_modifier: bool,
+    targets_evasion: bool,
+    advantage: i32,
+    diff: i32,
+    mut detail_lines: Option<&mut Vec<String>>,
+) -> CritMissChance {
+    let flanking = is_target_flanked(actor.pos(), defender);
+
+    let base_crit_threshold = (18 - diff).max(0).min(21) as u32;
+    let base_miss_threshold = (0 - diff).max(0).min(20) as u32;
+
+    let mut push = |line| {
+        if let Some(lines) = detail_lines.as_mut() {
+            lines.push(line);
+        }
+    };
+
+    let mut crit_threshold = base_crit_threshold;
+
+    if targets_evasion && flanking {
+        let amount = 4;
+        crit_threshold -= amount;
+        push(format!(
+            "+20% crit chance |<faded>(|<keyword>Flanked|<faded>)|",
+        ));
+    }
+    if uses_attack_modifier && actor.has_condition(&Condition::Bloodlust) {
+        let amount = 4;
+        crit_threshold -= amount;
+        push(format!(
+            "- 20% crit chance |<faded>(|<condition>{:?}|<faded>)|",
+            Condition::Bloodlust
+        ));
+    }
+
+    let mut miss_threshold = base_miss_threshold;
+    //let mut potential_miss_reasons = vec![];
+    if targets_evasion && defender.has_condition(&Condition::StanceWind) {
+        let amount = 5;
+        miss_threshold += amount;
+        //potential_miss_reasons.push(format!("|<status>{:?}|", Condition::StanceWind.status_id()));
+        push(format!(
+            "+25% miss chance |<faded>(|<condition>{:?}|<faded>)|",
+            Condition::StanceWind
+        ));
+    }
+    if targets_evasion && actor.has_condition(&Condition::Blinded) {
+        let amount = 4;
+        miss_threshold += amount;
+        //potential_miss_reasons.push(format!("|<status>{:?}|", Condition::Blinded.status_id()));
+        push(format!(
+            "+20% miss chance |<faded>(|<condition>{:?}|<faded>)|",
+            Condition::Blinded
+        ));
+    }
+
+    let bonus_with_adv = DiceRollBonus {
+        advantage: advantage,
+        // Don't use attack_bonus.flat_amount here. We care about the _unmodified_ dice roll
+        flat_amount: 0,
+    };
+    let crit_perc =
+        (probability_of_d20_reaching(crit_threshold, bonus_with_adv) * 100.0).round() as u32;
+    let miss_perc = ((1.0 - probability_of_d20_reaching(miss_threshold + 1, bonus_with_adv))
+        * 100.0)
+        .round() as u32;
+
+    push(format!("  Crit chance: |<value>{}%|", crit_perc as u32));
+    push(format!("  Miss chance: |<value>{}%|", miss_perc as u32));
+
+    CritMissChance {
+        crit_threshold,
+        miss_threshold,
+        advantage,
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct CritMissChance {
+    crit_threshold: u32,
+    miss_threshold: u32,
+    advantage: i32,
+}
+
+impl CritMissChance {
+    pub fn crit_percentage(&self) -> u32 {
+        (probability_of_d20_reaching(self.crit_threshold, self.bonus()) * 100.0).round() as u32
+    }
+
+    pub fn miss_percentage(&self) -> u32 {
+        ((1.0 - probability_of_d20_reaching(self.miss_threshold + 1, self.bonus())) * 100.0).round()
+            as u32
+    }
+
+    fn bonus(&self) -> DiceRollBonus {
+        DiceRollBonus {
+            advantage: self.advantage,
+            // Don't use attack_bonus.flat_amount here. We care about the _unmodified_ dice roll
+            flat_amount: 0,
+        }
+    }
+
+    fn resolve_hit_type(&self, d20: u32, detail_lines: &mut Vec<String>) -> HitType {
+        let miss = self.miss_threshold;
+        let crit = self.crit_threshold;
+
+        if d20 <= miss {
+            detail_lines.push(format!("  Miss |<faded>(rolled {} or lower)|", miss));
+            HitType::Miss
+        } else if d20 >= crit {
+            detail_lines.push(format!(
+                "  Critical Hit |<critical_hit>| |<faded>(rolled {} or higher)",
+                crit
+            ));
+            HitType::Critical
+        } else {
+            detail_lines.push(format!("  Hit |<faded>({}-{})|", miss + 1, crit - 1));
+            HitType::Regular
+        }
+    }
+}
+
 fn collect_attack_on_kill_effects(
     enhancements: &[(&'static str, AttackEnhancementEffect)],
     ability_attack_effect: Option<&AbilityAttackEffect>,
@@ -4065,6 +4099,13 @@ impl ActionPerformanceMode<'_> {
     }
 }
 
+fn roll_damage_amount(damage: DamageRange, damage_factor: f32) -> (u32, String) {
+    let dmg_bonus = (damage_factor.min(0.999) * (damage.delta + 1) as f32).floor() as u32;
+    let result = damage.min + dmg_bonus;
+    let s = format!("|<value>{}| ({})", result, damage);
+    (result, s)
+}
+
 #[derive(Debug, Clone)]
 pub struct AttackPrediction {
     pub min_damage: u32,
@@ -4073,8 +4114,7 @@ pub struct AttackPrediction {
     pub area_targets: Vec<(CharacterId, Option<DamageInterval>)>,
     pub expected_roll_outcome: f32,
     pub effective_armor_value: u32,
-    pub crit_prob_perc: u32,
-    pub miss_prob_perc: u32,
+    pub crit_miss_chance: CritMissChance,
     highest_hit_type: HitType,
 }
 
@@ -4090,8 +4130,7 @@ pub struct TargetPrediction {
     pub details: Vec<(&'static str, Goodness)>,
     pub expected_roll_outcome: Option<f32>,
     pub effective_armor_value: Option<u32>,
-    pub crit_prob_perc: Option<u32>,
-    pub miss_prob_perc: Option<u32>,
+    pub crit_miss_chance: Option<CritMissChance>,
 }
 
 impl From<AttackPrediction> for TargetPrediction {
@@ -4110,8 +4149,7 @@ impl From<AttackPrediction> for TargetPrediction {
             details: value.details,
             expected_roll_outcome: Some(value.expected_roll_outcome),
             effective_armor_value: Some(value.effective_armor_value),
-            crit_prob_perc: Some(value.crit_prob_perc),
-            miss_prob_perc: Some(value.miss_prob_perc),
+            crit_miss_chance: Some(value.crit_miss_chance),
         }
     }
 }
@@ -4179,6 +4217,10 @@ pub fn predict_ability(
             if simulated_roll.d20 == 2 {
                 let mut details: Vec<(&'static str, Goodness)> = vec![];
 
+                // TODO: Extract this to one single function that also considers positioning,
+                // just like attack_roll_bonus.
+                // Currently we're missing out on high-ground rules here, and we shouldn't
+                // be duplicating them.
                 if let Some(roll) = ability.roll {
                     for (label, contributor) in
                         caster.outgoing_ability_roll_bonuses(enhancements, roll)
@@ -4238,8 +4280,7 @@ pub fn predict_ability(
                         details,
                         expected_roll_outcome,
                         effective_armor_value: None,
-                        crit_prob_perc: result.crit_miss_prob_perc.map(|(crit, _miss)| crit),
-                        miss_prob_perc: result.crit_miss_prob_perc.map(|(_crit, miss)| miss),
+                        crit_miss_chance: result.crit_miss_chance,
                     },
                 );
             } else if simulated_roll.d20 == 19 {
@@ -4292,8 +4333,7 @@ pub fn predict_attack(
     let mut effective_armor_value = None;
 
     let mut highest_hit_type = HitType::Miss;
-    let mut crit_prob_perc = None;
-    let mut miss_prob_perc = None;
+    let mut crit_miss_chance = None;
 
     let simulated_rolls = roll_input
         .predetermined_roll
@@ -4322,8 +4362,7 @@ pub fn predict_attack(
         ));
 
         effective_armor_value = Some(event.effective_armor_value);
-        crit_prob_perc = Some(event.crit_prob_perc);
-        miss_prob_perc = Some(event.miss_prob_perc);
+        crit_miss_chance = Some(event.crit_miss_chance);
 
         let AttackOutcome {
             damage, hit_type, ..
@@ -4364,8 +4403,7 @@ pub fn predict_attack(
         area_targets,
         expected_roll_outcome,
         effective_armor_value: effective_armor_value.unwrap(),
-        crit_prob_perc: crit_prob_perc.unwrap(),
-        miss_prob_perc: miss_prob_perc.unwrap(),
+        crit_miss_chance: crit_miss_chance.unwrap(),
         highest_hit_type,
     }
 }
@@ -4374,11 +4412,11 @@ pub fn predict_attack(
 enum RollInstruction {
     RollWithSpellModifier {
         spell_modifier: u32,
-        outgoing_bonuses: Vec<(&'static str, RollBonusContributor)>,
+        outgoing_bonuses: Vec<(&'static str, RollContributor)>,
     },
     RollWithAttackModifier {
         attack_modifier: i32,
-        outgoing_bonuses: Vec<(&'static str, RollBonusContributor)>,
+        outgoing_bonuses: Vec<(&'static str, RollContributor)>,
     },
     RollDuringAttack {
         advantage: i32,
@@ -4389,97 +4427,79 @@ impl RollInstruction {
     fn execute(
         &self,
         mode: ActionPerformanceMode<'_>,
-        defender: Option<(&Character, DefenseType)>,
+        actor: &Character,
+        defender: &Character,
+        defense_type: DefenseType,
         detail_lines: &mut Vec<String>,
-    ) -> AbilityRoll {
+    ) -> (RollResult, i32, Vec<&str>, i32) {
         let (modifier, modifier_description, outgoing_bonuses) = match self {
             RollInstruction::RollWithSpellModifier {
                 spell_modifier,
                 outgoing_bonuses,
             } => (
                 *spell_modifier as i32,
-                "(|<blue_dice>|<stat>Spell|)",
+                "(|<blue_dice>| Spell)",
                 outgoing_bonuses,
             ),
             RollInstruction::RollWithAttackModifier {
                 attack_modifier,
                 outgoing_bonuses,
-            } => (
-                *attack_modifier,
-                "(|<red_dice>|<stat>Attack|)",
-                outgoing_bonuses,
-            ),
+            } => (*attack_modifier, "(|<red_dice>| Attack)", outgoing_bonuses),
             RollInstruction::RollDuringAttack { .. } => panic!("Should roll during attack"),
         };
 
         let mut advantage = 0;
         let mut flat_bonus: i32 = modifier as i32;
 
-        let mut calculation_line = format!("+{modifier} {modifier_description}");
+        let mut calculation_line = format!("{modifier} {modifier_description}");
 
-        for (label, bonus) in outgoing_bonuses {
-            advantage += bonus.advantage();
-            flat_bonus += bonus.flat_amount();
+        let mut advantage_reasons = vec![];
+
+        let mut handle_contributor = |(label, bonus): (&'static str, RollContributor)| {
+            if bonus.advantage() != 0 {
+                advantage += bonus.advantage();
+                advantage_reasons.push(label);
+            }
             if bonus.flat_amount() != 0 {
+                flat_bonus += bonus.flat_amount();
                 calculation_line.push_str(&format!(
                     " {} |<faded>({})|",
                     plus_minus(bonus.flat_amount()),
                     label
                 ));
             }
+        };
+
+        for contributor in outgoing_bonuses {
+            handle_contributor(*contributor)
+        }
+        for contributor in defender.incoming_ability_bonus_contributors(None) {
+            handle_contributor(contributor);
+        }
+        if let Some(contributor) = elevation_roll_contributor(mode.pathfind_grid(), actor, defender)
+        {
+            handle_contributor(contributor);
         }
 
-        if let Some((target, defense_type)) = defender {
-            for (label, bonus) in target.incoming_ability_bonus_contributors(None) {
-                advantage += bonus.advantage();
-                flat_bonus += bonus.flat_amount();
-                if bonus.flat_amount() != 0 {
-                    calculation_line.push_str(&format!(
-                        " {} |<faded>({})|",
-                        plus_minus(bonus.flat_amount()),
-                        label
-                    ));
-                }
-            }
+        let (def_str, icon, def_value) = match defense_type {
+            DefenseType::Will => ("Will", "<will>", defender.will()),
+            DefenseType::Evasion => ("Evasion", "<evasion>", defender.evasion()),
+            DefenseType::Toughness => ("Toughness", "<toughness>", defender.toughness()),
+        };
+        calculation_line.push_str(&format!(" - {def_value} (|{icon}| {def_str})"));
+        flat_bonus -= def_value as i32;
 
-            let (def_str, icon, def_value) = match defense_type {
-                DefenseType::Will => ("Will", "<will>", target.will()),
-                DefenseType::Evasion => ("Evasion", "<evasion>", target.evasion()),
-                DefenseType::Toughness => ("Toughness", "<toughness>", target.toughness()),
-            };
+        calculation_line.push_str(&format!(" = |<value>{}|", flat_bonus));
+        detail_lines.push(calculation_line);
 
-            calculation_line.push_str(&format!(" -{def_value} (|{icon}| |<stat>{def_str}|)"));
-
-            flat_bonus -= def_value as i32;
-        }
-
-        let unmodified_roll = mode
+        let roll_result = mode
             .simulated_d20_and_damage_factor()
-            .map(|r| r.d20)
-            .unwrap_or(roll_d20_with_advantage(advantage));
-        let result = unmodified_roll as i32 + flat_bonus;
-
-        let mut rolled_line = format!("Rolled: |<value>{}|", unmodified_roll);
-        if advantage > 0 {
-            rolled_line.push_str(&format!(
-                " |<faded>({} dice with advantage)|",
-                advantage + 1
+            .unwrap_or(RollResult::new(
+                roll_d20_with_advantage(advantage),
+                rand::rng().random(),
             ));
-        } else if advantage < 0 {
-            rolled_line.push_str(&format!(
-                " |<faded>({} dice with disadvantage)|",
-                advantage.abs() + 1
-            ));
-        }
-        detail_lines.push(rolled_line);
-        detail_lines.push(format!(
-            "{unmodified_roll} {calculation_line} = |<value>{result}|"
-        ));
 
-        AbilityRoll {
-            unmodified_roll,
-            result,
-        }
+        (roll_result, advantage, advantage_reasons, flat_bonus)
     }
 
     fn unwrap_roll_during_attack_advantage(&self) -> i32 {
@@ -4488,12 +4508,6 @@ impl RollInstruction {
             unhandled => panic!("{:?}", unhandled),
         }
     }
-}
-
-#[derive(Debug)]
-struct AbilityRoll {
-    unmodified_roll: u32,
-    result: i32,
 }
 
 pub trait GameEventHandler {
@@ -4749,7 +4763,7 @@ impl AbilityResolvedEvent {
                 TargetResult {
                     damage: o.outcome.actual_damage(),
                     is_buff: o.outcome.is_entirely_positive(),
-                    crit_miss_prob_perc: o.outcome.crit_miss_prob_perc(),
+                    crit_miss_chance: o.outcome.crit_miss_chance(),
                 },
             );
         }
@@ -4758,7 +4772,7 @@ impl AbilityResolvedEvent {
                 let entry = affected_targets.entry(o.target_id).or_insert(TargetResult {
                     damage: None,
                     is_buff: false,
-                    crit_miss_prob_perc: None,
+                    crit_miss_chance: None,
                 });
                 entry.damage = match (entry.damage, o.outcome.actual_damage()) {
                     (None, None) => None,
@@ -4769,8 +4783,8 @@ impl AbilityResolvedEvent {
                 if o.outcome.is_entirely_positive() {
                     entry.is_buff = true;
                 }
-                if let Some(crit_miss_prob_perc) = o.outcome.crit_miss_prob_perc() {
-                    entry.crit_miss_prob_perc = Some(crit_miss_prob_perc);
+                if let Some(crit_miss_prob_perc) = o.outcome.crit_miss_chance() {
+                    entry.crit_miss_chance = Some(crit_miss_prob_perc);
                 }
             }
         }
@@ -4782,7 +4796,7 @@ impl AbilityResolvedEvent {
 struct TargetResult {
     damage: Option<(u32, DamageType)>,
     is_buff: bool,
-    crit_miss_prob_perc: Option<(u32, u32)>,
+    crit_miss_chance: Option<CritMissChance>,
 }
 
 #[derive(Debug, Clone)]
@@ -4793,8 +4807,7 @@ pub struct AttackedEvent {
     pub detail_lines: Vec<String>,
     pub circle_outcome: Option<(&'static str, Range, Vec<DecoratedTargetOutcome>)>,
     effective_armor_value: u32,
-    crit_prob_perc: u32,
-    miss_prob_perc: u32,
+    crit_miss_chance: CritMissChance,
     pub extra_sound: Option<SoundId>,
 }
 
@@ -4917,11 +4930,11 @@ impl AbilityTargetOutcome {
         }
     }
 
-    pub fn crit_miss_prob_perc(&self) -> Option<(u32, u32)> {
+    pub fn crit_miss_chance(&self) -> Option<CritMissChance> {
         match self {
             AbilityTargetOutcome::HitTarget { .. } => None,
             AbilityTargetOutcome::AttackedEnemy(attacked_event) => {
-                Some((attacked_event.crit_prob_perc, attacked_event.miss_prob_perc))
+                Some((attacked_event.crit_miss_chance))
             }
         }
     }
@@ -4987,12 +5000,28 @@ fn ability_roll_bonus(
     let bonuses = defender.incoming_ability_bonus_contributors(main_damage_type);
     for (_label, contributor) in bonuses {
         match contributor {
-            RollBonusContributor::Advantage(n) => bonus.advantage += n,
-            RollBonusContributor::FlatAmount(n) => bonus.flat_amount += n,
+            RollContributor::Advantage(n) => bonus.advantage += n,
+            RollContributor::FlatAmount(n) => bonus.flat_amount += n,
             _ => {}
         }
     }
     bonus
+}
+
+fn elevation_roll_contributor(
+    pathfind_grid: &PathfindGrid,
+    actor: &Character,
+    defender: &Character,
+) -> Option<(&'static str, RollContributor)> {
+    let attacker_high_ground = pathfind_grid.elevation(actor.pos()).is_some();
+    let defender_high_ground = pathfind_grid.elevation(defender.pos()).is_some();
+    if attacker_high_ground && !defender_high_ground {
+        Some(("High-ground", RollContributor::Advantage(1)))
+    } else if defender_high_ground && !attacker_high_ground {
+        Some(("High-ground", RollContributor::Advantage(-1)))
+    } else {
+        None
+    }
 }
 
 fn attack_roll_bonus(
@@ -5002,7 +5031,7 @@ fn attack_roll_bonus(
     enhancements: &[(&'static str, AttackEnhancementEffect)],
     ability_roll_advantage: i32,
     pathfind_grid: &PathfindGrid,
-) -> (DiceRollBonus, Vec<(&'static str, RollBonusContributor)>) {
+) -> (DiceRollBonus, Vec<(&'static str, RollContributor)>) {
     let mut total_adv = 0i32;
     let mut total_flat_amount = 0;
 
@@ -5011,27 +5040,23 @@ fn attack_roll_bonus(
     contributors.extend_from_slice(&defender.incoming_attack_bonus_contributors());
 
     if attacker.has_equipped_ranged_weapon() {
-        let attacker_high_ground = pathfind_grid.elevation(attacker.pos()).is_some();
-        let defender_high_ground = pathfind_grid.elevation(defender.pos()).is_some();
-        if attacker_high_ground && !defender_high_ground {
-            contributors.push(("High-ground", RollBonusContributor::Advantage(1)));
-        } else if defender_high_ground && !attacker_high_ground {
-            contributors.push(("High-ground", RollBonusContributor::Advantage(-1)));
+        if let Some(contributor) = elevation_roll_contributor(pathfind_grid, attacker, defender) {
+            contributors.push(contributor);
         }
     }
 
     if ability_roll_advantage != 0 {
         contributors.push((
             "Ability",
-            RollBonusContributor::Advantage(ability_roll_advantage),
+            RollContributor::Advantage(ability_roll_advantage),
         ));
     }
 
     for (_label, bonus) in &contributors {
         match bonus {
-            RollBonusContributor::Advantage(n) => total_adv += n,
-            RollBonusContributor::FlatAmount(n) => total_flat_amount += n,
-            RollBonusContributor::OtherNegative | RollBonusContributor::OtherPositive => {}
+            RollContributor::Advantage(n) => total_adv += n,
+            RollContributor::FlatAmount(n) => total_flat_amount += n,
+            RollContributor::OtherNegative | RollContributor::OtherPositive => {}
         }
     }
 
@@ -6512,7 +6537,7 @@ impl DamageType {
 #[derive(Debug, Copy, Clone, PartialEq, Hash)]
 pub enum AbilityDamage {
     Fixed(u32, DamageType),
-    Dynamic(u32, DamageType),
+    Dynamic(DamageRange, DamageType),
 }
 
 impl AbilityDamage {
@@ -6715,7 +6740,7 @@ impl AbilityTarget {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreparedAttackRoll {
     pub attack_bonus: DiceRollBonus,
-    pub contributors: Vec<(&'static str, RollBonusContributor)>,
+    pub contributors: Vec<(&'static str, RollContributor)>,
     pub result: RollResult,
 }
 
@@ -8782,15 +8807,15 @@ impl Character {
         &self,
         enhancements: &[&AbilityEnhancement],
         modifier: AbilityRollType,
-    ) -> (DiceRollBonus, Vec<(&'static str, RollBonusContributor)>) {
+    ) -> (DiceRollBonus, Vec<(&'static str, RollContributor)>) {
         let mut total_advantage = 0i32;
         let mut flat_amount = 0;
         let bonuses = self.outgoing_ability_roll_bonuses(enhancements, modifier);
         for (_label, bonus) in &bonuses {
             match bonus {
-                RollBonusContributor::Advantage(n) => total_advantage += n,
-                RollBonusContributor::FlatAmount(n) => flat_amount += n,
-                RollBonusContributor::OtherNegative | RollBonusContributor::OtherPositive => {}
+                RollContributor::Advantage(n) => total_advantage += n,
+                RollContributor::FlatAmount(n) => flat_amount += n,
+                RollContributor::OtherNegative | RollContributor::OtherPositive => {}
             }
         }
 
@@ -8807,17 +8832,17 @@ impl Character {
         hand_type: HandType,
         enhancement_effects: &[(&'static str, AttackEnhancementEffect)],
         target: &Character,
-    ) -> Vec<(&'static str, RollBonusContributor)> {
+    ) -> Vec<(&'static str, RollContributor)> {
         let target_pos = target.pos();
         let mut bonuses = vec![];
 
         if self.has_condition(&Condition::Blinded) {
             // Changes miss calculation
-            bonuses.push(("Blinded", RollBonusContributor::OtherNegative));
+            bonuses.push(("Blinded", RollContributor::OtherNegative));
         }
         if is_target_flanked(self.pos(), target) {
             // Changes crit calculation
-            bonuses.push(("Flanked", RollBonusContributor::OtherPositive));
+            bonuses.push(("Flanked", RollContributor::OtherPositive));
         }
 
         let (_range, reach) = self.reaches_with_attack(
@@ -8827,56 +8852,56 @@ impl Character {
         );
 
         if let ActionReach::YesButDisadvantage(reason) = reach {
-            bonuses.push((reason, RollBonusContributor::Advantage(-1)));
+            bonuses.push((reason, RollContributor::Advantage(-1)));
         }
 
         for (name, effect) in enhancement_effects {
             let adv = effect.roll_advantage;
             if adv != 0 {
-                bonuses.push((name, RollBonusContributor::Advantage(adv)));
+                bonuses.push((name, RollContributor::Advantage(adv)));
             }
 
             if effect.roll_modifier != 0 {
-                bonuses.push((name, RollBonusContributor::FlatAmount(effect.roll_modifier)));
+                bonuses.push((name, RollContributor::FlatAmount(effect.roll_modifier)));
             }
         }
 
         if self.has_condition(&Condition::Dazed) {
             // applied from attack_modifer()
-            bonuses.push(("Dazed", RollBonusContributor::OtherNegative));
+            bonuses.push(("Dazed", RollContributor::OtherNegative));
         }
         let conditions = self.conditions.borrow();
         if conditions.has(&Condition::Raging)
             && self.weapon(hand_type).unwrap().range == WeaponRange::Melee
         {
-            bonuses.push(("Raging", RollBonusContributor::Advantage(1)));
+            bonuses.push(("Raging", RollContributor::Advantage(1)));
         }
         if conditions.has(&Condition::Weakened) {
             // TODO: this seems wrong, shouldn't the penalty be applied here? If not here, then where?
-            bonuses.push(("Weakened", RollBonusContributor::OtherNegative));
+            bonuses.push(("Weakened", RollContributor::OtherNegative));
         }
 
         let encumbrance_penalty = conditions.get_stacks(&Condition::Encumbered) as i32;
         if encumbrance_penalty > 0 {
             bonuses.push((
                 "Encumbered",
-                RollBonusContributor::FlatAmount(-(encumbrance_penalty)),
+                RollContributor::FlatAmount(-(encumbrance_penalty)),
             ));
         }
 
         if conditions.has(&Condition::BloodRage) {
             // Increases damage
-            bonuses.push(("Blood rage", RollBonusContributor::OtherPositive));
+            bonuses.push(("Blood rage", RollContributor::OtherPositive));
         }
         if conditions.has(&Condition::ThrillOfBattle) {
             // applied from attack_modifer()
-            bonuses.push(("Thrill of battle", RollBonusContributor::OtherPositive));
+            bonuses.push(("Thrill of battle", RollContributor::OtherPositive));
         }
 
         if target.is_bleeding() {
             self.for_equip_effects(|name, equip| {
                 if equip.attack_advantage_against_bleeding_target {
-                    bonuses.push((name, RollBonusContributor::Advantage(1)));
+                    bonuses.push((name, RollContributor::Advantage(1)));
                 }
             });
         }
@@ -8888,7 +8913,7 @@ impl Character {
         &self,
         enhancements: &[&AbilityEnhancement],
         modifier: AbilityRollType,
-    ) -> Vec<(&'static str, RollBonusContributor)> {
+    ) -> Vec<(&'static str, RollContributor)> {
         let is_spell = matches!(modifier, AbilityRollType::Spell);
         let mut bonuses = vec![];
 
@@ -8898,13 +8923,13 @@ impl Character {
                     if e.bonus_advantage > 0 {
                         bonuses.push((
                             enhancement.name,
-                            RollBonusContributor::Advantage(e.bonus_advantage as i32),
+                            RollContributor::Advantage(e.bonus_advantage as i32),
                         ));
                     }
                     if e.roll_bonus > 0 {
                         bonuses.push((
                             enhancement.name,
-                            RollBonusContributor::FlatAmount(e.roll_bonus as i32),
+                            RollContributor::FlatAmount(e.roll_bonus as i32),
                         ));
                     }
                 }
@@ -8914,64 +8939,61 @@ impl Character {
         let conditions = self.conditions.borrow();
         let weakened = conditions.get_stacks(&Condition::Weakened);
         if weakened > 0 {
-            bonuses.push((
-                "Weakened",
-                RollBonusContributor::FlatAmount(-(weakened as i32)),
-            ));
+            bonuses.push(("Weakened", RollContributor::FlatAmount(-(weakened as i32))));
         }
 
         if is_spell && conditions.has(&Condition::ArcaneBlessing) {
-            bonuses.push(("Arcane blessing", RollBonusContributor::Advantage(1)));
+            bonuses.push(("Arcane blessing", RollContributor::Advantage(1)));
         }
 
         if is_spell && conditions.has(&Condition::CriticalCharge) {
             // It's applied from spell_modifier()
-            bonuses.push(("Critical charge", RollBonusContributor::OtherPositive));
+            bonuses.push(("Critical charge", RollContributor::OtherPositive));
         }
 
         if is_spell && conditions.has(&Condition::ArcaneSurge) {
             // It's applied from spell_modifier()
-            bonuses.push(("Arcane surge", RollBonusContributor::OtherPositive));
+            bonuses.push(("Arcane surge", RollContributor::OtherPositive));
         }
 
         if conditions.has(&Condition::ThrillOfBattle) {
             // It's applied from spell_modifier()
-            bonuses.push(("Thrill of battle", RollBonusContributor::OtherPositive));
+            bonuses.push(("Thrill of battle", RollContributor::OtherPositive));
         }
 
         let encumbrance_penalty = (conditions.get_stacks(&Condition::Encumbered)) as i32;
         if encumbrance_penalty > 0 {
             bonuses.push((
                 "Encumbered",
-                RollBonusContributor::FlatAmount(-(encumbrance_penalty)),
+                RollContributor::FlatAmount(-(encumbrance_penalty)),
             ));
         }
 
         if conditions.has(&Condition::Blinded) {
             // Changes miss calculation
-            bonuses.push(("Blinded", RollBonusContributor::OtherNegative));
+            bonuses.push(("Blinded", RollContributor::OtherNegative));
         }
 
         bonuses
     }
 
-    fn incoming_attack_bonus_contributors(&self) -> Vec<(&'static str, RollBonusContributor)> {
+    fn incoming_attack_bonus_contributors(&self) -> Vec<(&'static str, RollContributor)> {
         let mut terms = vec![];
         if self.has_condition(&Condition::Dazed) {
             // Reduced evasion
-            terms.push(("Dazed", RollBonusContributor::OtherPositive));
+            terms.push(("Dazed", RollContributor::OtherPositive));
         }
         let conditions = self.conditions.borrow();
         if conditions.has(&Condition::Weakened) {
-            terms.push(("Weakened", RollBonusContributor::OtherPositive));
+            terms.push(("Weakened", RollContributor::OtherPositive));
         }
 
         if conditions.has(&Condition::Distracted) {
-            terms.push(("Distracted", RollBonusContributor::OtherPositive));
+            terms.push(("Distracted", RollContributor::OtherPositive));
         }
 
         if conditions.has(&Condition::Exposed) {
-            terms.push(("Exposed", RollBonusContributor::OtherPositive));
+            terms.push(("Exposed", RollContributor::OtherPositive));
         }
 
         terms
@@ -8980,16 +9002,16 @@ impl Character {
     pub fn incoming_ability_bonus_contributors(
         &self,
         main_damage_type: Option<DamageType>,
-    ) -> Vec<(&'static str, RollBonusContributor)> {
+    ) -> Vec<(&'static str, RollContributor)> {
         let mut terms = vec![];
         let conditions = self.conditions.borrow();
         if conditions.has(&Condition::Weakened) {
-            terms.push(("Weakened", RollBonusContributor::OtherPositive));
+            terms.push(("Weakened", RollContributor::OtherPositive));
         }
 
         if conditions.has(&Condition::Exposed) {
             // Reduced defenses
-            terms.push(("Exposed", RollBonusContributor::OtherPositive));
+            terms.push(("Exposed", RollContributor::OtherPositive));
         }
 
         if let Some(dmg_type) = main_damage_type {
@@ -8997,15 +9019,15 @@ impl Character {
                 match dmg_sensitivity {
                     DamageSensitivity::Vulnerable(label) => {
                         // Increases damage
-                        terms.push((label, RollBonusContributor::OtherPositive));
+                        terms.push((label, RollContributor::OtherPositive));
                     }
                     DamageSensitivity::Resistant(label) => {
                         // Reduces damage
-                        terms.push((label, RollBonusContributor::OtherNegative));
+                        terms.push((label, RollContributor::OtherNegative));
                     }
                     DamageSensitivity::Immune(label) => {
                         // Negates damage
-                        terms.push((label, RollBonusContributor::OtherNegative));
+                        terms.push((label, RollContributor::OtherNegative));
                     }
                 }
             }
@@ -9213,11 +9235,13 @@ impl<'a> DamageCalculator<'a> {
                 HitType::Weak => {
                     push(" -30% |<faded>(Weak)|".into());
                     multiplicative_amount -= (dmg_calculation as f32 * 0.3).ceil() as i32;
+                    panic!("weak hit deprecated");
                 }
                 HitType::Regular => {}
                 HitType::Strong => {
                     push(" +30% (|<strong_hit>|)".into());
                     multiplicative_amount += (dmg_calculation as f32 * 0.3).ceil() as i32;
+                    panic!("strong hit deprecated");
                 }
                 HitType::Critical => {
                     push(" +75% (|<critical_hit>|)".into());
@@ -9639,21 +9663,35 @@ pub struct Weapon {
     pub weight: u32,
 }
 
-#[derive(Debug, Copy, Clone, PartialEq)]
+#[derive(Debug, Copy, Clone, PartialEq, Hash)]
 pub struct DamageRange {
     min: u32,
-    max: u32,
+    delta: u32,
 }
 
 impl DamageRange {
     pub const fn new(min: u32, max: u32) -> Self {
-        Self { min, max }
+        assert!(min <= max);
+        Self {
+            min,
+            delta: max - min,
+        }
+    }
+}
+
+impl_fmt! {
+    impl DamageRange;
+    pub const fn const_display_fmt(&self, f: &mut const_format::Formatter<'_>) -> Result<(), const_format::Error> {
+        const_format::try_!(f.write_u32_display(self.min));
+        const_format::try_!(f.write_str("-"));
+        const_format::try_!(f.write_u32_display(self.min+self.delta));
+        Ok(())
     }
 }
 
 impl Display for DamageRange {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_fmt(format_args!("{}-{}", self.min, self.max))
+        f.write_fmt(format_args!("{}-{}", self.min, self.min + self.delta))
     }
 }
 
@@ -9872,17 +9910,17 @@ impl From<Range> for f32 {
 }
 
 #[derive(Debug, Copy, Clone, PartialEq)]
-pub enum RollBonusContributor {
+pub enum RollContributor {
     Advantage(i32),
     FlatAmount(i32),
     OtherNegative,
     OtherPositive,
 }
 
-impl RollBonusContributor {
+impl RollContributor {
     pub fn goodness(&self) -> Goodness {
         match self {
-            RollBonusContributor::Advantage(n) => {
+            RollContributor::Advantage(n) => {
                 if *n > 0 {
                     Goodness::Good
                 } else if *n < 0 {
@@ -9891,7 +9929,7 @@ impl RollBonusContributor {
                     unreachable!()
                 }
             }
-            RollBonusContributor::FlatAmount(n) => {
+            RollContributor::FlatAmount(n) => {
                 if *n > 0 {
                     Goodness::Good
                 } else if *n < 0 {
@@ -9900,21 +9938,21 @@ impl RollBonusContributor {
                     unreachable!()
                 }
             }
-            RollBonusContributor::OtherNegative => Goodness::Bad,
-            RollBonusContributor::OtherPositive => Goodness::Good,
+            RollContributor::OtherNegative => Goodness::Bad,
+            RollContributor::OtherPositive => Goodness::Good,
         }
     }
 
     pub fn advantage(&self) -> i32 {
         match self {
-            RollBonusContributor::Advantage(n) => *n,
+            RollContributor::Advantage(n) => *n,
             _ => 0,
         }
     }
 
     pub fn flat_amount(&self) -> i32 {
         match self {
-            RollBonusContributor::FlatAmount(n) => *n,
+            RollContributor::FlatAmount(n) => *n,
             _ => 0,
         }
     }
@@ -10022,32 +10060,6 @@ impl EquipmentSlotRole {
             Inventory(..) | PartyStash(..) | Arrows => false,
         }
     }
-}
-
-pub fn describe_spell_roll(unmodified_roll: u32, modifier: i32) -> String {
-    let mut dice_roll_line = format!("Rolled: {}", unmodified_roll);
-    dice_roll_line.push_str(&format!(
-        " {} (|<blue_dice>| |<stat>Spell|)",
-        plus_minus(modifier)
-    ));
-    dice_roll_line.push_str(&format!(
-        " = |<value>{}|",
-        unmodified_roll as i32 + modifier
-    ));
-    dice_roll_line
-}
-
-pub fn describe_attack_roll(unmodified_roll: u32, modifier: i32) -> String {
-    let mut dice_roll_line = format!("Rolled: {}", unmodified_roll);
-    dice_roll_line.push_str(&format!(
-        " {} (|<red_dice>| |<stat>Attack|)",
-        plus_minus(modifier)
-    ));
-    dice_roll_line.push_str(&format!(
-        " = |<value>{}|",
-        unmodified_roll as i32 + modifier
-    ));
-    dice_roll_line
 }
 
 pub const fn apply_condition(condition: Condition) -> ApplyEffect {

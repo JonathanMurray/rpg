@@ -31,8 +31,8 @@ use crate::base_ui::{Border, Container, Drawable, Element, LayoutDirection, Styl
 use crate::core::BaseAction;
 
 use crate::data::{
-    quick_attack, PassiveSkill, BRACE, CRIPPLING_SHOT, FIREBALL, INFLICT_WOUNDS, LUNGE_ATTACK,
-    MIND_BLAST, SCREAM, SEARING_LIGHT, SHACKLED_MIND, SMITE, SWEEP_ATTACK,
+    quick_attack, PassiveSkill, BRACE, CRIPPLING_SHOT, INFLICT_WOUNDS, LUNGE_ATTACK, MIND_BLAST,
+    OLD_FIREBALL, SCREAM, SEARING_LIGHT, SHACKLED_MIND, SMITE, SWEEP_ATTACK,
 };
 use crate::drawing::{draw_dashed_line, draw_dashed_rectangle_lines};
 use crate::game_ui::draw_rectangle_lines2;
@@ -162,7 +162,7 @@ pub async fn run_editor() {
         &MIND_BLAST,
         &INFLICT_WOUNDS,
         &SEARING_LIGHT,
-        &FIREBALL,
+        &OLD_FIREBALL,
     ];
 
     let btn_action_to_skill = |btn_action| {
@@ -885,7 +885,7 @@ fn skills_mapping() -> Vec<(Skill, ButtonAction)> {
             (Skill::MindBlast, ability(&MIND_BLAST)),
             (Skill::InflictWounds, ability(&INFLICT_WOUNDS)),
             (Skill::SearingLight, ability(&SEARING_LIGHT)),
-            (Skill::Fireball, ability(&FIREBALL)),
+            (Skill::Fireball, ability(&OLD_FIREBALL)),
             (Skill::Quick, atk_enhancement(*quick_attack())),
             (Skill::Smite, atk_enhancement(SMITE)),
             (Skill::CripplingShot, atk_enhancement(CRIPPLING_SHOT)),

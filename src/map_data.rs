@@ -33,7 +33,7 @@ use crate::{
 
 use crate::data::{
     inspire, shield_bash, PassiveSkill, ARCANE_POTION, BOW, CRIPPLING_SHOT, DAGGER,
-    EXPLODING_ARROWS, FIREBALL, FIREBALL_INFERNO, HEALTH_POTION, INFLICT_WOUNDS,
+    EXPLODING_ARROWS, FIREBALL_INFERNO, HEALTH_POTION, INFLICT_WOUNDS,
     INFLICT_WOUNDS_NECROTIC_INFLUENCE, LEATHER_ARMOR, MASSIVE_RADIUS, MEDIUM_SHIELD,
     NATURES_BLESSING_ENERGIZE, PIERCING_SHOT, REACH, SHACKLED_MIND, SHIELD_BASH_KNOCKBACK, SHIRT,
     SMITE, SWEEP_ATTACK, SWORD,
@@ -712,7 +712,6 @@ fn make_test_mage(party: &Rc<Party>) -> Character {
     clara.learn_ability_enhancement(&FIREBALL_INFERNO);
     clara.learn_ability_enhancement(&MASSIVE_RADIUS);
     clara.learn_ability_enhancement(&REACH);
-    clara.learn_ability(&FIREBALL);
     clara.learn_ability(&SHACKLED_MIND);
     clara.learn_ability_enhancement(&SHACKLED_MIND_EXPOSE);
     clara.learn_ability(&ICE_BOLT);

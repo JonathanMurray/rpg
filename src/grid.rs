@@ -6210,12 +6210,13 @@ impl GameGrid {
             let x0 = health_x + health_w / 2.0;
             let y0 = health_y + health_h + 2.0;
 
-            if let Some(crit_perc) = preview.prediction.crit_prob_perc {
+            if let Some(crit_miss_chance) = preview.prediction.crit_miss_chance {
+                let crit_perc = crit_miss_chance.crit_percentage();
                 if crit_perc > 0 {
                     headers.push(format!("{}% |<faded>crit|", crit_perc));
                 }
-            }
-            if let Some(miss_perc) = preview.prediction.miss_prob_perc {
+
+                let miss_perc = crit_miss_chance.miss_percentage();
                 if miss_perc > 0 {
                     headers.push(format!("{}% |<faded>miss|", miss_perc));
                 }
@@ -6481,7 +6482,7 @@ impl GameGrid {
         let velocity: (f32, f32) = match pos {
             EffectPosition::StraightProjectile { from, to } => {
                 let speed = 1.5;
-                dbg!((from, to));
+                //dbg!((from, to));
                 (Vec2::from(*to) - Vec2::from(*from)).clamp_length(speed, speed)
             }
             EffectPosition::At(..) => Vec2::ZERO,

@@ -806,8 +806,8 @@ fn describe_ability_target_effect(effect: &AbilityTargetEffect, t: &mut Tooltip)
         AbilityTargetEffect::Spell(effect) => {
             if let Some(ability_dmg) = effect.damage {
                 let (value, dmg_type) = match ability_dmg {
-                    AbilityDamage::Fixed(n, dmg_type) => (n, dmg_type),
-                    AbilityDamage::Dynamic(n, dmg_type) => (n, dmg_type),
+                    AbilityDamage::Fixed(n, dmg_type) => (n.to_string(), dmg_type),
+                    AbilityDamage::Dynamic(n, dmg_type) => (n.to_string(), dmg_type),
                 };
                 let line = format!("  |<value>{}| |{}|", value, dmg_type.font_icon());
                 t.technical_description.push(line);

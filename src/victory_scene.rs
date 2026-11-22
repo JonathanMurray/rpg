@@ -28,8 +28,8 @@ use crate::{
         Character, OnAttackedReaction, OnHitReaction, Party, WeaponType,
     },
     data::{
-        quick_attack, PassiveSkill, BRACE, CRIPPLING_SHOT, FIREBALL, HEALING_NOVA, LUNGE_ATTACK,
-        MIND_BLAST, OVERWHELMING, SCREAM, SHACKLED_MIND, SMITE, SWEEP_ATTACK,
+        quick_attack, PassiveSkill, BRACE, CRIPPLING_SHOT, HEALING_NOVA, LUNGE_ATTACK, MIND_BLAST,
+        OLD_FIREBALL, OVERWHELMING, SCREAM, SHACKLED_MIND, SMITE, SWEEP_ATTACK,
     },
     non_combat_ui::{NonCombatCharacterUi, PortraitRow},
     resources::{EquipmentIconId, PortraitId},
@@ -419,7 +419,7 @@ pub async fn run_victory_loop(
             candidate_rewards.push((ButtonAction::AttackEnhancement(*enhancement), Some(label)));
         }
         for ability in [
-            &FIREBALL,
+            &OLD_FIREBALL,
             &SWEEP_ATTACK,
             &LUNGE_ATTACK,
             &BRACE,

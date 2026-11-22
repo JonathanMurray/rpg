@@ -1043,7 +1043,7 @@ pub const SHIELD_BASH_KNOCKBACK: AbilityEnhancement = AbilityEnhancement {
 
 static SHIELD_BASH: OnceLock<Ability> = OnceLock::new();
 pub fn shield_bash() -> &'static Ability {
-    let damage = 3;
+    let damage = DamageRange::new(3, 4);
     let condition = Condition::Dazed;
 
     SHIELD_BASH.get_or_init(|| Ability {
@@ -1095,7 +1095,10 @@ pub const ENEMY_TACKLE: Ability = Ability {
         reach: AbilityReach::Range(Range::Melee),
         effect: AbilityTargetEffect::Spell(SpellTargetEffect {
             defense_type: Some(DefenseType::Toughness),
-            damage: Some(AbilityDamage::Dynamic(3, DamageType::Regular)),
+            damage: Some(AbilityDamage::Dynamic(
+                DamageRange::new(2, 4),
+                DamageType::Regular,
+            )),
             on_hit: &[
                 apply_condition_rounds(Condition::Dazed, 1),
                 // Better keep this somewhat low. Critting while knocking into an obstacle can lead to crazy numbers.
@@ -1811,7 +1814,10 @@ pub const INFLICT_WOUNDS: Ability = Ability {
             TargetAcquisition::Enemies,
             AbilityTargetEffect::Spell(SpellTargetEffect {
                 defense_type: Some(DefenseType::Toughness),
-                damage: Some(AbilityDamage::Dynamic(4, DamageType::Regular)),
+                damage: Some(AbilityDamage::Dynamic(
+                    DamageRange::new(3, 5),
+                    DamageType::Regular,
+                )),
                 on_hit: &[apply_condition_stacks(Condition::Bleeding, 1)],
                 ..SpellTargetEffect::default()
             }),
@@ -1856,7 +1862,10 @@ pub const DRAUG_HAUNT: Ability = Ability {
             TargetAcquisition::Enemies,
             AbilityTargetEffect::Spell(SpellTargetEffect {
                 defense_type: Some(DefenseType::Will),
-                damage: Some(AbilityDamage::Dynamic(3, DamageType::Regular)),
+                damage: Some(AbilityDamage::Dynamic(
+                    DamageRange::new(2, 4),
+                    DamageType::Regular,
+                )),
                 ..SpellTargetEffect::default()
             }),
             None,
@@ -1892,7 +1901,10 @@ pub const DRAUG_CLAW: Ability = Ability {
         reach: AbilityReach::Range(Range::Melee),
         effect: AbilityTargetEffect::Spell(SpellTargetEffect {
             defense_type: Some(DefenseType::Evasion),
-            damage: Some(AbilityDamage::Dynamic(3, DamageType::Regular)),
+            damage: Some(AbilityDamage::Dynamic(
+                DamageRange::new(2, 4),
+                DamageType::Regular,
+            )),
             on_hit: &[apply_condition_rounds(Condition::Blinded, 1)],
             ..SpellTargetEffect::default()
         }),
@@ -1962,7 +1974,10 @@ pub const HULDRA_INFECT: Ability = Ability {
         acquisition: TargetAcquisition::Enemies,
         effect: AbilityTargetEffect::Spell(SpellTargetEffect {
             defense_type: Some(DefenseType::Toughness),
-            damage: Some(AbilityDamage::Dynamic(3, DamageType::Regular)),
+            damage: Some(AbilityDamage::Dynamic(
+                DamageRange::new(2, 4),
+                DamageType::Regular,
+            )),
             on_hit: &[apply_condition_rounds(Condition::Poisoned, 1)],
             ..SpellTargetEffect::default()
         }),
@@ -2458,7 +2473,7 @@ pub const FIREBALL_INFERNO: AbilityEnhancement = AbilityEnhancement {
     }),
     ..AbilityEnhancement::default()
 };
-pub const FIREBALL: Ability = Ability {
+pub const OLD_FIREBALL: Ability = Ability {
     id: AbilityId::Fireball,
     name: "Fireball",
 
@@ -2476,7 +2491,10 @@ pub const FIREBALL: Ability = Ability {
         reach: AbilityReach::Range(Range::f32(12.5)),
         effect: AbilityTargetEffect::Spell(SpellTargetEffect {
             defense_type: Some(DefenseType::Evasion),
-            damage: Some(AbilityDamage::Dynamic(3, DamageType::Fire)),
+            damage: Some(AbilityDamage::Dynamic(
+                DamageRange::new(2, 4),
+                DamageType::Fire,
+            )),
             ..SpellTargetEffect::default()
         }),
         circle_effect: Some(CircleEffect::new(
@@ -2507,11 +2525,14 @@ pub const FIREBALL: Ability = Ability {
     ..Ability::default()
 };
 
+const FIRE_BOLT_TARGET_DMG: DamageRange = DamageRange::new(2, 4);
 pub const FIRE_BOLT: Ability = Ability {
     id: AbilityId::FireBolt,
     name: "Fire bolt",
-    description: "Shoot a projectile that deals |<value>3| |<fire>|fire damage \
-    to the first target hit, and |<value>4| |<fire>|fire damage in a small area.",
+    description: formatc!(
+        "Shoot a projectile that deals |<value>{FIRE_BOLT_TARGET_DMG}| |<fire>|fire damage \
+    to the first target hit, and |<value>4| |<fire>|fire damage in a small area."
+    ),
     icon: IconId::Fireball,
     action_point_cost: 3,
     mana_cost: 1,
@@ -2523,7 +2544,10 @@ pub const FIRE_BOLT: Ability = Ability {
         range: Range::f32(12.5),
         impact_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
             defense_type: Some(DefenseType::Toughness),
-            damage: Some(AbilityDamage::Dynamic(3, DamageType::Fire)),
+            damage: Some(AbilityDamage::Dynamic(
+                DamageRange::new(2, 4),
+                DamageType::Fire,
+            )),
             ..SpellTargetEffect::default()
         }),
         impact_circle: Some(CircleEffect::new(
@@ -2571,7 +2595,10 @@ pub const ICE_BOLT: Ability = Ability {
         impact_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
             defense_type: Some(DefenseType::Toughness),
             // TODO ice damage
-            damage: Some(AbilityDamage::Dynamic(3, DamageType::Regular)),
+            damage: Some(AbilityDamage::Dynamic(
+                DamageRange::new(2, 4),
+                DamageType::Regular,
+            )),
             on_hit: &[apply_condition_rounds(Condition::Frosty, 1)],
             ..SpellTargetEffect::default()
         }),
@@ -2597,7 +2624,7 @@ pub const ICE_BOLT: Ability = Ability {
 pub const ENEMY_BURNING_ARROW: Ability = Ability {
     id: AbilityId::EnemyBurningArrow,
     name: "Burning arrow",
-    description: "Deal |<value>2| |<sword>| damage to an enemy and \
+    description: "Deal |<value>2-4| |<sword>| damage to an enemy and \
     |<value>2| |<fire>|fire damage to its surroundings.",
     icon: IconId::Fireball,
     action_point_cost: 3,
@@ -2611,7 +2638,10 @@ pub const ENEMY_BURNING_ARROW: Ability = Ability {
         reach: AbilityReach::Range(Range::f32(12.5)),
         effect: AbilityTargetEffect::Spell(SpellTargetEffect {
             defense_type: Some(DefenseType::Evasion),
-            damage: Some(AbilityDamage::Dynamic(2, DamageType::Regular)),
+            damage: Some(AbilityDamage::Dynamic(
+                DamageRange::new(2, 4),
+                DamageType::Regular,
+            )),
             ..SpellTargetEffect::default()
         }),
         circle_effect: Some(CircleEffect::new(
@@ -2656,35 +2686,34 @@ pub const LIGHTNING_BOLT_REACH: AbilityEnhancement = AbilityEnhancement {
     ..AbilityEnhancement::default()
 };
 
+const LIGHTNING_BOLT_DMG: DamageRange = DamageRange::new(5, 9);
 pub const LIGHTNING_BOLT: Ability = Ability {
     id: AbilityId::LightningBolt,
     name: "Lightning bolt",
 
-    description: "Deal |<value>7| |<lightning>|lightning damage to all targets in a line.",
+    description: formatc!("Deal |<value>{LIGHTNING_BOLT_DMG}| |<lightning>|lightning damage to all targets in a line."),
     icon: IconId::LightningBolt,
     action_point_cost: 3,
     mana_cost: 2,
     stamina_cost: 0,
     requirement: None,
-
     roll: Some(AbilityRollType::Spell),
-
     target: AbilityTarget::Line {
         range: Range::f32(12.5),
         area_effect: AreaEffect {
             acquisition: TargetAcquisition::Any,
             target_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
                 defense_type: Some(DefenseType::Evasion),
-                damage: Some(AbilityDamage::Dynamic(7, DamageType::Lightning)),
-
+                damage: Some(AbilityDamage::Dynamic(
+                    LIGHTNING_BOLT_DMG,
+                    DamageType::Lightning,
+                )),
                 ..SpellTargetEffect::default()
             }),
             create_surface: None,
         },
     },
-
     possible_enhancements: &[&LIGHTNING_BOLT_REACH],
-
     audio_visuals: AudioVisuals {
         animation_color: YELLOW,
         animation: AbilityAnimation::CastSpell(SpellTravelAnimation::Beam(BeamFxId::Lightning)),
@@ -2802,7 +2831,10 @@ pub const SEARING_LIGHT: Ability = Ability {
         reach: AbilityReach::Range(Range::of(9)),
         effect: AbilityTargetEffect::Spell(SpellTargetEffect {
             defense_type: Some(DefenseType::Toughness),
-            damage: Some(AbilityDamage::Dynamic(3, DamageType::Regular)),
+            damage: Some(AbilityDamage::Dynamic(
+                DamageRange::new(2, 4),
+                DamageType::Regular,
+            )),
             on_hit: &[apply_condition_rounds(Condition::Blinded, 1)],
             ..SpellTargetEffect::default()
         }),
