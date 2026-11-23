@@ -300,7 +300,7 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "Alice",
+      "type_": "Skeleton",
       "pos": [
         19,
         16
@@ -311,10 +311,10 @@
       "name": null
     },
     {
-      "type_": "Skeleton",
+      "type_": "Alice",
       "pos": [
-        22,
-        25
+        10,
+        19
       ],
       "health": null,
       "main_hand": null,

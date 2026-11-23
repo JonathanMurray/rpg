@@ -22,9 +22,9 @@ use crate::{
         HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL, KILL_SELF,
         LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE, LUNGE_ATTACK, MANA_POTION,
         NATURES_BLESSING, NECROTIC_BAND, PENETRATING_ARROWS, RAPIER, RUBY, SAPHIRE,
-        SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD, SPIKE_SHIELD, SPIKE_TRAP, STAFF,
-        STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
-        WAR_AXE, WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
+        SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD, SPEAR, SPIKE_SHIELD, SPIKE_TRAP,
+        STAFF, STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH,
+        TOXIC_GRENADE, WAR_AXE, WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
     },
     grid::{ControlPoint, GameGrid},
     pathfind::{Elevation, Occupation, PathfindGrid, Surface},
@@ -278,11 +278,11 @@ pub enum ShieldId {
 
 fn create_weapon(id: WeaponId) -> Weapon {
     match id {
-        WeaponId::Sword => *SWORD,
-        WeaponId::BadSword => *BAD_SWORD,
+        WeaponId::Sword => SWORD,
+        WeaponId::BadSword => BAD_SWORD,
         WeaponId::BadDagger => BAD_DAGGER,
         WeaponId::BadRapier => BAD_RAPIER,
-        WeaponId::EnslavedRapier => *ENSLAVED_RAPIER,
+        WeaponId::EnslavedRapier => ENSLAVED_RAPIER,
         WeaponId::BadBow => BAD_BOW,
         WeaponId::WarAxe => WAR_AXE,
     }
@@ -431,7 +431,7 @@ pub fn create_character(
             );
             ghoul.health.change_max_value_to(12);
             ghoul.armor_piece.set(Some(SHIRT));
-            ghoul.set_weapon(HandType::MainHand, *BAD_SWORD);
+            ghoul.set_weapon(HandType::MainHand, BAD_SWORD);
             ghoul
         }
         CharacterType::Scoundrel => {
@@ -446,7 +446,7 @@ pub fn create_character(
             );
             scoundrel.health.change_max_value_to(12);
             scoundrel.armor_piece.set(Some(SHIRT));
-            scoundrel.set_weapon(HandType::MainHand, *BAD_SWORD);
+            scoundrel.set_weapon(HandType::MainHand, BAD_SWORD);
             scoundrel
         }
         CharacterType::Ogre => {
@@ -497,7 +497,7 @@ pub fn create_character(
             );
             enslaved.health.change_max_value_to(24);
             enslaved.armor_piece.set(Some(CHAIN_MAIL));
-            enslaved.set_weapon(HandType::MainHand, *ENSLAVED_SWORD);
+            enslaved.set_weapon(HandType::MainHand, ENSLAVED_SWORD);
             enslaved.learn_passive(PassiveSkill::RisingTemper);
             enslaved.learn_passive(PassiveSkill::SwampDweller);
             enslaved
@@ -566,7 +566,7 @@ pub fn make_starting_party() -> (Rc<Party>, Vec<Character>) {
         Attributes::new(5, 3, 3, 1),
         (2, 10),
     );
-    bob.set_weapon(HandType::MainHand, *SWORD);
+    bob.set_weapon(HandType::MainHand, SWORD);
     bob.set_shield(SMALL_SHIELD);
     bob.armor_piece.set(Some(SHIRT));
     bob.learn_ability(&DASH);
@@ -616,8 +616,8 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
         Attributes::new(5, 3, 1, 1),
         (2, 10),
     );
-    test_fighter.set_weapon(HandType::MainHand, *SWORD);
-    test_fighter.set_shield(SMALL_SHIELD);
+    test_fighter.set_weapon(HandType::MainHand, SPEAR);
+    //test_fighter.set_shield(SMALL_SHIELD);
     test_fighter.armor_piece.set(Some(LEATHER_ARMOR));
     // TODO: lunge attack, not working properly? Weird targetting and resulted in a
     // stackoverflow when trying to commit it

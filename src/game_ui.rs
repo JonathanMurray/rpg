@@ -928,8 +928,9 @@ impl UserInterface {
 
         character_ui.draw(ui_x0, ui_y + 5.0);
 
-        let log_x = screen_width() - self.log.width();
-        let log_y = screen_height() - 300.0; //TODO
+        let log_margin = 10.0; // at least enough to show scrollbar to the right of the log
+        let log_x = screen_width() - self.log.width() - log_margin;
+        let log_y = screen_height() - 300.0 - log_margin; //TODO
         self.log.draw(log_x, log_y);
 
         self.activity_popup.draw(ui_x0 + 64.0, ui_y - 1.0);
@@ -2121,6 +2122,16 @@ impl UserInterface {
                     format!("took |<value>{}| collision damage", dmg)
                 }
                 DamageSource::Falling => format!("took |<value>{}| falling damage", dmg),
+                DamageSource::Condition(condition) => format!(
+                    "lost |<value>{}| health (|<status>{:?}|)",
+                    dmg,
+                    condition.status_id()
+                ),
+                DamageSource::FireSurface => format!(
+                    "lost |<value>{}| health (|<status>{:?}|)",
+                    dmg,
+                    StatusId::Burning
+                ),
                 _ => format!("lost |<value>{}| health", dmg),
             },
             AppliedEffect::GainedHealth(n) => {

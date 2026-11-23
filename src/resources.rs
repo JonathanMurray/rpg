@@ -130,6 +130,7 @@ pub enum EquipmentSpriteId {
     Staff,
     Bow,
     Sword,
+    Spear,
     MagicSword,
     HungeringBlade,
     Rapier,
@@ -166,6 +167,7 @@ pub async fn load_all_sprites() -> HashMap<EquipmentSpriteId, Sprite> {
         (EquipmentSpriteId::Bossaxe, "boss_axe.png"),
         (EquipmentSpriteId::Staff, "staff.png"),
         (EquipmentSpriteId::Bow, "bow.png"),
+        (EquipmentSpriteId::Spear, "spear.png"),
         (EquipmentSpriteId::Sword, "sword.png"),
         (EquipmentSpriteId::MagicSword, "magic_sword.png"),
         (EquipmentSpriteId::HungeringBlade, "hungering_blade.png"),
@@ -250,6 +252,7 @@ pub enum StatusId {
     Exposed,
     Slowed,
     Hastened,
+    Agony,
     Arrow,
     Inspired,
     CriticalCharge,
@@ -478,6 +481,7 @@ pub enum EquipmentIconId {
     Bow,
     ArcaneBow,
     Dagger,
+    Spear,
     Sword,
     MagicSword,
     HungeringBlade,
@@ -1441,6 +1445,7 @@ pub fn draw_eq_icon(icon: EquipmentIconId, x: f32, y: f32, dest_size: Option<(f3
         EquipmentIconId::Bow => (3, 1),
         EquipmentIconId::ArcaneBow => (8, 1),
         EquipmentIconId::Dagger => (1, 1),
+        EquipmentIconId::Spear => (8, 0),
         EquipmentIconId::Sword => (0, 1),
         EquipmentIconId::MagicSword => (5, 0),
         EquipmentIconId::HungeringBlade => (6, 0),
@@ -1737,6 +1742,7 @@ pub fn draw_status_icon(status: StatusId, x: f32, y: f32, dest_size: Option<(f32
         StatusId::Boot => (4, 4),
         StatusId::NaturesBlessing => (5, 4),
         StatusId::Arrow => (0, 5),
+        StatusId::Agony => (1, 5),
     };
     let icon_w = 10.0;
     let dest_size = dest_size

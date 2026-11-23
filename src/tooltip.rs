@@ -32,7 +32,7 @@ pub enum Keyword {
     SpikesSurface,
     AttackEnhancement(AttackEnhancement),
     OnAttackedReaction(OnAttackedReaction),
-    OpportunityAttack,
+    OpportunityAttack { special: bool },
     Advantage,
     Pushed,
     Crit,
@@ -57,7 +57,7 @@ impl Keyword {
                 reaction.name,
                 keyword_cost_str(reaction.action_point_cost, reaction.stamina_cost, 0)
             ),
-            Keyword::OpportunityAttack => format!(
+            Keyword::OpportunityAttack { .. } => format!(
                 "Opportunity attack{}",
                 keyword_cost_str(
                     OPPORTUNITY_ATTACK_AP_COST,
@@ -84,7 +84,14 @@ impl Keyword {
             },
             Keyword::AttackEnhancement(enhancement) => format!("|<enhancement>| |<keyword>Enhancement| |<faded>(attack)|\n\n{}",  enhancement.description).into(),
             Keyword::OnAttackedReaction(reaction) => format!("|<reaction>| |<keyword>Reaction| |<faded>(incoming attack)|\n\n{}", reaction.description).into(),
-            Keyword::OpportunityAttack => "|<reaction>| |<keyword>Reaction|\n\nAttack an enemy that drops their guard.".into(),
+            Keyword::OpportunityAttack{special} => {
+                let s = "|<reaction>| |<keyword>Reaction|\n\nAttack an enemy that drops their guard.";
+                if *special {
+                    format!("{s}\n\n|<star>| |<trigger>Special:| Can also be used on enemies as they enter into your range.").into()
+                } else {
+                    s.into()
+                }
+            },
             Keyword::Advantage => "Roll extra |<mixed_dice>| dice and take the highest / lowest result".into(),
             Keyword::Pushed => {
                 "|<range>| Distance: |<value>x| |<faded>(resisted by |<toughness>|Toughness|<faded>)|\n|<trigger>On collision:| take |<value>1| damage per remaining distance.".into()
@@ -103,7 +110,7 @@ impl Keyword {
         let icon = match self {
             Keyword::AttackEnhancement(attack_enhancement) => attack_enhancement.icon,
             Keyword::OnAttackedReaction(on_attacked_reaction) => on_attacked_reaction.icon,
-            Keyword::OpportunityAttack => IconId::MeleeAttack,
+            Keyword::OpportunityAttack { .. } => IconId::MeleeAttack,
             _ => return None,
         };
         Some(icon)
@@ -120,7 +127,7 @@ impl Keyword {
             }
             Keyword::AttackEnhancement(..) => Goodness::Neutral,
             Keyword::OnAttackedReaction(..) => Goodness::Neutral,
-            Keyword::OpportunityAttack => Goodness::Neutral,
+            Keyword::OpportunityAttack { .. } => Goodness::Neutral,
             Keyword::Advantage => Goodness::Neutral,
             Keyword::Pushed => Goodness::Bad,
             Keyword::Crit => Goodness::Good,
@@ -435,7 +442,7 @@ pub fn draw_tooltip(
         | Some(
             Keyword::AttackEnhancement(..)
             | Keyword::OnAttackedReaction(..)
-            | Keyword::OpportunityAttack,
+            | Keyword::OpportunityAttack { .. },
         ) => COL_TEXT_HEADER,
         _ => ORANGE,
     };

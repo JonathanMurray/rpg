@@ -144,13 +144,12 @@ pub const DAGGER: Weapon = Weapon {
     ..Weapon::default()
 };
 
-pub static SLASHING: LazyLock<AttackEnhancement> = LazyLock::new(|| AttackEnhancement {
+pub const SLASHING: AttackEnhancement = AttackEnhancement {
     name: "Slashing",
-    description: format!(
-        "Inflict |<value>4| {}.",
-        Condition::Bleeding.name_with_icon()
-    )
-    .leak(),
+    description: formatc!(
+        "Inflict |<value>4| |<condition>{cond:?}|.",
+        cond = Condition::Bleeding
+    ),
     icon: IconId::Slashing,
     stamina_cost: 2,
     effect: AttackEnhancementEffect {
@@ -162,7 +161,7 @@ pub static SLASHING: LazyLock<AttackEnhancement> = LazyLock::new(|| AttackEnhanc
         ..AttackEnhancementEffect::default()
     },
     ..AttackEnhancement::default()
-});
+};
 
 pub const ENEMY_SLASHING: AttackEnhancement = AttackEnhancement {
     name: "Slashing",
@@ -179,14 +178,14 @@ pub const ENEMY_SLASHING: AttackEnhancement = AttackEnhancement {
     ..AttackEnhancement::default()
 };
 
-pub static BAD_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
+pub static BAD_SWORD: Weapon = Weapon {
     name: "Sword",
     range: WeaponRange::Melee,
     action_point_cost: 3,
     damage: DamageRange::new(2, 4),
     grip: WeaponGrip::Versatile,
     attack_attribute: AttackAttribute::Finesse,
-    attack_enhancement: Some(*SLASHING),
+    attack_enhancement: Some(SLASHING),
     sprite: Some(EquipmentSpriteId::Sword),
     icon: EquipmentIconId::Sword,
     weight: 2,
@@ -195,16 +194,16 @@ pub static BAD_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
         ..EquipEffect::default()
     },
     ..Weapon::default()
-});
+};
 
-pub static ENSLAVED_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
+pub static ENSLAVED_SWORD: Weapon = Weapon {
     name: "Enslaved Sword",
     range: WeaponRange::Melee,
     action_point_cost: 4,
     damage: DamageRange::new(3, 4),
     grip: WeaponGrip::Versatile,
     attack_attribute: AttackAttribute::Finesse,
-    attack_enhancement: Some(*SLASHING),
+    attack_enhancement: Some(SLASHING),
     sprite: Some(EquipmentSpriteId::Sword),
     icon: EquipmentIconId::Sword,
     weight: 2,
@@ -213,16 +212,16 @@ pub static ENSLAVED_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
         ..EquipEffect::default()
     },
     ..Weapon::default()
-});
+};
 
-pub static ENSLAVED_RAPIER: LazyLock<Weapon> = LazyLock::new(|| Weapon {
+pub static ENSLAVED_RAPIER: Weapon = Weapon {
     name: "Enslaved Rapier",
     range: WeaponRange::Melee,
     action_point_cost: 4,
     damage: DamageRange::new(2, 5),
     grip: WeaponGrip::Versatile,
     attack_attribute: AttackAttribute::Finesse,
-    attack_enhancement: Some(*SLASHING),
+    attack_enhancement: Some(SLASHING),
     sprite: Some(EquipmentSpriteId::Rapier),
     icon: EquipmentIconId::Rapier,
     weight: 2,
@@ -231,16 +230,34 @@ pub static ENSLAVED_RAPIER: LazyLock<Weapon> = LazyLock::new(|| Weapon {
         ..EquipEffect::default()
     },
     ..Weapon::default()
-});
+};
 
-pub static SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
+pub static SPEAR: Weapon = Weapon {
+    name: "Spear",
+    range: WeaponRange::Melee,
+    action_point_cost: 3,
+    damage: DamageRange::new(4, 7),
+    grip: WeaponGrip::TwoHanded,
+    attack_attribute: AttackAttribute::Finesse,
+    can_opportunity_attack_target_that_enters_range: true,
+    sprite: Some(EquipmentSpriteId::Spear),
+    icon: EquipmentIconId::Spear,
+    weight: 2,
+    equip: EquipEffect {
+        bonus_melee_evasion: 3,
+        ..EquipEffect::default()
+    },
+    ..Weapon::default()
+};
+
+pub static SWORD: Weapon = Weapon {
     name: "Sword",
     range: WeaponRange::Melee,
     action_point_cost: 3,
     damage: DamageRange::new(4, 7),
     grip: WeaponGrip::Versatile,
     attack_attribute: AttackAttribute::Finesse,
-    attack_enhancement: Some(*SLASHING),
+    attack_enhancement: Some(SLASHING),
     sprite: Some(EquipmentSpriteId::Sword),
     icon: EquipmentIconId::Sword,
     weight: 2,
@@ -249,7 +266,7 @@ pub static SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
         ..EquipEffect::default()
     },
     ..Weapon::default()
-});
+};
 
 pub const MAGIC_SWORD: Weapon = Weapon {
     name: "Magic sword",
@@ -306,14 +323,14 @@ pub const HUNGERING_BLADE: Weapon = Weapon {
     ..Weapon::default()
 };
 
-pub static ZERO_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
+pub static ZERO_SWORD: Weapon = Weapon {
     name: "Useless sword",
     range: WeaponRange::Melee,
     action_point_cost: 0,
     damage: DamageRange::new(1, 2),
     grip: WeaponGrip::Versatile,
     attack_attribute: AttackAttribute::Finesse,
-    attack_enhancement: Some(*SLASHING),
+    attack_enhancement: Some(SLASHING),
     sprite: Some(EquipmentSpriteId::Sword),
     icon: EquipmentIconId::Sword,
     weight: 2,
@@ -322,7 +339,7 @@ pub static ZERO_SWORD: LazyLock<Weapon> = LazyLock::new(|| Weapon {
         ..EquipEffect::default()
     },
     ..Weapon::default()
-});
+};
 
 pub const ZERO_BOW: Weapon = Weapon {
     name: "Useless bow",
@@ -612,7 +629,7 @@ const COLD_ARROW_ABILITY: Ability = arrow_ability(
     AbilityId::Arrow,
     "Cold arrow",
     formatc!(
-        "Perform a ranged attack and inflict |<condition>{:?}|.",
+        "Attack the target and inflict |<condition>{:?}|.",
         Condition::Frosty
     ),
     AbilityRollType::RollDuringAttack(0),
@@ -640,7 +657,7 @@ const FIRE_ARROW_ABILITY: Ability = arrow_ability(
     AbilityId::Arrow,
     "Fire arrow",
     formatc!(
-        "Perform a ranged attack against the first enemy hit. Deals |<value>{FIRE_ARROW_DMG}| \
+        "Attack the first enemy hit. Deals |<value>{FIRE_ARROW_DMG}| \
     |<fire>|fire damage in the impact area and sets the ground on fire."
     ),
     AbilityRollType::RollDuringAttack(0),
@@ -673,7 +690,7 @@ const EXPLODING_ARROW_ABILITY: Ability = arrow_ability(
     AbilityId::Arrow,
     "Exploding arrow",
     formatcp!(
-        "Perform a ranged attack against the first enemy hit. Deals |<value>{EXPLODING_ARROW_DMG}| \
+        "Attack the first enemy hit. Deals |<value>{EXPLODING_ARROW_DMG}| \
     |<fire>|fire damage in the impact area and |<keyword>Pushes| targets back."
     ),
     AbilityRollType::RollDuringAttack(0),
@@ -1726,7 +1743,11 @@ pub const SHACKLED_MIND: Ability = Ability {
     id: AbilityId::ShackledMind,
     name: "Shackle",
 
-    description: "|<keyword>Slow| an enemy.",
+    description: formatc!(
+        "Inflict |<condition>{cond1:?}| and |<condition>{cond2:?}| on an enemy.",
+        cond1 = Condition::Slowed,
+        cond2 = Condition::Agony
+    ),
     icon: IconId::ShackledMind,
     action_point_cost: 3,
     mana_cost: 2,
@@ -1739,7 +1760,10 @@ pub const SHACKLED_MIND: Ability = Ability {
         reach: AbilityReach::Range(Range::f32(12.5)),
         effect: AbilityTargetEffect::Spell(SpellTargetEffect {
             defense_type: Some(DefenseType::Will),
-            on_hit: &[apply_condition_rounds(Condition::Slowed, 2)],
+            on_hit: &[
+                apply_condition_rounds(Condition::Slowed, 2),
+                apply_condition_rounds(Condition::Agony, 2),
+            ],
             ..SpellTargetEffect::default()
         }),
         circle_effect: None,

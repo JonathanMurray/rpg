@@ -247,6 +247,7 @@ fn weapon_tooltip(weapon: &Weapon) -> Tooltip {
         t.technical_description.push(reaction_line(reaction.name));
         t.keywords.push(Keyword::OnAttackedReaction(reaction));
     }
+
     if let Some(enhancement) = weapon.attack_enhancement {
         t.technical_description
             .push(enhancement_line(enhancement.name));
@@ -254,10 +255,17 @@ fn weapon_tooltip(weapon: &Weapon) -> Tooltip {
         t.keywords.push(Keyword::AttackEnhancement(enhancement));
     }
     if weapon.is_melee() {
-        t.technical_description
-            .push(reaction_line("Opportunity attack"));
-        t.keywords.push(Keyword::OpportunityAttack);
+        let name = if weapon.can_opportunity_attack_target_that_enters_range {
+            "Opportunity attack |<star>|"
+        } else {
+            "Opportunity attack"
+        };
+        t.technical_description.push(reaction_line(name));
+        t.keywords.push(Keyword::OpportunityAttack {
+            special: weapon.can_opportunity_attack_target_that_enters_range,
+        });
     }
+
     t.technical_description.push("".to_string());
     t.technical_description.push(weight_str(weapon.weight));
 

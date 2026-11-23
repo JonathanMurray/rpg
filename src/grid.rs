@@ -54,8 +54,9 @@ use crate::{
         ActionReach, ActionTarget, AppliedEffect, ApplyCondition, ApplyEffect, AreaShape,
         AttackAction, AttackEnhancement, AttackEnhancementOnHitEffect, AudioVisuals, BaseAction,
         Character, CharacterFacing, CircleEffect, ConcreteCircle, Condition, Goodness, HitType,
-        Knockback, MovementType, Position, PushVector, SpellTravelAnimation, SpriteVariant,
-        TargetAcquisition, TargetLine, TargetPoint, TargetPrediction, MOVE_DISTANCE_PER_RESOURCE,
+        Knockback, MovementType, PlayerId, Position, PushVector, SpellTravelAnimation,
+        SpriteVariant, TargetAcquisition, TargetLine, TargetPoint, TargetPrediction,
+        MOVE_DISTANCE_PER_RESOURCE,
     },
     drawing::{
         draw_cornered_rectangle_lines, draw_cross, draw_crosshair, draw_dashed_line_ex,
@@ -1878,7 +1879,8 @@ impl GameGrid {
         with_shield: bool,
     ) {
         let duration = 0.4;
-        let attacker_pos = self.character_screen_pos(&self.characters.get(&attacker_id).unwrap());
+        let attacker = self.characters.get(&attacker_id).unwrap();
+        let attacker_pos = self.character_screen_pos(&attacker);
         let target_pos = Vec2::new(
             self.grid_x_to_screen(target_pos.0),
             self.grid_y_to_screen(target_pos.1),
@@ -1887,8 +1889,6 @@ impl GameGrid {
         let direction = target_pos - Vec2::from(attacker_pos);
         let displacement = Vec2::ZERO.move_towards(direction, 0.8);
         let jump_amount = 0.3;
-
-        let weapon_rotation = PI * 0.3;
 
         let mut timelines = vec![
             (
@@ -1947,13 +1947,35 @@ impl GameGrid {
                 ]),
             ));
         } else {
-            timelines.push((
-                SpriteProperty::WeaponRotation,
-                PropertyTimeline(vec![
-                    PropertyUpdate::pow(0.3, weapon_rotation, 2.0),
-                    PropertyUpdate::linear(1.0, 0.0),
-                ]),
-            ));
+            let weapon = attacker.weapon(HandType::MainHand).unwrap();
+            // TODO: Generalize this into a weapon animation concept (instead of hard-coding here): thrust / overhead / ...
+            if weapon.sprite == Some(EquipmentSpriteId::Spear) {
+                // thrust forward
+                timelines.push((
+                    SpriteProperty::WeaponXOffsetCellW,
+                    PropertyTimeline(vec![
+                        PropertyUpdate::pow(0.3, 1.0, 2.0),
+                        PropertyUpdate::linear(1.0, 0.0),
+                    ]),
+                ));
+                // rotate upward, to counteract character leaning forward
+                timelines.push((
+                    SpriteProperty::WeaponRotation,
+                    PropertyTimeline(vec![
+                        PropertyUpdate::pow(0.3, -PI * 0.2, 2.0),
+                        PropertyUpdate::linear(1.0, 0.0),
+                    ]),
+                ));
+            } else {
+                // overhead swing
+                timelines.push((
+                    SpriteProperty::WeaponRotation,
+                    PropertyTimeline(vec![
+                        PropertyUpdate::pow(0.3, PI * 0.3, 2.0),
+                        PropertyUpdate::linear(1.0, 0.0),
+                    ]),
+                ));
+            }
         }
 
         self.character_animations.push(CharacterAnimation::new(
@@ -3014,11 +3036,16 @@ impl GameGrid {
         let mut show_sprite = true;
         let mut show_shadow = true;
         let mut is_in_motion = false;
+
+        let mut is_transforming_sprite = false;
+
         for animation in self
             .character_animations
             .iter()
             .filter(|a| a.character_id == character.id() && a.has_started())
         {
+            //println!("{}: {:?}", character.name, animation.kind);
+
             let remaining = animation.remaining_duration;
             match &animation.kind {
                 CharacterAnimationKind::Text(_text_graphics) => {}
@@ -3056,6 +3083,7 @@ impl GameGrid {
                 CharacterAnimationKind::TransformSprite {
                     timelines: interpolations,
                 } => {
+                    is_transforming_sprite = true;
                     //let elapsed = animation.elapsed();
                     let elapsed_ratio = animation.elapsed_ratio();
                     for (property, timeline) in interpolations {
@@ -3136,119 +3164,128 @@ impl GameGrid {
             }
         }
 
-        if let Some(anticipation) = anticipation {
-            let dx;
+        if !is_transforming_sprite {
+            // Don't let anticipation override an ongoing sprite transformation.
+            // For example, a player-controlled character can end up with an anticipation
+            // even before their melee attack animation has finished, which might then
+            // override the character sprite rotation controlled by the attack animation,
+            // which looks janky.
 
-            let mut facing_rotation = None;
+            if let Some(anticipation) = anticipation {
+                let dx;
 
-            if let Some((from, to)) = anticipation.facing {
-                params.flip_x = CharacterFacing::of(from, to).is_east();
-                facing_rotation =
-                    Some(((to.1 - from.1) as f32).atan2((to.0 - from.0).abs() as f32));
-            }
-            match anticipation.kind {
-                AnticipationKind::RangedAttack { aiming } => {
-                    if oscillate(1.4, 0.0, 1.0) > 0.4 {
-                        weapon_highlight = SpriteHighlight::Bright;
+                let mut facing_rotation = None;
+
+                if let Some((from, to)) = anticipation.facing {
+                    params.flip_x = CharacterFacing::of(from, to).is_east();
+                    facing_rotation =
+                        Some(((to.1 - from.1) as f32).atan2((to.0 - from.0).abs() as f32));
+                }
+                match anticipation.kind {
+                    AnticipationKind::RangedAttack { aiming } => {
+                        if oscillate(1.4, 0.0, 1.0) > 0.4 {
+                            weapon_highlight = SpriteHighlight::Bright;
+                        }
+                        weapon_rotation_modifier = -PI * 0.15;
+                        if aiming {
+                            if let Some(rot) = facing_rotation {
+                                //dbg!(rot);
+                                // First callibrate so that the bow aims straight horizontally
+                                weapon_rotation_modifier -= PI * 0.1;
+                                // Limit rotation of ranged weapon to keep it from looking too silly
+                                weapon_rotation_modifier += rot.max(-0.3).min(0.7);
+                            }
+                        }
+                        let rotation = PI * 0.01;
+                        params.rotation = oscillate(2.5, -rotation, rotation);
+                        stretch_w = Some(oscillate(0.8, 0.95, 1.0));
+                        dx = 0.0;
                     }
-                    weapon_rotation_modifier = -PI * 0.15;
-                    if aiming {
-                        if let Some(rot) = facing_rotation {
-                            //dbg!(rot);
-                            // First callibrate so that the bow aims straight horizontally
-                            weapon_rotation_modifier -= PI * 0.1;
-                            // Limit rotation of ranged weapon to keep it from looking too silly
-                            weapon_rotation_modifier += rot.max(-0.3).min(0.7);
+                    AnticipationKind::MeleeWeaponAttack => {
+                        if oscillate(1.4, 0.0, 1.0) > 0.4 {
+                            weapon_highlight = SpriteHighlight::Bright;
+                        }
+                        let rotation = PI * 0.02;
+                        weapon_rotation_modifier = oscillate(0.4, -rotation, rotation);
+
+                        y -= oscillate(0.3, 0.0, 1.0);
+                        dx = oscillate(0.6, -1.0, 1.0);
+                    }
+                    AnticipationKind::ShieldAttack => {
+                        if oscillate(1.4, 0.0, 1.0) > 0.4 {
+                            shield_highlight = SpriteHighlight::Bright;
+                        }
+
+                        shield_offset = (0.0, oscillate(0.4, -1.0, 1.0));
+                        y -= oscillate(0.3, 0.0, 1.0);
+                        dx = oscillate(0.6, -1.0, 1.0);
+                    }
+                    AnticipationKind::ConsumePotion { color } => {
+                        let rotation = PI * 0.01;
+                        params.rotation = oscillate(2.5, -rotation, rotation);
+                        stretch_h = Some(oscillate(0.5, 0.97, 1.0));
+                        dx = oscillate(0.5, -1.0, 1.0);
+
+                        sprite_variant = SpriteVariant::PreparingSpell;
+
+                        // Don't override if already controlleed from elsewhere
+                        if held_object.is_none() && show_regular_hand_held {
+                            let potion_y_offset = -0.3 * cell_w + oscillate(0.5, 0.0, -2.0);
+                            let spec = self.potion_object(color);
+                            held_object =
+                                Some(HeldObject::new(spec, (0.0, potion_y_offset), cell_w));
                         }
                     }
-                    let rotation = PI * 0.01;
-                    params.rotation = oscillate(2.5, -rotation, rotation);
-                    stretch_w = Some(oscillate(0.8, 0.95, 1.0));
-                    dx = 0.0;
-                }
-                AnticipationKind::MeleeWeaponAttack => {
-                    if oscillate(1.4, 0.0, 1.0) > 0.4 {
-                        weapon_highlight = SpriteHighlight::Bright;
+                    AnticipationKind::CastSpell { color } => {
+                        let rotation = PI * 0.01;
+                        params.rotation = oscillate(2.5, -rotation, rotation);
+                        stretch_h = Some(oscillate(0.5, 0.97, 1.0));
+                        dx = oscillate(0.5, -1.0, 1.0);
+
+                        sprite_variant = SpriteVariant::PreparingSpell;
+
+                        // Don't override if already controlleed from elsewhere
+                        if held_object.is_none() && show_regular_hand_held {
+                            let angle = oscillate_loop(0.7, 0.0, PI * 2.0);
+                            let (sin, cos) = angle.sin_cos();
+                            let dist = cell_w * 0.3;
+                            let mut sphere = self.spell_sphere(color);
+                            sphere.offset = (cos * dist, sin * dist * 0.5);
+                            held_object = Some(sphere);
+                        }
                     }
-                    let rotation = PI * 0.02;
-                    weapon_rotation_modifier = oscillate(0.4, -rotation, rotation);
-
-                    y -= oscillate(0.3, 0.0, 1.0);
-                    dx = oscillate(0.6, -1.0, 1.0);
-                }
-                AnticipationKind::ShieldAttack => {
-                    if oscillate(1.4, 0.0, 1.0) > 0.4 {
-                        shield_highlight = SpriteHighlight::Bright;
+                    AnticipationKind::Throw { color } => {
+                        let rotation = PI * 0.01;
+                        params.rotation = oscillate(2.5, -rotation, rotation);
+                        stretch_w = Some(oscillate(0.8, 0.95, 1.0));
+                        dx = 0.0;
+                        let spec = self.throwable_object(color);
+                        held_object = Some(HeldObject::new(spec, (0.0, 0.0), cell_w));
                     }
+                    AnticipationKind::Other => {
+                        let rotation = PI * 0.005;
+                        params.rotation = oscillate(2.5, -rotation, rotation);
+                        //stretch_w = Some(oscillate(0.8, 0.95, 1.0));
+                        stretch_h = Some(oscillate(0.9, 0.97, 1.0));
 
-                    shield_offset = (0.0, oscillate(0.4, -1.0, 1.0));
-                    y -= oscillate(0.3, 0.0, 1.0);
-                    dx = oscillate(0.6, -1.0, 1.0);
-                }
-                AnticipationKind::ConsumePotion { color } => {
-                    let rotation = PI * 0.01;
-                    params.rotation = oscillate(2.5, -rotation, rotation);
-                    stretch_h = Some(oscillate(0.5, 0.97, 1.0));
-                    dx = oscillate(0.5, -1.0, 1.0);
-
-                    sprite_variant = SpriteVariant::PreparingSpell;
-
-                    // Don't override if already controlleed from elsewhere
-                    if held_object.is_none() && show_regular_hand_held {
-                        let potion_y_offset = -0.3 * cell_w + oscillate(0.5, 0.0, -2.0);
-                        let spec = self.potion_object(color);
-                        held_object = Some(HeldObject::new(spec, (0.0, potion_y_offset), cell_w));
+                        dx = 0.0;
                     }
-                }
-                AnticipationKind::CastSpell { color } => {
-                    let rotation = PI * 0.01;
-                    params.rotation = oscillate(2.5, -rotation, rotation);
-                    stretch_h = Some(oscillate(0.5, 0.97, 1.0));
-                    dx = oscillate(0.5, -1.0, 1.0);
+                    AnticipationKind::Move => {
+                        y -= oscillate(0.25, 0.0, 2.0);
+                        dx = oscillate(0.5, -1.0, 1.0);
+                    }
+                    AnticipationKind::Dash => {
+                        y -= oscillate(0.25, 0.0, 2.0);
+                        dx = oscillate(0.5, -1.0, 1.0);
 
-                    sprite_variant = SpriteVariant::PreparingSpell;
-
-                    // Don't override if already controlleed from elsewhere
-                    if held_object.is_none() && show_regular_hand_held {
-                        let angle = oscillate_loop(0.7, 0.0, PI * 2.0);
-                        let (sin, cos) = angle.sin_cos();
-                        let dist = cell_w * 0.3;
-                        let mut sphere = self.spell_sphere(color);
-                        sphere.offset = (cos * dist, sin * dist * 0.5);
-                        held_object = Some(sphere);
+                        let rotation = PI * 0.03;
+                        params.rotation = if params.flip_x { rotation } else { -rotation };
                     }
                 }
-                AnticipationKind::Throw { color } => {
-                    let rotation = PI * 0.01;
-                    params.rotation = oscillate(2.5, -rotation, rotation);
-                    stretch_w = Some(oscillate(0.8, 0.95, 1.0));
-                    dx = 0.0;
-                    let spec = self.throwable_object(color);
-                    held_object = Some(HeldObject::new(spec, (0.0, 0.0), cell_w));
-                }
-                AnticipationKind::Other => {
-                    let rotation = PI * 0.005;
-                    params.rotation = oscillate(2.5, -rotation, rotation);
-                    //stretch_w = Some(oscillate(0.8, 0.95, 1.0));
-                    stretch_h = Some(oscillate(0.9, 0.97, 1.0));
 
-                    dx = 0.0;
-                }
-                AnticipationKind::Move => {
-                    y -= oscillate(0.25, 0.0, 2.0);
-                    dx = oscillate(0.5, -1.0, 1.0);
-                }
-                AnticipationKind::Dash => {
-                    y -= oscillate(0.25, 0.0, 2.0);
-                    dx = oscillate(0.5, -1.0, 1.0);
-
-                    let rotation = PI * 0.03;
-                    params.rotation = if params.flip_x { rotation } else { -rotation };
-                }
+                x += dx;
+                shadow_x += dx;
             }
-
-            x += dx;
-            shadow_x += dx;
         }
 
         let standing_on_surface = self.pathfind_grid.surface(character.pos());

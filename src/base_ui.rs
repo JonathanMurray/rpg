@@ -540,6 +540,7 @@ pub static FONT_SYMBOLS: LazyLock<HashMap<&'static str, FontSymbol>> = LazyLock:
             "<stamina_small_crossed>",
             FontSymbol::new(9.0, (0, 6), WHITE),
         ),
+        ("<star>", FontSymbol::new(11.0, (1, 6), WHITE)),
         ("<mana>", FontSymbol::new(12.0, (2, 1), WHITE)),
         ("<mana_small>", FontSymbol::new(9.0, (0, 3), WHITE)),
         ("<sword>", FontSymbol::new(12.0, (0, 2), WHITE)),
@@ -1279,19 +1280,29 @@ impl Container {
                     let content_size = self.content_size();
 
                     let bar_y = y + scroll.offset.get() / content_size.1 * size.1;
-
                     let bar_h = (size.1.powf(2.0) / content_size.1).min(size.1);
-
-                    /*
-                    if self.reverse_vertical {
-                        // bar_y += content_size.1 - bar_h;
-                        bar_y = y + size.1 - bar_h + scroll.offset.get() / content_size.1 * size.1;
-                    }
-                     */
-
                     let bar_w = 7.0;
-                    draw_rectangle(x + size.0, y, bar_w, size.1, DARKGRAY);
-                    draw_rectangle(x + size.0 + 1.0, bar_y, bar_w - 2.0, bar_h, GRAY);
+
+                    let area = Rect::new(x + size.0, y, bar_w, size.1);
+                    draw_rectangle(area.x, area.y, area.w, area.h, DARKGRAY);
+                    draw_rectangle_lines2(
+                        area.x,
+                        area.y,
+                        area.w,
+                        area.h,
+                        1.0,
+                        Color::new(0.25, 0.25, 0.25, 1.00),
+                    );
+                    let bar = Rect::new(x + size.0 + 1.0, bar_y, bar_w - 2.0, bar_h);
+                    draw_rectangle(bar.x, bar.y, bar.w, bar.h, Color::new(0.6, 0.6, 0.6, 1.00));
+                    draw_rectangle_lines2(
+                        bar.x,
+                        bar.y,
+                        bar.w,
+                        bar.h,
+                        1.0,
+                        Color::new(0.45, 0.45, 0.45, 1.00),
+                    );
 
                     let (mouse_x, mouse_y) = mouse_position();
                     let mut new_scroll_offset = None;

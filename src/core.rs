@@ -91,18 +91,18 @@ impl CoreGame {
         }
         self.ui_handle_event(GameEvent::NewRoundStarted(0)).await;
 
-        // There can be deferred effects from battle initialisation, e.g. ShieldBearer passive granting condition on start of round
-        for ch in self.characters.iter() {
-            for (label, apply_effect) in ch.deferred_effects.borrow_mut().drain(..) {
-                self.perform_apply_effect(apply_effect, ch, label).await;
-            }
-        }
-
         loop {
             println!(
                 "UI SELECT ACTION ... (active char = {})",
                 self.active_character().name
             );
+
+            // There can be deferred effects from round initialisation, e.g. ShieldBearer passive granting condition on start of round
+            for ch in self.characters.iter() {
+                for (label, apply_effect) in ch.deferred_effects.take() {
+                    self.perform_apply_effect(apply_effect, ch, label).await;
+                }
+            }
 
             //self.ui_handle_queued_events().await;
 
@@ -177,7 +177,7 @@ impl CoreGame {
 
                 let active_char = self.active_character();
 
-                for stance in active_char.recently_exited_stances.borrow_mut().drain(..) {
+                for stance in active_char.recently_exited_stances.take() {
                     if let Some(effect) = stance.on_exit_self_effect() {
                         self.perform_apply_effect(effect, active_char, stance.condition().name())
                             .await;
@@ -201,7 +201,7 @@ impl CoreGame {
             }
 
             for ch in self.characters.iter() {
-                for dmg_type in ch.recently_received_damage_types.borrow_mut().drain() {
+                for dmg_type in ch.recently_received_damage_types.take() {
                     if dmg_type == DamageType::Fire {
                         let water_evaporated = self
                             .perform_character_lose_condition(ch, Condition::Wet, "Fire")
@@ -317,7 +317,7 @@ impl CoreGame {
 
             // Important (for visual clarity) that death animations are performed before these deferred effects
             for ch in self.characters.iter() {
-                for (label, apply_effect) in ch.deferred_effects.borrow_mut().drain(..) {
+                for (label, apply_effect) in ch.deferred_effects.take() {
                     self.perform_apply_effect(apply_effect, ch, label).await;
                 }
             }
@@ -422,24 +422,16 @@ impl CoreGame {
             let mut movement_deadlock = false;
             while !not_yet_handled.is_empty() {
                 let n = not_yet_handled.len();
-                //dbg!(&handled);
-                //dbg!(&not_yet_handled);
                 for (ch_id, vector) in pushed_chars.iter_mut() {
                     if handled.contains(ch_id) {
                         // Was already handled in a previous iteration - should not be moved further right now
-                        //println!("Already handled char...");
                         continue;
                     }
 
                     let char = self.characters.get_rc(*ch_id);
-                    //println!("Performing 'push one step' ...");
                     let outcome = self
                         .perform_character_pushed_one_step(char, *vector)
                         .await?;
-
-                    //dbg!(&outcome);
-
-                    //dbg!((char.id(), &outcome));
 
                     let mut defer_this_char = false;
                     // If all remaining characters have become deadlocked, they shouldn't defer any longer.
@@ -450,7 +442,6 @@ impl CoreGame {
                                 if not_yet_handled.contains(other_id) {
                                     // We are colliding into a character that hasn't yet performed its movement.
                                     // Let that character (potentially) move, and then retry in the next iteration
-                                    //println!("Deferring this char...");
                                     defer_this_char = true;
                                 }
                             }
@@ -532,9 +523,6 @@ impl CoreGame {
             }
 
             pushed_chars.retain(|_, vector| !vector.is_zero());
-
-            //dbg!(&pending_moves);
-            //dbg!(&pending_collisions);
 
             self.animate_pending_moves(&pending_moves).await?;
 
@@ -1183,6 +1171,31 @@ impl CoreGame {
             }
 
             for other_char in self.characters.iter() {
+                let can_opportunity_attack = other_char.can_use_opportunity_attack(character.id())
+                    && !immune_to_opportunity_attacks;
+
+                // TODO: should also work on enemies that get PUSHED into range (?)
+                if is_moving_into_enemy_range(character, character.pos(), new_position, other_char)
+                {
+                    let has_special_opportunity_attack = other_char
+                        .weapon(HandType::MainHand)
+                        .map(|w| w.can_opportunity_attack_target_that_enters_range)
+                        .unwrap_or_default();
+                    if can_opportunity_attack && has_special_opportunity_attack {
+                        let reactor = other_char;
+                        let mut movement = vec![character.pos()];
+                        movement.extend_from_slice(&positions);
+
+                        if self
+                            .ui_choose_movement_opportunity_attack(reactor, character, movement)
+                            .await?
+                        {
+                            // MoveIntoRange opportunity attack
+                            self.perform_opportunity_attack(reactor, character).await;
+                        }
+                    }
+                }
+
                 if is_moving_out_of_enemy_range(
                     character,
                     character.pos(),
@@ -1195,26 +1208,17 @@ impl CoreGame {
                     character.set_not_engaging(other_char.id());
                     other_char.set_not_engaged_by(character.id());
 
-                    if other_char.can_use_opportunity_attack(character.id())
-                        && !immune_to_opportunity_attacks
-                    {
+                    if can_opportunity_attack {
                         // Movement opportunity attack
                         if movement_type == MovementType::Regular {
                             let reactor = other_char;
 
                             let mut movement = vec![character.pos()];
                             movement.extend_from_slice(&positions);
-                            let chooses_to_use_opportunity_attack = self
-                                .user_interface
-                                .choose_movement_opportunity_attack(
-                                    self,
-                                    reactor.id(),
-                                    character.id(),
-                                    movement,
-                                )
-                                .await?;
-
-                            if chooses_to_use_opportunity_attack {
+                            if self
+                                .ui_choose_movement_opportunity_attack(reactor, character, movement)
+                                .await?
+                            {
                                 // Movement opportunity attack
                                 self.perform_opportunity_attack(reactor, character).await;
                             }
@@ -1261,6 +1265,17 @@ impl CoreGame {
         self.on_character_positions_changed();
 
         Ok(())
+    }
+
+    async fn ui_choose_movement_opportunity_attack(
+        &self,
+        reactor: &Character,
+        target: &Character,
+        movement: Vec<Position>,
+    ) -> Result<bool, DebugEvent> {
+        self.user_interface
+            .choose_movement_opportunity_attack(self, reactor.id(), target.id(), movement)
+            .await
     }
 
     async fn perform_opportunity_attack(&self, reactor: &Rc<Character>, target: &Rc<Character>) {
@@ -3712,7 +3727,7 @@ impl CoreGame {
                 .collect();
             if !adj_others.is_empty() {
                 let spread_amount = burn_stacks / 2;
-                dbg!(spread_amount);
+                //dbg!(spread_amount);
                 if spread_amount > 0 {
                     CustomShuffle::shuffle(&mut adj_others);
                     let per_receiver = spread_amount / adj_others.len() as u32;
@@ -3736,8 +3751,10 @@ impl CoreGame {
                             .await;
                         }
                     }
+                    /*
                     self.log(format!("The fire spread to {} other(s)", num_receivers))
                         .await;
+                     */
                 }
             }
         }
@@ -4206,6 +4223,19 @@ pub fn is_moving_out_of_enemy_range(
     unfriendly && leaving_melee
 }
 
+pub fn is_moving_into_enemy_range(
+    mover: &Character,
+    old_position: Position,
+    new_position: Position,
+    other_char: &Character,
+) -> bool {
+    let unfriendly = other_char.player_controlled() != mover.player_controlled();
+    let entering_melee = !within_meele(old_position, other_char.pos())
+        && within_meele(new_position, other_char.pos());
+
+    unfriendly && entering_melee
+}
+
 pub fn predict_ability(
     pathfind_grid: &PathfindGrid,
     characters: &Characters,
@@ -4236,8 +4266,9 @@ pub fn predict_ability(
 
                 // TODO: Extract this to one single function that also considers positioning,
                 // just like attack_roll_bonus.
-                // Currently we're missing out on high-ground rules here, and we shouldn't
-                // be duplicating them.
+                // We're failing to include details here that do affect the crit/miss chance:
+                // * Highground / Lowground
+                // * Flanked
                 if let Some(roll) = ability.roll {
                     for (label, contributor) in
                         caster.outgoing_ability_roll_bonuses(enhancements, roll)
@@ -5423,6 +5454,7 @@ pub enum Condition {
     Dead,
     Slowed,
     Hastened,
+    Agony,
     Inspired,
     Exposed,
     Hindered,
@@ -5473,6 +5505,7 @@ impl Condition {
             Dead => "Dead",
             Slowed => "Slowed",
             Hastened => "Hastened",
+            Agony => "Agony",
             Inspired => "Inspired",
             Exposed => "Exposed",
             Hindered => "Hindered",
@@ -5529,6 +5562,7 @@ impl Condition {
             Raging => "|<keyword>Advantage| on melee attacks (until end of turn).",
             Slowed => "|<value>-2| |<ap>| AP per turn.",
             Hastened => "|<value>+1| |<ap>| AP per turn.",
+            Agony => formatc!("Whenever you lose health, lose |<value>{AGONY_DMG}| additional health."),
             Inspired => formatcp!(
                 "|<value>+{INSPIRED_MOVE_BONUS}| |<boot>| move per turn.\n|<value>+{INSPIRED_STAMINA_BONUS}| |<stamina>| stamina per turn."
             ),
@@ -5593,6 +5627,7 @@ impl Condition {
             Dead => false,
             Slowed => false,
             Hastened => true,
+            Agony => false,
             Inspired => true,
             Exposed => false,
             Hindered => false,
@@ -5754,6 +5789,7 @@ impl Condition {
             Exposed => StatusId::Exposed,
             Slowed => StatusId::Slowed,
             Hastened => StatusId::Hastened,
+            Agony => StatusId::Agony,
             Inspired => StatusId::Inspired,
             NearDeath => StatusId::NearDeath,
             Dead => StatusId::Dead,
@@ -5802,8 +5838,8 @@ impl Condition {
 
             StanceFury => f(Keyword::Cond(Condition::EmpoweredAttack, Some(1))),
             StanceAggressive => f(Keyword::AttackEnhancement(*quick_attack())),
-            StanceWind => f(Keyword::OpportunityAttack),
-            StanceAcrobat => f(Keyword::OpportunityAttack),
+            StanceWind => f(Keyword::OpportunityAttack { special: false }),
+            StanceAcrobat => f(Keyword::OpportunityAttack { special: false }),
             _ => {}
         }
     }
@@ -5870,7 +5906,6 @@ const DISTRACTED_EVASION_PENALTY: u32 = 6;
 const DAZED_EVASION_PENALTY: u32 = 5;
 const EXPOSED_DEFENSE_PENALTY: u32 = 3;
 const STANCE_BULWARK_TOUGHNESS_BONUS: u32 = 5;
-
 const INSPIRED_STAMINA_BONUS: u32 = 1;
 const INSPIRED_MOVE_BONUS: u32 = 3;
 const SLOWED_AP_PENALTY: u32 = 2;
@@ -5878,6 +5913,7 @@ const NEAR_DEATH_AP_PENALTY: u32 = 2;
 const FROSTY_AP_PENALTY: u32 = 1;
 const HASTENED_AP_BONUS: u32 = 1;
 const NATURES_BLESSING_ATK_DMG_BONUS: u32 = 2;
+const AGONY_DMG: u32 = 1;
 
 const PREPARED_BURNING_ARROW_DMG_AMOUNT: u32 = 1;
 const SHIELD_BEARER_BLOCK_AMOUNT: u32 = 2;
@@ -8010,6 +8046,9 @@ impl Character {
         self.on_health_changed();
         self.on_new_round();
         self.set_current_game_time(0);
+        self.engagement_target.set(None);
+        self.is_engaged_by.borrow_mut().clear();
+        self.push_vector.set(None);
     }
 
     fn on_new_round(&self) {
@@ -9417,6 +9456,21 @@ impl<'a> DamageCalculator<'a> {
 
         dmg_calculation += multiplicative_amount;
 
+        if receiver.has_condition(&Condition::Agony)
+            && damage_source != DamageSource::Condition(Condition::Agony)
+        {
+            if real_game.is_some() {
+                receiver.defer_effect(
+                    Condition::Agony.name(),
+                    ApplyEffect::LoseHealth(
+                        AGONY_DMG,
+                        DamageSource::Condition(Condition::Agony),
+                        DamageType::Regular,
+                    ),
+                );
+            }
+        }
+
         if matches!(damage_source, DamageSource::Attack { .. }) {
             let protected = receiver.get_condition_stacks(Condition::Protected);
             if protected > 0 {
@@ -9436,8 +9490,8 @@ impl<'a> DamageCalculator<'a> {
             dmg_calculation -= prevention as i32;
         }
 
-        // We don't predict the effect of Nature's Blessing. It just looks confusing, and makes it more difficult to understand
-        // whether the buff will be consumed.
+        // Only account for Nature's blessing when we're in real execution mode, not prediction. Predicting its effect looks
+        // confusing and makes it unnecessarily difficult to understand whether the buff will be consumed.
         if real_game.is_some() {
             if dmg_calculation > 0 && receiver.has_condition(&Condition::NaturesBlessing) {
                 // Technically the condition can end up negating multiple sources of damage, since we defer its removal
@@ -9798,9 +9852,10 @@ pub struct Weapon {
     pub attack_attribute: AttackAttribute,
     pub attack_enhancement: Option<AttackEnhancement>,
     pub on_attacked_reaction: Option<OnAttackedReaction>,
+    pub can_opportunity_attack_target_that_enters_range: bool,
 
     pub equip: EquipEffect,
-    // TODO: Move these into EquipEffect instead of defining them on Weapon
+    // TODO: Move these into EquipEffect instead of defining them on Weapon (although EquipEffect maybe affects spells, and these shouldn't?)
     pub on_damage: Option<AttackHitEffect>,
     pub on_kill_apply_self: Option<ApplyEffect>,
     pub weight: u32,
@@ -9876,6 +9931,7 @@ impl Weapon {
             attack_attribute: AttackAttribute::Strength,
             attack_enhancement: None,
             on_attacked_reaction: None,
+            can_opportunity_attack_target_that_enters_range: false,
             equip: EquipEffect::default(),
             on_damage: None,
             on_kill_apply_self: None,
