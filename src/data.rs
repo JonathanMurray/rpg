@@ -188,10 +188,6 @@ pub static BAD_SWORD: Weapon = Weapon {
     sprite: Some(EquipmentSpriteId::Sword),
     icon: EquipmentIconId::Sword,
     weight: 2,
-    equip: EquipEffect {
-        bonus_melee_evasion: 3,
-        ..EquipEffect::default()
-    },
     ..Weapon::default()
 };
 
@@ -207,7 +203,7 @@ pub static ENSLAVED_SWORD: Weapon = Weapon {
     icon: EquipmentIconId::Sword,
     weight: 2,
     equip: EquipEffect {
-        bonus_melee_evasion: 3,
+        deflection: 3,
         ..EquipEffect::default()
     },
     ..Weapon::default()
@@ -225,7 +221,7 @@ pub static ENSLAVED_RAPIER: Weapon = Weapon {
     icon: EquipmentIconId::Rapier,
     weight: 2,
     equip: EquipEffect {
-        bonus_melee_evasion: 3,
+        deflection: 3,
         ..EquipEffect::default()
     },
     ..Weapon::default()
@@ -243,7 +239,7 @@ pub static SPEAR: Weapon = Weapon {
     icon: EquipmentIconId::Spear,
     weight: 2,
     equip: EquipEffect {
-        bonus_melee_evasion: 3,
+        deflection: 3,
         ..EquipEffect::default()
     },
     ..Weapon::default()
@@ -261,7 +257,7 @@ pub static SWORD: Weapon = Weapon {
     icon: EquipmentIconId::Sword,
     weight: 2,
     equip: EquipEffect {
-        bonus_melee_evasion: 3,
+        deflection: 3,
         ..EquipEffect::default()
     },
     ..Weapon::default()
@@ -279,7 +275,7 @@ pub const MAGIC_SWORD: Weapon = Weapon {
     icon: EquipmentIconId::MagicSword,
     weight: 2,
     equip: EquipEffect {
-        bonus_melee_evasion: 3,
+        deflection: 3,
         ..EquipEffect::default()
     },
     ..Weapon::default()
@@ -316,7 +312,7 @@ pub const HUNGERING_BLADE: Weapon = Weapon {
     icon: EquipmentIconId::HungeringBlade,
     weight: 2,
     equip: EquipEffect {
-        bonus_melee_evasion: 3,
+        deflection: 3,
         ..EquipEffect::default()
     },
     ..Weapon::default()
@@ -334,7 +330,7 @@ pub static ZERO_SWORD: Weapon = Weapon {
     icon: EquipmentIconId::Sword,
     weight: 2,
     equip: EquipEffect {
-        bonus_melee_evasion: 3,
+        deflection: 3,
         ..EquipEffect::default()
     },
     ..Weapon::default()
@@ -378,10 +374,6 @@ pub const BAD_RAPIER: Weapon = Weapon {
     sprite: Some(EquipmentSpriteId::Rapier),
     icon: EquipmentIconId::Rapier,
     weight: 2,
-    equip: EquipEffect {
-        bonus_melee_evasion: 3,
-        ..EquipEffect::default()
-    },
     ..Weapon::default()
 };
 
@@ -404,7 +396,7 @@ pub const SLASHING_RAPIER: Weapon = Weapon {
     icon: EquipmentIconId::Rapier,
     weight: 2,
     equip: EquipEffect {
-        bonus_melee_evasion: 3,
+        deflection: 3,
         ..EquipEffect::default()
     },
     ..Weapon::default()
@@ -422,7 +414,7 @@ pub const RAPIER: Weapon = Weapon {
     icon: EquipmentIconId::Rapier,
     weight: 2,
     equip: EquipEffect {
-        bonus_melee_evasion: 3,
+        deflection: 3,
         ..EquipEffect::default()
     },
     ..Weapon::default()
@@ -455,10 +447,6 @@ pub const BAD_WAR_HAMMER: Weapon = Weapon {
     sprite: Some(EquipmentSpriteId::Warhammer),
     icon: EquipmentIconId::Warhammer,
     weight: 5,
-    equip: EquipEffect {
-        bonus_melee_evasion: 3,
-        ..EquipEffect::default()
-    },
     ..Weapon::default()
 };
 
@@ -472,10 +460,6 @@ pub const BOSS_AXE: Weapon = Weapon {
     sprite: Some(EquipmentSpriteId::Bossaxe),
     icon: EquipmentIconId::Undefined,
     weight: 5,
-    equip: EquipEffect {
-        bonus_melee_evasion: 3,
-        ..EquipEffect::default()
-    },
     ..Weapon::default()
 };
 
@@ -491,7 +475,7 @@ pub const WAR_AXE: Weapon = Weapon {
     icon: EquipmentIconId::Waraxe,
     weight: 5,
     equip: EquipEffect {
-        bonus_melee_evasion: 3,
+        deflection: 3,
         ..EquipEffect::default()
     },
     ..Weapon::default()
@@ -509,7 +493,7 @@ pub const WAR_HAMMER: Weapon = Weapon {
     icon: EquipmentIconId::Warhammer,
     weight: 5,
     equip: EquipEffect {
-        bonus_melee_evasion: 3,
+        deflection: 3,
         ..EquipEffect::default()
     },
     ..Weapon::default()
@@ -526,7 +510,7 @@ pub const STAFF: Weapon = Weapon {
     icon: EquipmentIconId::Staff,
     weight: 2,
     equip: EquipEffect {
-        bonus_melee_evasion: 2,
+        deflection: 2,
         ..EquipEffect::default()
     },
     ..Weapon::default()
@@ -543,7 +527,7 @@ pub const STAFF_OF_PRESERVATION: Weapon = Weapon {
     icon: EquipmentIconId::StaffOfPreservation,
     weight: 2,
     equip: EquipEffect {
-        bonus_melee_evasion: 2,
+        deflection: 2,
         start_of_turn_apply_self: Some(apply_condition_stacks(Condition::SpellFinesse, 1)),
         ..EquipEffect::default()
     },

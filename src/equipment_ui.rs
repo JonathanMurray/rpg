@@ -169,9 +169,9 @@ fn describe_equip_effect(equip: EquipEffect, t: &mut Tooltip) {
             equip.bonus_stamina_regen
         ));
     }
-    if equip.bonus_melee_evasion > 0 {
-        t.technical_description
-            .push(bonus_melee_evasion_str(equip.bonus_melee_evasion));
+    if equip.deflection > 0 {
+        t.technical_description.push("|<keyword>Deflection|".into());
+        t.keywords.push(Keyword::Deflection(equip.deflection));
     }
     if equip.attack_advantage_against_bleeding_target {
         t.technical_description.push(format!(
@@ -224,8 +224,13 @@ fn weapon_tooltip(weapon: &Weapon) -> Tooltip {
 
     if weapon.range != WeaponRange::Melee {
         t.technical_description
+            .push(format!("|<keyword>Ranged weapon|"));
+        t.keywords.push(Keyword::RangedWeapon);
+        t.keywords.push(Keyword::Advantage);
+        t.technical_description
             .push(format!("|<range>| |<value>{}|", weapon.range));
     }
+
     describe_equip_effect(weapon.equip, &mut t);
 
     if let Some(effect) = weapon.on_damage {
@@ -270,13 +275,6 @@ fn weapon_tooltip(weapon: &Weapon) -> Tooltip {
     t.technical_description.push(weight_str(weapon.weight));
 
     t
-}
-
-fn bonus_melee_evasion_str(value: u32) -> String {
-    format!(
-        "|<value>+{}| |<evasion>| Evasion against melee attacks.",
-        value
-    )
 }
 
 fn shield_tooltip(shield: &Shield) -> Tooltip {

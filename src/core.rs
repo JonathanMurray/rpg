@@ -155,7 +155,7 @@ impl CoreGame {
 
                     let character = self.active_character();
                     let is_within_melee =
-                        within_meele(character.position.get(), victim.position.get());
+                        within_melee(character.position.get(), victim.position.get());
                     let can_react = !victim.is_dead()
                         && !victim.usable_on_hit_reactions(is_within_melee).is_empty();
                     if can_react {
@@ -715,7 +715,7 @@ impl CoreGame {
                 self.perform_spend_ap(attacker, action_point_cost as u32)
                     .await;
 
-                let is_within_melee = within_meele(attacker.pos(), defender.pos());
+                let is_within_melee = within_melee(attacker.pos(), defender.pos());
 
                 // Opportunity attack vs ranged attacker
                 if !is_within_melee {
@@ -723,7 +723,7 @@ impl CoreGame {
                         let unfriendly =
                             other_char.player_controlled() != attacker.player_controlled();
                         if unfriendly
-                            && within_meele(attacker.pos(), other_char.pos())
+                            && within_melee(attacker.pos(), other_char.pos())
                             && target != other_char.id()
                             && other_char.can_use_opportunity_attack(attacker.id())
                         {
@@ -3994,8 +3994,8 @@ fn calculate_action(
                         // It feels bad and looks confusing that you attack an enemy and suddenly they
                         // have higher evasion than their tooltip said. Or maybe the bow should give
                         // attacker advantage rather?
-                        if effect.bonus_melee_evasion > 0 {
-                            flat_comp(label, -(effect.bonus_melee_evasion as i32));
+                        if effect.deflection > 0 {
+                            flat_comp(label, -(effect.deflection as i32));
                         }
                     });
                 }
@@ -4460,8 +4460,8 @@ pub fn is_moving_out_of_enemy_range(
     other_char: &Character,
 ) -> bool {
     let unfriendly = other_char.player_controlled() != mover.player_controlled();
-    let leaving_melee = within_meele(old_position, other_char.pos())
-        && !within_meele(new_position, other_char.pos());
+    let leaving_melee = within_melee(old_position, other_char.pos())
+        && !within_melee(new_position, other_char.pos());
 
     unfriendly && leaving_melee
 }
@@ -4473,8 +4473,8 @@ pub fn is_moving_into_enemy_range(
     other_char: &Character,
 ) -> bool {
     let unfriendly = other_char.player_controlled() != mover.player_controlled();
-    let entering_melee = !within_meele(old_position, other_char.pos())
-        && within_meele(new_position, other_char.pos());
+    let entering_melee = !within_melee(old_position, other_char.pos())
+        && within_melee(new_position, other_char.pos());
 
     unfriendly && entering_melee
 }
@@ -5674,7 +5674,7 @@ impl Condition {
             PreparedBurningArrow => formatc!("Your next attack will deal {PREPARED_BURNING_ARROW_DMG_AMOUNT} |<fire>||<faded>fire dmg| in an area and set the ground on fire."),
 
             StanceFury => formatc!("When you take attack damage, gain |<value>1| |<stamina>| stamina and |<value>1| |<condition>{:?}|.", Condition::EmpoweredAttack),
-            StanceBulwark => formatcp!("|<value>+ {STANCE_BULWARK_TOUGHNESS_BONUS}| |<toughness>| Toughness.\n|<reaction>| |<keyword>Block| is free once per turn, and has unlimited uses.\nCannot move.",),
+            StanceBulwark => formatcp!("|<reaction>| |<keyword>Block| is free once per turn, and has unlimited uses.",),
             StanceAggressive => formatcp!(
                 "|<enhancement>| |<keyword>Quick strike| is unlocked.\n|<keyword>Dash| costs |<value>0| |<ap>| AP once per turn.", 
             ),
@@ -5735,7 +5735,7 @@ impl Condition {
     const fn movement_speed_modifier(&self) -> Option<f32> {
         match self {
             Condition::Hindered => Some(-0.5),
-            Self::StanceBulwark => Some(-1.0),
+            //Self::StanceBulwark => Some(-1.0),
             _ => None,
         }
     }
@@ -5801,9 +5801,11 @@ impl Condition {
             (Self::Encumbered, DefenseType::Evasion) => {
                 Some(-(condition_state.stacks.unwrap() as i32))
             }
+            /*
             (Self::StanceBulwark, DefenseType::Toughness) => {
                 Some(STANCE_BULWARK_TOUGHNESS_BONUS as i32)
             }
+             */
             _ => None,
         }
     }
@@ -5978,7 +5980,6 @@ const STANCE_ACROBAT_MOVE_AMOUNT: u32 = 4;
 const DISTRACTED_EVASION_PENALTY: u32 = 6;
 const DAZED_EVASION_PENALTY: u32 = 5;
 const EXPOSED_DEFENSE_PENALTY: u32 = 3;
-const STANCE_BULWARK_TOUGHNESS_BONUS: u32 = 5;
 const INSPIRED_STAMINA_BONUS: u32 = 1;
 const INSPIRED_MOVE_BONUS: u32 = 3;
 const SLOWED_AP_PENALTY: u32 = 2;
@@ -9592,7 +9593,7 @@ is therefore sqrt(1^2 + 2^2)
 pub const TOUCHING_MELEE_RANGE_SQUARED: f32 = 5.0;
 pub const CENTER_MELEE_RANGE_SQUARED: f32 = 13.0;
 
-fn within_meele(source: Position, destination: Position) -> bool {
+fn within_melee(source: Position, destination: Position) -> bool {
     within_range_squared(CENTER_MELEE_RANGE_SQUARED, source, destination)
 }
 
@@ -9696,7 +9697,7 @@ pub struct EquipEffect {
     pub heal_on_kill: u32,
     pub bonus_move_speed: u32,
     pub bonus_stamina_regen: u32,
-    pub bonus_melee_evasion: u32,
+    pub deflection: u32,
     pub attack_advantage_against_bleeding_target: bool,
     pub on_attack_damage_apply_self: Option<ApplyEffect>,
     pub on_attack_damage_apply: Option<ApplyEffect>,
@@ -9712,7 +9713,7 @@ impl EquipEffect {
             heal_on_kill: 0,
             bonus_move_speed: 0,
             bonus_stamina_regen: 0,
-            bonus_melee_evasion: 0,
+            deflection: 0,
             attack_advantage_against_bleeding_target: false,
             on_attack_damage_apply_self: None,
             on_attack_damage_apply: None,

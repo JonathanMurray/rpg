@@ -512,14 +512,23 @@ pub fn create_character(
     }
     if let Some(shield_id) = char_data.shield {
         char.set_shield(create_shield(shield_id));
-        char.learn_ability(&ENEMY_BRACE);
     }
     if let Some(name) = &char_data.name {
         char.name = name.clone();
     }
 
-    if char.shield().is_some() && !char.player_controlled() {
-        char.learn_passive(PassiveSkill::ShieldBearer);
+    if !char.player_controlled() {
+        if char.shield().is_some() {
+            char.learn_passive(PassiveSkill::ShieldBearer);
+        }
+        if let Some(mut weapon) = char.weapon(HandType::MainHand) {
+            // Deflection on enemy is unfun. It's not clear that they will have
+            // bonus evasion against melee attacks.
+            // An alternative would be that we add a PassiveSkill for it, but
+            // it might be too much unnecessary complexity for the player.
+            weapon.equip.deflection = 0;
+            char.set_weapon(HandType::MainHand, weapon);
+        }
     }
 
     char.set_id(id);

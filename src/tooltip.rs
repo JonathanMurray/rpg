@@ -37,12 +37,14 @@ pub enum Keyword {
     Pushed,
     Crit,
     Flanked,
+    RangedWeapon,
+    Deflection(u32),
 }
 
 impl Keyword {
-    fn name(&self) -> String {
+    fn name(&self) -> Cow<'static, str> {
         match self {
-            Keyword::Cond(condition, _amount) => condition.name().to_string(),
+            Keyword::Cond(condition, _amount) => condition.name().into(),
             Keyword::AttackEnhancement(enhancement) => format!(
                 "{}{}",
                 enhancement.name,
@@ -51,12 +53,14 @@ impl Keyword {
                     enhancement.stamina_cost,
                     enhancement.mana_cost
                 )
-            ),
+            )
+            .into(),
             Keyword::OnAttackedReaction(reaction) => format!(
                 "{}{}",
                 reaction.name,
                 keyword_cost_str(reaction.action_point_cost, reaction.stamina_cost, 0)
-            ),
+            )
+            .into(),
             Keyword::OpportunityAttack { .. } => format!(
                 "Opportunity attack{}",
                 keyword_cost_str(
@@ -64,12 +68,15 @@ impl Keyword {
                     OPPORTUNITY_ATTACK_STAMINA_COST,
                     0
                 )
-            ),
-            Keyword::Advantage => "Advantage / Disadvantage".to_string(),
-            Keyword::Pushed => "Pushed".to_string(),
-            Keyword::Crit => "Critical hit |<critical_hit>|".to_string(),
-            Keyword::Flanked => "Flanked".to_string(),
-            Keyword::SpikesSurface => "spikes (surface)".to_string(),
+            )
+            .into(),
+            Keyword::Advantage => "Advantage / Disadvantage".into(),
+            Keyword::Pushed => "Pushed".into(),
+            Keyword::Crit => "Critical hit |<critical_hit>|".into(),
+            Keyword::Flanked => "Flanked".into(),
+            Keyword::SpikesSurface => "spikes (surface)".into(),
+            Keyword::RangedWeapon => "Ranged weapon".into(),
+            Keyword::Deflection { .. } => "Deflection".into(),
         }
     }
 
@@ -82,27 +89,36 @@ impl Keyword {
                     condition.description().into()
                 }
             },
-            Keyword::AttackEnhancement(enhancement) => format!("|<enhancement>| |<keyword>Enhancement| |<faded>(attack)|\n\n{}",  enhancement.description).into(),
-            Keyword::OnAttackedReaction(reaction) => format!("|<reaction>| |<keyword>Reaction| |<faded>(incoming attack)|\n\n{}", reaction.description).into(),
+            Keyword::AttackEnhancement(enhancement) => format!(
+                "|<enhancement>| |<keyword>Enhancement| |<faded>(attack)|\n\n{}",
+                enhancement.description).into(),
+            Keyword::OnAttackedReaction(reaction) => format!(
+                "|<reaction>| |<keyword>Reaction| |<faded>(incoming attack)|\n\n{}",
+                reaction.description).into(),
             Keyword::OpportunityAttack{special} => {
                 let s = "|<reaction>| |<keyword>Reaction|\n\nAttack an enemy that drops their guard.";
                 if *special {
-                    format!("{s}\n\n|<star>| |<trigger>Special:| Can also be used on enemies as they enter into your range.").into()
+                    format!("{s}\n\n|<star>| |<trigger>Spear weapon:| Can also be used on enemies as \
+                    they enter into your range.").into()
                 } else {
                     s.into()
                 }
             },
             Keyword::Advantage => "Roll extra |<mixed_dice>| dice and take the highest / lowest result".into(),
             Keyword::Pushed => {
-                "|<range>| Distance: |<value>x| |<faded>(resisted by |<toughness>|Toughness|<faded>)|\n|<trigger>On collision:| take |<value>1| damage per remaining distance.".into()
+                "|<range>| Distance: |<value>x| |<faded>(resisted by |<toughness>|Toughness|<faded>)|\n|\
+                <trigger>On collision:| take |<value>1| damage per remaining distance.".into()
             }
             Keyword::Crit => {
-                formatcp!("|<value>+{bonus_perc}%| damage or effectiveness.\nThe crit chance is |<value>{prob_perc}%| against an equally matched opponent.",
+                formatcp!("|<value>+{bonus_perc}%| damage or effectiveness.\n\
+                The crit chance is |<value>{prob_perc}%| against an equally matched opponent.",
                     bonus_perc = CRIT_BONUS_PERCENTAGE,
                     prob_perc = base_crit_percentage()).into()
-            }
+            },
             Keyword::Flanked => "Critical hit chance increased by |<value>20%|.".into(),
-            Keyword::SpikesSurface => "|<value>50%| slower movement and |<value>1| damage per step.".into()
+            Keyword::SpikesSurface => "|<value>50%| slower movement and |<value>1| damage per step.".into(),
+            Keyword::RangedWeapon => "Attacks against melee targets are rolled with |<keyword>Disadvantage|.".into(),
+            Keyword::Deflection(amount) => format!("|<value>+{}| |<evasion>| Evasion against melee attacks.", amount).into()
         }
     }
 
@@ -133,6 +149,8 @@ impl Keyword {
             Keyword::Crit => Goodness::Good,
             Keyword::Flanked => Goodness::Bad,
             Keyword::SpikesSurface => Goodness::Bad,
+            Keyword::RangedWeapon => Goodness::Bad,
+            Keyword::Deflection { .. } => Goodness::Good,
         }
     }
 }

@@ -325,43 +325,10 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "Skeleton",
-      "pos": [
-        19,
-        16
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Alice",
-      "pos": [
-        19,
-        19
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
       "type_": "Bob",
       "pos": [
         12,
         31
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Clara",
-      "pos": [
-        12,
-        15
       ],
       "health": null,
       "main_hand": null,
