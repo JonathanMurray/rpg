@@ -28,13 +28,14 @@ use crate::{
         LayoutDirection, SimpleTooltip, Style, TextLine, FONT_SYMBOLS,
     },
     core::{
-        Ability, AbilityDamage, AbilityEnhancement, AbilityReach, AbilityRollType, AbilityTarget,
-        AbilityTargetEffect, ApplyEffect, AreaEffect, AreaShape, AttackEnhancement,
-        AttackEnhancementEffect, AttackEnhancementOnHitEffect, AttackHitEffect, BaseAction,
-        Character, CircleEffect, Condition, Cost, DamageType, DefenseType, EnvironmentEffect,
-        EquipEffect, EquippedInHands, HandType, OnAttackedReaction, OnHitReaction,
-        OnHitReactionEffect, PassiveSkill, Range, Shield, TargetAcquisition, Weapon, WeaponRange,
-        WeaponType, MOVE_DISTANCE_PER_RESOURCE, OPPORTUNITY_ATTACK_STAMINA_COST,
+        Ability, AbilityDamage, AbilityEnhancement, AbilityReach, AbilityTarget,
+        AbilityTargetEffect, ActorRollAttribute, ApplyEffect, AreaEffect, AreaShape,
+        AttackEnhancement, AttackEnhancementEffect, AttackEnhancementOnHitEffect, AttackHitEffect,
+        BaseAction, Character, CircleEffect, Condition, Cost, DamageType, DefenseType,
+        EnvironmentEffect, EquipEffect, EquippedInHands, HandType, OnAttackedReaction,
+        OnHitReaction, OnHitReactionEffect, PassiveSkill, Range, RollInstruction, Shield,
+        TargetAcquisition, Weapon, WeaponRange, WeaponType, MOVE_DISTANCE_PER_RESOURCE,
+        OPPORTUNITY_ATTACK_STAMINA_COST,
     },
     drawing::{draw_dashed_rectangle_lines, draw_rounded_rectangle_lines},
     game_ui::draw_rectangle_lines2,
@@ -564,20 +565,22 @@ pub fn ability_tooltip(ability: &Ability, character: Option<&Character>) -> Tool
 
     if let Some(ability_roll) = ability.roll {
         let s = match ability_roll {
-            AbilityRollType::Spell => "|<blue_dice>| |<stat>Spell|".to_string(),
-            AbilityRollType::RollAbilityWithAttackModifier => {
+            RollInstruction::RollWithAttribute(ActorRollAttribute::Attack) => {
                 "|<red_dice>| |<stat>Attack|".to_string()
             }
-            AbilityRollType::RollDuringAttack(bonus) => {
-                if bonus < 0 {
+            RollInstruction::RollWithAttribute(ActorRollAttribute::Spell) => {
+                "|<blue_dice>| |<stat>Spell|".to_string()
+            }
+            RollInstruction::RollDuringAttack { advantage } => {
+                if advantage < 0 {
                     format!(
                         "|<red_dice>| |<stat>Attack (|<value>-{}| |<keyword>Advantage|)|",
-                        -bonus
+                        -advantage
                     )
-                } else if bonus > 0 {
+                } else if advantage > 0 {
                     format!(
                         "|<red_dice>| |<stat>Attack (|<value>+{}| |<keyword>Advantage|)|",
-                        bonus
+                        advantage
                     )
                 } else {
                     "|<red_dice>| |<stat>Attack|".to_string()

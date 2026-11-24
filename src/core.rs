@@ -751,8 +751,8 @@ impl CoreGame {
                 if attacker.is_dead() {
                     Ok(ActionOutcome::Default)
                 } else {
-                    let enhancements: Vec<(&str, AttackEnhancementEffect)> =
-                        enhancements.iter().map(|e| (e.name, e.effect)).collect();
+                    let enhancements: Vec<NamedAttackEffect> =
+                        enhancements.iter().map(|e| e.named_effect()).collect();
 
                     attacker.set_facing_toward(defender.pos());
 
@@ -764,11 +764,10 @@ impl CoreGame {
 
                     let prepared_roll = roll_for_attack(
                         attacker,
-                        hand,
                         defender,
                         &enhancements,
                         0,
-                        &AttackRollInput {
+                        &SimulationInput {
                             predetermined_roll: None,
                             pathfind_grid: &self.pathfind_grid,
                         },
@@ -782,7 +781,7 @@ impl CoreGame {
                         defender,
                         None,
                         false,
-                        &AttackRollInput {
+                        &SimulationInput {
                             predetermined_roll: Some(prepared_roll.result),
                             pathfind_grid: &self.pathfind_grid,
                         },
@@ -1300,11 +1299,10 @@ impl CoreGame {
 
         let prepared_roll = roll_for_attack(
             reactor,
-            HandType::MainHand,
             target,
             &[],
             0,
-            &AttackRollInput {
+            &SimulationInput {
                 predetermined_roll: None,
                 pathfind_grid: &self.pathfind_grid,
             },
@@ -1825,30 +1823,6 @@ impl CoreGame {
         for i in 0..cast_n_times {
             let mut extra_logs = vec![];
 
-            let mut roll_instruction = None;
-
-            if let Some(roll_type) = ability.roll {
-                let outgoing_bonuses = actor.outgoing_ability_roll_bonuses(enhancements, roll_type);
-
-                match roll_type {
-                    AbilityRollType::Spell => {
-                        roll_instruction = Some(RollInstruction::RollWithSpellModifier {
-                            spell_modifier: actor.spell_modifier(),
-                            outgoing_bonuses,
-                        });
-                    }
-                    AbilityRollType::RollAbilityWithAttackModifier => {
-                        roll_instruction = Some(RollInstruction::RollWithAttackModifier {
-                            attack_modifier: actor.attack_modifier(HandType::MainHand),
-                            outgoing_bonuses,
-                        });
-                    }
-                    AbilityRollType::RollDuringAttack(advantage) => {
-                        roll_instruction = Some(RollInstruction::RollDuringAttack { advantage });
-                    }
-                };
-            }
-
             let mut target_outcome = None;
             let mut area_outcome = None;
 
@@ -1909,7 +1883,7 @@ impl CoreGame {
                         actor,
                         EffectSource::Ability(ability.id),
                         ability.name,
-                        roll_instruction.as_ref(),
+                        ability.roll.as_ref(),
                         enhancements,
                         &effect,
                         target,
@@ -1930,7 +1904,7 @@ impl CoreGame {
                         let area_target_outcomes = Self::perform_ability_area_effect(
                             EffectSource::Ability(ability.id),
                             &format!("{} AoE", ability.name),
-                            roll_instruction.as_ref(),
+                            ability.roll.as_ref(),
                             enhancements,
                             actor,
                             target.pos(),
@@ -1986,7 +1960,7 @@ impl CoreGame {
                             actor,
                             EffectSource::Ability(ability.id),
                             ability.name,
-                            roll_instruction.as_ref(),
+                            ability.roll.as_ref(),
                             enhancements,
                             impact_effect,
                             target,
@@ -2007,7 +1981,7 @@ impl CoreGame {
                         let outcomes = Self::perform_ability_area_effect(
                             EffectSource::Ability(ability.id),
                             ability.name,
-                            roll_instruction.as_ref(),
+                            ability.roll.as_ref(),
                             enhancements,
                             actor,
                             target_pos,
@@ -2048,7 +2022,7 @@ impl CoreGame {
                     let outcomes = Self::perform_ability_area_effect(
                         EffectSource::Ability(ability.id),
                         ability.name,
-                        roll_instruction.as_ref(),
+                        ability.roll.as_ref(),
                         enhancements,
                         actor,
                         target_pos,
@@ -2099,7 +2073,7 @@ impl CoreGame {
                     let outcomes = Self::perform_ability_area_effect(
                         EffectSource::Ability(ability.id),
                         ability.name,
-                        roll_instruction.as_ref(),
+                        ability.roll.as_ref(),
                         enhancements,
                         actor,
                         target_pos,
@@ -2149,7 +2123,7 @@ impl CoreGame {
                             actor,
                             EffectSource::Ability(ability.id),
                             ability.name,
-                            roll_instruction.as_ref(),
+                            ability.roll.as_ref(),
                             enhancements,
                             &effect,
                             actor,
@@ -2170,7 +2144,7 @@ impl CoreGame {
                         let outcomes = Self::perform_ability_area_effect(
                             EffectSource::Ability(ability.id),
                             ability.name,
-                            roll_instruction.as_ref(),
+                            ability.roll.as_ref(),
                             enhancements,
                             actor,
                             actor.position.get(),
@@ -2204,7 +2178,7 @@ impl CoreGame {
                             game.do_apply_effect(*apply_effect, Some(actor), None, actor);
 
                         if let Some(applied) = applied {
-                            println!("TODO: handle applied self effect");
+                            println!("TODO: log applied self effect?");
                             dbg!(applied, line);
                             self_applied.push(applied);
                         }
@@ -2233,8 +2207,10 @@ impl CoreGame {
                     .await;
 
                 if matches!(
-                    roll_instruction,
-                    Some(RollInstruction::RollWithSpellModifier { .. })
+                    ability.roll,
+                    Some(RollInstruction::RollWithAttribute(
+                        ActorRollAttribute::Spell
+                    ))
                 ) {
                     game.perform_character_lose_condition(actor, Condition::ArcaneBlessing, "")
                         .await;
@@ -2483,9 +2459,9 @@ impl CoreGame {
                 .await
             }
             AbilityTargetEffect::PerformAttack(ability_attack_effect) => {
-                let attack_enhancement_effects: Vec<(&str, AttackEnhancementEffect)> = enhancements
+                let attack_enhancements: Vec<NamedAttackEffect> = enhancements
                     .iter()
-                    .filter_map(|e| e.attack_enhancement_effect())
+                    .filter_map(|e| e.named_attack_effect())
                     .collect();
 
                 let advantage = roll_instruction
@@ -2495,11 +2471,10 @@ impl CoreGame {
 
                 let prepared_roll = roll_for_attack(
                     caster,
-                    HandType::MainHand,
                     target,
-                    &attack_enhancement_effects,
+                    &attack_enhancements,
                     advantage,
-                    &AttackRollInput {
+                    &SimulationInput {
                         predetermined_roll: mode.simulated_d20_and_damage_factor(),
                         pathfind_grid: mode.pathfind_grid(),
                     },
@@ -2509,7 +2484,7 @@ impl CoreGame {
                 let mut event = Self::perform_attack(
                     caster,
                     HandType::MainHand,
-                    &attack_enhancement_effects,
+                    &attack_enhancements,
                     target,
                     num_prior_targets,
                     None,
@@ -2549,27 +2524,41 @@ impl CoreGame {
         match spell_target_effect.defense_type {
             Some(defense_type) => {
                 let roll_instruction = roll_instruction.expect("defense requires roll");
-                let (result, advantage, advantage_reasons, diff) =
-                    roll_instruction.execute(mode, caster, target, defense_type, detail_lines);
-                roll_result = Some(result);
-
-                // TODO: some abilities use attack modifier!
-                let uses_attack_modifier = false;
-                let targets_evasion = matches!(defense_type, DefenseType::Evasion);
-                let crit_miss = calculate_crit_miss_chance(
+                let actor_attribute = match roll_instruction {
+                    RollInstruction::RollWithAttribute(actor_roll_attribute) => {
+                        *actor_roll_attribute
+                    }
+                    RollInstruction::RollDuringAttack { .. } => panic!("Should roll during attack"),
+                };
+                let calc = calculate_action(
                     caster,
                     target,
-                    uses_attack_modifier,
-                    targets_evasion,
-                    advantage,
-                    diff,
-                    Some(detail_lines),
+                    actor_attribute,
+                    Some(defense_type),
+                    enhancements,
+                    &[],
+                    None,
+                    None,
+                    mode.pathfind_grid(),
                 );
+                let (calculation_line, diff) = calc.flat_amount();
+                detail_lines.push(calculation_line);
+                let (adv_reasons, adv) = calc.advantage();
+                let result = mode
+                    .simulated_d20_and_damage_factor()
+                    .unwrap_or(RollResult::new(
+                        roll_d20_with_advantage(adv),
+                        rand::rng().random(),
+                    ));
+
+                roll_result = Some(result);
+
+                let crit_miss = calculate_crit_miss_chance(&calc, Some(detail_lines));
                 crit_miss_chance = Some(crit_miss);
 
                 if real_game.is_some() {
-                    if !advantage_reasons.is_empty() {
-                        detail_lines.push(roll_description(advantage, &advantage_reasons));
+                    if !adv_reasons.is_empty() {
+                        detail_lines.push(roll_description(adv, &adv_reasons));
                     }
                     detail_lines.push(format!("Rolled: |<value>{}|", result.d20));
                 }
@@ -2614,7 +2603,9 @@ impl CoreGame {
 
             let with_attack_roll = matches!(
                 roll_instruction,
-                Some(RollInstruction::RollWithAttackModifier { .. })
+                Some(RollInstruction::RollWithAttribute(
+                    ActorRollAttribute::Attack
+                ))
             );
 
             let damage_source = effect_source.dmg_source(hit_type, with_attack_roll);
@@ -2734,7 +2725,9 @@ impl CoreGame {
         if let Some(game) = real_game {
             if matches!(
                 roll_instruction,
-                Some(RollInstruction::RollWithAttackModifier { .. })
+                Some(RollInstruction::RollWithAttribute(
+                    ActorRollAttribute::Attack
+                ))
             ) {
                 if caster.has_equipped_melee_weapon()
                     && are_entities_within_melee(caster.pos(), target.pos())
@@ -2869,7 +2862,7 @@ impl CoreGame {
     async fn perform_attack(
         attacker: &Rc<Character>,
         hand_type: HandType,
-        enhancements: &[(&'static str, AttackEnhancementEffect)],
+        enhancements: &[NamedAttackEffect<'_>],
         defender: &Rc<Character>,
         attack_index: u32,
         maybe_reaction: Option<(CharacterId, OnAttackedReaction)>,
@@ -2883,22 +2876,13 @@ impl CoreGame {
         // ActionPerformanceMode instead
         let mut detail_lines = vec![];
 
-        let attack_bonus = prepared_roll.attack_bonus;
-        let attack_bonus_contributors = &prepared_roll.contributors;
+        let (roll_advantage_reasons, advantage) = prepared_roll.calc.advantage();
+
+        let (flat_amount_explanation, flat_amount) = prepared_roll.calc.flat_amount();
 
         let roll = mode
             .simulated_d20_and_damage_factor()
             .unwrap_or(prepared_roll.result);
-
-        let unmodified_d20 = roll.d20;
-
-        let mut roll_advantage_reasons = vec![];
-
-        for (label, contributor) in attack_bonus_contributors {
-            if contributor.advantage() != 0 {
-                roll_advantage_reasons.push(*label);
-            }
-        }
 
         let base_evasion = defender.evasion();
 
@@ -2947,23 +2931,7 @@ impl CoreGame {
 
         let attacker_weapon = attacker.weapon(hand_type).unwrap();
 
-        if attacker_weapon.is_melee() {
-            defender.for_equip_effects(|label, effect| {
-                if effect.bonus_melee_evasion > 0 {
-                    total_bonus_evasion += effect.bonus_melee_evasion;
-                    evasion_str.push_str(&format!(
-                        "+{} |<faded>({})|",
-                        effect.bonus_melee_evasion, label
-                    ));
-                }
-            });
-        }
-
         let effective_evasion = base_evasion + total_bonus_evasion;
-        // TODO log info about attack bonus
-        let attack_roll_bonus = attack_modifier + attack_bonus.flat_amount;
-
-        let diff = attack_roll_bonus - effective_evasion as i32;
 
         if game.is_some() {
             if total_bonus_evasion > 0 {
@@ -2973,46 +2941,33 @@ impl CoreGame {
                 ));
             }
 
-            detail_lines.push(format!(
-                "{} (|<red_dice>| Attack)| - {} (|<evasion>| Evasion) = |<value>{}|",
-                attack_roll_bonus, effective_evasion, diff,
-            ));
+            detail_lines.push(flat_amount_explanation);
         }
 
-        let crit_miss_chance = calculate_crit_miss_chance(
-            attacker,
-            defender,
-            true,
-            true,
-            attack_bonus.advantage,
-            diff,
-            Some(&mut detail_lines),
-        );
+        let crit_miss_chance =
+            calculate_crit_miss_chance(&prepared_roll.calc, Some(&mut detail_lines));
 
         if let Some(_game) = game {
             if !roll_advantage_reasons.is_empty() {
-                detail_lines.push(roll_description(
-                    attack_bonus.advantage,
-                    &roll_advantage_reasons,
-                ));
+                detail_lines.push(roll_description(advantage, &roll_advantage_reasons));
             }
 
-            detail_lines.push(format!("Rolled: |<value>{}|", unmodified_d20));
+            detail_lines.push(format!("Rolled: |<value>{}|", roll.d20));
         }
 
-        let roll_result = unmodified_d20 as i32 + attack_roll_bonus;
+        let roll_result = roll.d20 as i32 + flat_amount;
         //let final_result = roll_result - effective_evasion as i32;
 
         let mut armor_penetrators = vec![];
 
         let mut used_arrow = None;
 
-        for (name, effect) in enhancements {
-            let penetration = effect.armor_penetration;
+        for e in enhancements {
+            let penetration = e.effect.armor_penetration;
             if penetration > 0 {
-                armor_penetrators.push((penetration, *name));
+                armor_penetrators.push((penetration, e.name));
             }
-            if effect.consume_equipped_arrow {
+            if e.effect.consume_equipped_arrow {
                 assert!(used_arrow.is_none());
                 assert!(!attacker_weapon.is_melee());
                 let stack = attacker.arrows.get().unwrap();
@@ -3072,13 +3027,13 @@ impl CoreGame {
                 }
             }
 
-            for (name, effect) in enhancements {
-                let bonus_dmg = effect.bonus_damage;
+            for e in enhancements {
+                let bonus_dmg = e.effect.bonus_damage;
                 if bonus_dmg > 0 {
-                    dmg_str.push_str(&format!(" +{} |<faded>({})|", bonus_dmg, name));
+                    dmg_str.push_str(&format!(" +{} |<faded>({})|", bonus_dmg, e.name));
                     dmg_calculation += bonus_dmg as i32;
                 }
-                if let Some((condition, amount)) = effect.bonus_damage_per_self_condition {
+                if let Some((condition, amount)) = e.effect.bonus_damage_per_self_condition {
                     let bonus_dmg = attacker.get_condition_stacks(condition) * amount;
                     dmg_str.push_str(&format!(" +{} |<faded>({})|", bonus_dmg, condition.name()));
                     dmg_calculation += bonus_dmg as i32;
@@ -3107,7 +3062,7 @@ impl CoreGame {
             let hit_type = if mode.force_regular_hit() {
                 HitType::Regular
             } else {
-                crit_miss_chance.resolve_hit_type(unmodified_d20, &mut detail_lines)
+                crit_miss_chance.resolve_hit_type(roll.d20, &mut detail_lines)
             };
 
             if matches!(hit_type, HitType::Critical)
@@ -3283,8 +3238,8 @@ impl CoreGame {
                             }
                         }
 
-                        for (name, effect) in enhancements {
-                            if let Some(effect) = effect.on_damage_effect {
+                        for e in enhancements {
+                            if let Some(effect) = e.effect.on_damage_effect {
                                 let log_line = match effect {
                                     AttackEnhancementOnHitEffect::RegainActionPoint => {
                                         attacker.action_points.gain(1);
@@ -3323,10 +3278,10 @@ impl CoreGame {
                                     }
                                 };
 
-                                detail_lines.push(format!("{} |<faded>({})|", log_line, name))
+                                detail_lines.push(format!("{} |<faded>({})|", log_line, e.name))
                             }
 
-                            if let Some((x, condition)) = effect.inflict_x_condition_per_damage {
+                            if let Some((x, condition)) = e.effect.inflict_x_condition_per_damage {
                                 //*condition.stacks().unwrap() = damage;
                                 let stacks = (damage * x.num) / x.den;
                                 let line = game
@@ -3335,10 +3290,10 @@ impl CoreGame {
                                         defender,
                                     )
                                     .map_or_else(std::convert::identity, std::convert::identity);
-                                detail_lines.push(format!("{} |<faded>({})|", line, name))
+                                detail_lines.push(format!("{} |<faded>({})|", line, e.name))
                             }
 
-                            if let Some(effect_id) = effect.visual_effect {
+                            if let Some(effect_id) = e.effect.visual_effect {
                                 visual_effect = Some(effect_id);
                             }
                         }
@@ -3409,11 +3364,11 @@ impl CoreGame {
                 detail_lines.push(format!("|{}| lost Distracted", defender.name_tag()));
             }
 
-            for (name, effect) in enhancements {
-                if let Some(effect) = effect.on_target {
+            for e in enhancements {
+                if let Some(effect) = e.effect.on_target {
                     let (_applied, log_line) =
                         game.do_apply_effect(effect, Some(attacker), None, defender);
-                    detail_lines.push(format!("{} ({})", log_line, name));
+                    detail_lines.push(format!("{} ({})", log_line, e.name));
                 }
             }
 
@@ -3431,10 +3386,9 @@ impl CoreGame {
                 let area_target_outcomes = Box::pin(Self::perform_ability_area_effect(
                     EffectSource::Arrow,
                     arrow.name,
-                    Some(&RollInstruction::RollWithAttackModifier {
-                        attack_modifier,
-                        outgoing_bonuses: attack_bonus_contributors.to_vec(),
-                    }),
+                    Some(&&RollInstruction::RollWithAttribute(
+                        ActorRollAttribute::Attack,
+                    )),
                     &[],
                     attacker,
                     defender.pos(),
@@ -3466,10 +3420,9 @@ impl CoreGame {
             let area_target_outcomes = Box::pin(Self::perform_ability_area_effect(
                 EffectSource::Condition,
                 condition.name(),
-                Some(&RollInstruction::RollWithAttackModifier {
-                    attack_modifier,
-                    outgoing_bonuses: attack_bonus_contributors.to_vec(),
-                }),
+                Some(&&RollInstruction::RollWithAttribute(
+                    ActorRollAttribute::Attack,
+                )),
                 &[],
                 attacker,
                 defender.pos(),
@@ -3783,10 +3736,6 @@ impl CoreGame {
             }
         }
 
-        if conditions.borrow_mut().remove(&Condition::Weakened) {
-            self.log(format!("|{}| is no longer Weakened", name_tag))
-                .await;
-        }
         if conditions.borrow_mut().remove(&Condition::Raging) {
             self.log(format!("|{}| stopped Raging", name_tag)).await;
         }
@@ -3836,19 +3785,321 @@ pub const fn base_crit_percentage() -> u32 {
     (21 - BASE_CRIT_THRESHOLD) * 5
 }
 
-fn calculate_crit_miss_chance(
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ActorRollAttribute {
+    Attack,
+    Spell,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActionCalculation {
+    actor: (ActorRollAttribute, i32),
+    defender: Option<(DefenseType, i32)>,
+    components: Vec<(&'static str, ActionCalculationComponent)>,
+}
+
+impl ActionCalculation {
+    fn flat_amount(&self) -> (String, i32) {
+        let (actor_attr, actor_value) = self.actor;
+        let mut result = actor_value;
+
+        let actor_symbol = match actor_attr {
+            ActorRollAttribute::Attack => "(|<red_dice>| Attack)",
+            ActorRollAttribute::Spell => "(|<blue_dice>| Spell)",
+        };
+        let mut explanation = format!("{} {}", actor_value, actor_symbol);
+
+        for (label, component) in &self.components {
+            if let ActionCalculationComponent::FlatBonus(n) = *component {
+                result += n;
+                explanation.push_str(&format!(" {} |<faded>({})|", plus_minus(n), label));
+            }
+        }
+
+        if let Some((defense_type, def)) = self.defender {
+            let (def_str, icon) = match defense_type {
+                DefenseType::Will => ("Will", "<will>"),
+                DefenseType::Evasion => ("Evasion", "<evasion>"),
+                DefenseType::Toughness => ("Toughness", "<toughness>"),
+            };
+            explanation.push_str(&format!(" - {} (|{}| {})", def, icon, def_str));
+            result -= def;
+        }
+
+        explanation.push_str(&format!(" = |<value>{}|", result));
+
+        (explanation, result)
+    }
+
+    fn advantage(&self) -> (Vec<&'static str>, i32) {
+        let mut result = 0;
+        let mut reasons: Vec<&'static str> = vec![];
+        for (label, component) in &self.components {
+            if let ActionCalculationComponent::Advantage(n) = *component {
+                reasons.push(label);
+                result += n;
+            }
+        }
+
+        (reasons, result)
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum ActionCalculationComponent {
+    FlatBonus(i32),
+    Advantage(i32),
+    Crit(i32),
+    Miss(i32),
+    AttackModBonus(i32),
+    DefenseBonus(i32),
+    DamageSensitivity(DamageSensitivity),
+    DamageMultiplierPercentage(u32),
+}
+
+impl ActionCalculationComponent {
+    fn goodness(&self) -> Goodness {
+        let good = |n: i32| {
+            if n > 0 {
+                Goodness::Good
+            } else if n < 0 {
+                Goodness::Bad
+            } else {
+                Goodness::Neutral
+            }
+        };
+
+        match self {
+            ActionCalculationComponent::FlatBonus(n) => good(*n),
+            ActionCalculationComponent::Advantage(n) => good(*n),
+            ActionCalculationComponent::Crit(n) => good(*n),
+            ActionCalculationComponent::Miss(n) => good(-*n),
+            ActionCalculationComponent::AttackModBonus(n) => good(*n),
+            ActionCalculationComponent::DefenseBonus(n) => good(*n),
+            ActionCalculationComponent::DamageSensitivity(s) => match s {
+                DamageSensitivity::Vulnerable(_) => Goodness::Good,
+                DamageSensitivity::Resistant(_) => Goodness::Bad,
+                DamageSensitivity::Immune(_) => Goodness::Bad,
+            },
+            ActionCalculationComponent::DamageMultiplierPercentage(_) => Goodness::Good,
+        }
+    }
+}
+
+fn calculate_action(
     actor: &Character,
     defender: &Character,
-    uses_attack_modifier: bool,
-    targets_evasion: bool,
-    advantage: i32,
-    diff: i32,
+    actor_attribute: ActorRollAttribute,
+    defense_type: Option<DefenseType>,
+    ability_enhancements: &[&AbilityEnhancement],
+    attack_enhancements: &[NamedAttackEffect],
+    custom_advantage: Option<(&'static str, i32)>,
+    main_damage_type: Option<DamageType>,
+    pathfind_grid: &PathfindGrid,
+) -> ActionCalculation {
+    let components = RefCell::new(vec![]);
+    let flat_comp = |label, n| {
+        components
+            .borrow_mut()
+            .push((label, ActionCalculationComponent::FlatBonus(n)));
+    };
+    let adv_comp = |label, n| {
+        components
+            .borrow_mut()
+            .push((label, ActionCalculationComponent::Advantage(n)));
+    };
+    let crit_comp = |label, n| {
+        components
+            .borrow_mut()
+            .push((label, ActionCalculationComponent::Crit(n)));
+    };
+    let miss_comp = |label, n| {
+        components
+            .borrow_mut()
+            .push((label, ActionCalculationComponent::Miss(n)));
+    };
+    let atk_comp = |label, n| {
+        components
+            .borrow_mut()
+            .push((label, ActionCalculationComponent::AttackModBonus(n)));
+    };
+    let def_comp = |label, n| {
+        components
+            .borrow_mut()
+            .push((label, ActionCalculationComponent::DefenseBonus(n)));
+    };
+    let sensitiv_comp = |label, sensitivity| {
+        components.borrow_mut().push((
+            label,
+            ActionCalculationComponent::DamageSensitivity(sensitivity),
+        ));
+    };
+    let dmg_mult_comp = |label, dmg_mult_perc| {
+        components.borrow_mut().push((
+            label,
+            ActionCalculationComponent::DamageMultiplierPercentage(dmg_mult_perc),
+        ));
+    };
+
+    let encumbrance_penalty = actor.get_condition_stacks(Condition::Encumbered) as i32;
+    if encumbrance_penalty > 0 {
+        flat_comp("Encumbered", -encumbrance_penalty);
+    }
+
+    match actor_attribute {
+        ActorRollAttribute::Attack => {
+            let (_range, reach) = actor.reaches_with_attack(
+                HandType::MainHand,
+                defender.pos(),
+                attack_enhancements.iter().map(|e| *e.effect),
+            );
+
+            if let ActionReach::YesButDisadvantage(reason) = reach {
+                adv_comp(reason, -1);
+            }
+
+            for e in attack_enhancements {
+                if e.effect.roll_advantage != 0 {
+                    adv_comp(e.name, e.effect.roll_advantage);
+                }
+                if e.effect.roll_modifier != 0 {
+                    flat_comp(e.name, e.effect.roll_modifier);
+                }
+            }
+
+            actor.attack_modifier_from_conditions(atk_comp);
+
+            if actor.has_condition(&Condition::Raging) && actor.has_equipped_melee_weapon() {
+                adv_comp(Condition::Raging.name(), 1);
+            }
+            if actor.has_condition(&Condition::BloodRage) {
+                dmg_mult_comp(Condition::BloodRage.name(), 25);
+            }
+            if defender.has_condition(&Condition::Bleeding) {
+                actor.for_equip_effects(|name, equip| {
+                    if equip.attack_advantage_against_bleeding_target {
+                        adv_comp(name, 1);
+                    }
+                });
+            }
+
+            if actor.has_condition(&Condition::Bloodlust) {
+                crit_comp(Condition::Bloodlust.name(), 4);
+            }
+
+            if let Some(DefenseType::Evasion) = defense_type {
+                if actor.has_equipped_melee_weapon() {
+                    defender.for_equip_effects(|label, effect| {
+                        // TODO: Change it so that instead, bows give -evasion against melee attacks?
+                        // It feels bad and looks confusing that you attack an enemy and suddenly they
+                        // have higher evasion than their tooltip said. Or maybe the bow should give
+                        // attacker advantage rather?
+                        if effect.bonus_melee_evasion > 0 {
+                            flat_comp(label, -(effect.bonus_melee_evasion as i32));
+                        }
+                    });
+                }
+            }
+        }
+        ActorRollAttribute::Spell => {
+            for enhancement in ability_enhancements {
+                if let Some(e) = enhancement.spell_effect {
+                    if e.bonus_advantage > 0 {
+                        adv_comp(enhancement.name, e.bonus_advantage as i32);
+                    }
+                    if e.roll_bonus > 0 {
+                        flat_comp(enhancement.name, e.roll_bonus as i32)
+                    }
+                }
+            }
+
+            if actor.has_condition(&Condition::ArcaneBlessing) {
+                adv_comp("Arcane blessing", 1);
+            }
+
+            actor.spell_modifier_from_conditions(flat_comp);
+        }
+    }
+
+    if let Some(dmg_type) = main_damage_type {
+        if let Some(dmg_sensitivity) = defender.damage_sensitivity(dmg_type) {
+            sensitiv_comp(dmg_sensitivity.label(), dmg_sensitivity);
+        }
+    }
+
+    if let Some(defense_type) = defense_type {
+        defender.defense_from_conditions_f(defense_type, def_comp);
+
+        if defense_type == DefenseType::Evasion {
+            let from_high_ground = pathfind_grid.elevation(actor.pos()).is_some();
+            let to_high_ground = pathfind_grid.elevation(defender.pos()).is_some();
+            if from_high_ground && !to_high_ground {
+                adv_comp("High-ground", 1);
+            } else if to_high_ground && !from_high_ground {
+                adv_comp("High-ground", -1);
+            }
+
+            if actor.has_condition(&Condition::Blinded) {
+                miss_comp("Blinded", 4);
+            }
+
+            if defender.has_condition(&Condition::StanceWind) {
+                miss_comp(Condition::StanceWind.name(), 5);
+            }
+
+            if is_target_flanked(actor.pos(), defender) {
+                crit_comp("Flanked", 4);
+            }
+        }
+    }
+
+    if let Some((label, n)) = custom_advantage {
+        adv_comp(label, n);
+    }
+
+    let actor_value = actor.actor_roll_attribute(actor_attribute);
+    let mut flat_amount = actor_value;
+    let mut defender_value = None;
+    if let Some(def_type) = defense_type {
+        let val = defender.defense(def_type) as i32;
+        flat_amount -= val;
+        defender_value = Some((def_type, val));
+    }
+    let mut advantage = 0;
+    let mut crit_modifier = 0;
+    let mut miss_modifier = 0;
+    for (_label, component) in components.borrow().iter() {
+        match component {
+            ActionCalculationComponent::FlatBonus(n) => flat_amount += n,
+            ActionCalculationComponent::Advantage(n) => advantage += n,
+            ActionCalculationComponent::Crit(n) => crit_modifier += n,
+            ActionCalculationComponent::Miss(n) => miss_modifier += n,
+            ActionCalculationComponent::AttackModBonus(_) => {}
+            ActionCalculationComponent::DefenseBonus(_) => {}
+            ActionCalculationComponent::DamageSensitivity(..) => {}
+            ActionCalculationComponent::DamageMultiplierPercentage(_) => {}
+        }
+    }
+
+    ActionCalculation {
+        actor: (actor_attribute, actor_value),
+        defender: defender_value,
+        components: components.take(),
+    }
+}
+
+fn calculate_crit_miss_chance(
+    calc: &ActionCalculation,
     mut detail_lines: Option<&mut Vec<String>>,
 ) -> CritMissChance {
-    let flanking = is_target_flanked(actor.pos(), defender);
+    let (_, diff) = calc.flat_amount();
 
-    let base_crit_threshold = (BASE_CRIT_THRESHOLD as i32 - diff).max(0).min(21) as u32;
-    let base_miss_threshold = (0 - diff).max(0).min(20) as u32;
+    dbg!(diff);
+
+    let base_crit_threshold = (BASE_CRIT_THRESHOLD as i32 - diff).max(0).min(21);
+
+    dbg!(base_crit_threshold);
+    let base_miss_threshold = (0 - diff).max(0).min(20);
 
     let mut push = |line| {
         if let Some(lines) = detail_lines.as_mut() {
@@ -3857,43 +4108,36 @@ fn calculate_crit_miss_chance(
     };
 
     let mut crit_threshold = base_crit_threshold;
-
-    if targets_evasion && flanking {
-        let amount = 4;
-        crit_threshold -= amount;
-        push(format!(
-            "+20% crit chance |<faded>(|<keyword>Flanked|<faded>)|",
-        ));
-    }
-    if uses_attack_modifier && actor.has_condition(&Condition::Bloodlust) {
-        let amount = 4;
-        crit_threshold -= amount;
-        push(format!(
-            "- 20% crit chance |<faded>(|<condition>{:?}|<faded>)|",
-            Condition::Bloodlust
-        ));
-    }
-
     let mut miss_threshold = base_miss_threshold;
-    //let mut potential_miss_reasons = vec![];
-    if targets_evasion && defender.has_condition(&Condition::StanceWind) {
-        let amount = 5;
-        miss_threshold += amount;
-        //potential_miss_reasons.push(format!("|<status>{:?}|", Condition::StanceWind.status_id()));
-        push(format!(
-            "+25% miss chance |<faded>(|<condition>{:?}|<faded>)|",
-            Condition::StanceWind
-        ));
+
+    for (label, component) in &calc.components {
+        dbg!((label, component));
+        match component {
+            ActionCalculationComponent::Crit(n) => {
+                crit_threshold -= n;
+                push(format!(
+                    "{}% crit chance |<faded>(|<keyword>{}|<faded>)|",
+                    plus_minus(n * 5),
+                    label
+                ));
+            }
+            ActionCalculationComponent::Miss(n) => {
+                miss_threshold += n;
+
+                push(format!(
+                    "{}% miss chance |<faded>(|<keyword>{}|<faded>)|",
+                    plus_minus(n * 5),
+                    label
+                ));
+            }
+            _ => {}
+        }
     }
-    if targets_evasion && actor.has_condition(&Condition::Blinded) {
-        let amount = 4;
-        miss_threshold += amount;
-        //potential_miss_reasons.push(format!("|<status>{:?}|", Condition::Blinded.status_id()));
-        push(format!(
-            "+20% miss chance |<faded>(|<condition>{:?}|<faded>)|",
-            Condition::Blinded
-        ));
-    }
+
+    let crit_threshold = crit_threshold.max(0) as u32;
+    let miss_threshold = miss_threshold.max(0) as u32;
+
+    let (_, advantage) = calc.advantage();
 
     let bonus_with_adv = DiceRollBonus {
         advantage: advantage,
@@ -3905,6 +4149,8 @@ fn calculate_crit_miss_chance(
     let miss_perc = ((1.0 - probability_of_d20_reaching(miss_threshold + 1, bonus_with_adv))
         * 100.0)
         .round() as u32;
+
+    dbg!((crit_threshold, advantage, crit_perc));
 
     push(format!("  Crit chance: |<value>{}%|", crit_perc as u32));
     push(format!("  Miss chance: |<value>{}%|", miss_perc as u32));
@@ -3962,7 +4208,7 @@ impl CritMissChance {
 }
 
 fn collect_attack_on_kill_effects(
-    enhancements: &[(&'static str, AttackEnhancementEffect)],
+    enhancements: &[NamedAttackEffect],
     ability_attack_effect: Option<&AbilityAttackEffect>,
     weapon: Weapon,
     result: &mut Vec<(Cow<'static, str>, ApplyEffect)>,
@@ -3976,9 +4222,9 @@ fn collect_attack_on_kill_effects(
         result.push((format!("{} on-kill", weapon.name).into(), e));
     }
 
-    for (name, enhancement) in enhancements {
-        if let Some(effect) = enhancement.on_kill_apply_self {
-            result.push(((*name).into(), effect));
+    for e in enhancements {
+        if let Some(effect) = e.effect.on_kill_apply_self {
+            result.push((e.name.into(), effect));
         }
     }
 }
@@ -4150,7 +4396,6 @@ pub struct AttackPrediction {
     pub max_damage: u32,
     pub details: Vec<(&'static str, Goodness)>,
     pub area_targets: Vec<(CharacterId, Option<DamageInterval>)>,
-    pub expected_roll_outcome: f32,
     pub effective_armor_value: u32,
     pub crit_miss_chance: CritMissChance,
     highest_hit_type: HitType,
@@ -4166,7 +4411,6 @@ pub struct TargetPrediction {
     pub damage: Option<DamageInterval>,
     pub is_buff: bool,
     pub details: Vec<(&'static str, Goodness)>,
-    pub expected_roll_outcome: Option<f32>,
     pub effective_armor_value: Option<u32>,
     pub crit_miss_chance: Option<CritMissChance>,
 }
@@ -4185,7 +4429,6 @@ impl From<AttackPrediction> for TargetPrediction {
             }),
             is_buff: false,
             details: value.details,
-            expected_roll_outcome: Some(value.expected_roll_outcome),
             effective_armor_value: Some(value.effective_armor_value),
             crit_miss_chance: Some(value.crit_miss_chance),
         }
@@ -4264,55 +4507,32 @@ pub fn predict_ability(
             if simulated_roll.d20 == 1 {
                 let mut details: Vec<(&'static str, Goodness)> = vec![];
 
-                // TODO: Extract this to one single function that also considers positioning,
-                // just like attack_roll_bonus.
-                // We're failing to include details here that do affect the crit/miss chance:
-                // * Highground / Lowground
-                // * Flanked
-                if let Some(roll) = ability.roll {
-                    for (label, contributor) in
-                        caster.outgoing_ability_roll_bonuses(enhancements, roll)
-                    {
-                        details.push((label, contributor.goodness()));
-                    }
-                    for (label, contributor) in characters
-                        .get(target_id)
-                        .incoming_ability_bonus_contributors(ability.main_damage_type())
-                    {
-                        details.push((label, contributor.goodness()));
-                    }
-                }
-
-                let mut expected_roll_outcome = None;
-                // dbg!(ability.roll);
                 if let Some(roll_type) = ability.roll {
-                    //dbg!(ability.name, roll_type);
                     let defender = characters.get(target_id);
-                    let dice_roll_bonus = ability_roll_bonus(
+
+                    let actor_attribute = match roll_type {
+                        RollInstruction::RollWithAttribute(actor_roll_attribute) => {
+                            actor_roll_attribute
+                        }
+                        RollInstruction::RollDuringAttack { .. } => ActorRollAttribute::Attack,
+                    };
+
+                    let main_damage_type = result.damage.map(|(_, dmg_type)| dmg_type);
+
+                    let calc = calculate_action(
                         caster,
                         defender,
+                        actor_attribute,
+                        ability.target_defense(),
                         enhancements,
-                        roll_type,
-                        ability.main_damage_type(),
+                        &[],
+                        None,
+                        main_damage_type,
+                        pathfind_grid,
                     );
 
-                    //dbg!(&dice_roll_bonus);
-
-                    if let Some(defense_type) = ability.target_defense() {
-                        //dbg!(defense_type);
-                        let caster_modifier = match roll_type {
-                            AbilityRollType::Spell => caster.spell_modifier() as i32,
-                            AbilityRollType::RollDuringAttack(..) => {
-                                caster.attack_modifier(HandType::MainHand)
-                            }
-                            AbilityRollType::RollAbilityWithAttackModifier => {
-                                caster.attack_modifier(HandType::MainHand)
-                            }
-                        };
-                        expected_roll_outcome = Some(
-                            dice_roll_bonus.expected_outcome() + caster_modifier as f32
-                                - defender.defense(defense_type) as f32,
-                        );
+                    for (label, component) in calc.components {
+                        details.push((label, component.goodness()));
                     }
                 }
 
@@ -4326,7 +4546,6 @@ pub fn predict_ability(
                         }),
                         is_buff: result.is_buff,
                         details,
-                        expected_roll_outcome,
                         effective_armor_value: None,
                         crit_miss_chance: result.crit_miss_chance,
                     },
@@ -4359,21 +4578,20 @@ pub fn predict_attack(
     characters: &Characters,
     attacker: &Rc<Character>,
     hand_type: HandType,
-    enhancements: &[(&'static str, AttackEnhancementEffect)],
+    enhancements: &[NamedAttackEffect],
     defender: &Rc<Character>,
     reaction: Option<(CharacterId, OnAttackedReaction)>,
     force_regular_hit: bool,
-    roll_input: &AttackRollInput,
+    roll_input: &SimulationInput,
 ) -> AttackPrediction {
     let mut min_dmg = None;
     let mut max_dmg = 0;
 
-    let mut prepared_roll =
-        roll_for_attack(attacker, hand_type, defender, enhancements, 0, roll_input);
+    let mut prepared_roll = roll_for_attack(attacker, defender, enhancements, 0, roll_input);
 
     let mut details = vec![];
-    for (label, contributor) in &prepared_roll.contributors {
-        details.push((*label, contributor.goodness()));
+    for (label, component) in &prepared_roll.calc.components {
+        details.push((*label, component.goodness()));
     }
 
     let mut area_targets = vec![];
@@ -4440,121 +4658,44 @@ pub fn predict_attack(
         max_dmg = damage;
     }
 
-    let expected_roll_outcome = prepared_roll.attack_bonus.expected_outcome()
-        + attacker.attack_modifier(HandType::MainHand) as f32
-        - defender.evasion() as f32;
-
     AttackPrediction {
         min_damage: min_dmg.unwrap(),
         max_damage: max_dmg,
         details,
         area_targets,
-        expected_roll_outcome,
         effective_armor_value: effective_armor_value.unwrap(),
         crit_miss_chance: crit_miss_chance.unwrap(),
         highest_hit_type,
     }
 }
 
-#[derive(Debug, Clone)]
-enum RollInstruction {
-    RollWithSpellModifier {
-        spell_modifier: u32,
-        outgoing_bonuses: Vec<(&'static str, RollContributor)>,
-    },
-    RollWithAttackModifier {
-        attack_modifier: i32,
-        outgoing_bonuses: Vec<(&'static str, RollContributor)>,
-    },
-    RollDuringAttack {
-        advantage: i32,
-    },
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub enum RollInstruction {
+    RollWithAttribute(ActorRollAttribute),
+    // TODO: this separation shouldn't even be necessary?
+    // Just assume that if an ability triggers an attack, the attack will roll as usual with attack modifier?
+    // as for advantage, just use AbilityAttackEffect::bonus_advantage?
+    RollDuringAttack { advantage: i32 },
 }
 
 impl RollInstruction {
-    fn execute(
-        &self,
-        mode: ActionPerformanceMode<'_>,
-        actor: &Character,
-        defender: &Character,
-        defense_type: DefenseType,
-        detail_lines: &mut Vec<String>,
-    ) -> (RollResult, i32, Vec<&str>, i32) {
-        let (modifier, modifier_description, outgoing_bonuses) = match self {
-            RollInstruction::RollWithSpellModifier {
-                spell_modifier,
-                outgoing_bonuses,
-            } => (
-                *spell_modifier as i32,
-                "(|<blue_dice>| Spell)",
-                outgoing_bonuses,
-            ),
-            RollInstruction::RollWithAttackModifier {
-                attack_modifier,
-                outgoing_bonuses,
-            } => (*attack_modifier, "(|<red_dice>| Attack)", outgoing_bonuses),
-            RollInstruction::RollDuringAttack { .. } => panic!("Should roll during attack"),
-        };
-
-        let mut advantage = 0;
-        let mut flat_bonus: i32 = modifier as i32;
-
-        let mut calculation_line = format!("{modifier} {modifier_description}");
-
-        let mut advantage_reasons = vec![];
-
-        let mut handle_contributor = |(label, bonus): (&'static str, RollContributor)| {
-            if bonus.advantage() != 0 {
-                advantage += bonus.advantage();
-                advantage_reasons.push(label);
-            }
-            if bonus.flat_amount() != 0 {
-                flat_bonus += bonus.flat_amount();
-                calculation_line.push_str(&format!(
-                    " {} |<faded>({})|",
-                    plus_minus(bonus.flat_amount()),
-                    label
-                ));
-            }
-        };
-
-        for contributor in outgoing_bonuses {
-            handle_contributor(*contributor)
-        }
-        for contributor in defender.incoming_ability_bonus_contributors(None) {
-            handle_contributor(contributor);
-        }
-        if let Some(contributor) = elevation_roll_contributor(mode.pathfind_grid(), actor, defender)
-        {
-            handle_contributor(contributor);
-        }
-
-        let (def_str, icon, def_value) = match defense_type {
-            DefenseType::Will => ("Will", "<will>", defender.will()),
-            DefenseType::Evasion => ("Evasion", "<evasion>", defender.evasion()),
-            DefenseType::Toughness => ("Toughness", "<toughness>", defender.toughness()),
-        };
-        calculation_line.push_str(&format!(" - {def_value} (|{icon}| {def_str})"));
-        flat_bonus -= def_value as i32;
-
-        calculation_line.push_str(&format!(" = |<value>{}|", flat_bonus));
-        detail_lines.push(calculation_line);
-
-        let roll_result = mode
-            .simulated_d20_and_damage_factor()
-            .unwrap_or(RollResult::new(
-                roll_d20_with_advantage(advantage),
-                rand::rng().random(),
-            ));
-
-        (roll_result, advantage, advantage_reasons, flat_bonus)
-    }
-
     fn unwrap_roll_during_attack_advantage(&self) -> i32 {
         match self {
             RollInstruction::RollDuringAttack { advantage } => *advantage,
             unhandled => panic!("{:?}", unhandled),
         }
+    }
+
+    pub const fn spell() -> Self {
+        Self::RollWithAttribute(ActorRollAttribute::Spell)
+    }
+
+    pub const fn attack_ability() -> Self {
+        Self::RollWithAttribute(ActorRollAttribute::Attack)
+    }
+
+    pub const fn during_attack(advantage: i32) -> Self {
+        Self::RollDuringAttack { advantage }
     }
 }
 
@@ -5039,25 +5180,6 @@ pub fn as_percentage(probability: f32) -> String {
     }
 }
 
-fn ability_roll_bonus(
-    caster: &Character,
-    defender: &Character,
-    enhancements: &[&AbilityEnhancement],
-    modifier: AbilityRollType,
-    main_damage_type: Option<DamageType>,
-) -> DiceRollBonus {
-    let (mut bonus, _contributors) = caster.outgoing_ability_roll_bonus(enhancements, modifier);
-    let bonuses = defender.incoming_ability_bonus_contributors(main_damage_type);
-    for (_label, contributor) in bonuses {
-        match contributor {
-            RollContributor::Advantage(n) => bonus.advantage += n,
-            RollContributor::FlatAmount(n) => bonus.flat_amount += n,
-            _ => {}
-        }
-    }
-    bonus
-}
-
 fn elevation_roll_contributor(
     pathfind_grid: &PathfindGrid,
     actor: &Character,
@@ -5072,50 +5194,6 @@ fn elevation_roll_contributor(
     } else {
         None
     }
-}
-
-fn attack_roll_bonus(
-    attacker: &Character,
-    hand: HandType,
-    defender: &Character,
-    enhancements: &[(&'static str, AttackEnhancementEffect)],
-    ability_roll_advantage: i32,
-    pathfind_grid: &PathfindGrid,
-) -> (DiceRollBonus, Vec<(&'static str, RollContributor)>) {
-    let mut total_adv = 0i32;
-    let mut total_flat_amount = 0;
-
-    let mut contributors =
-        attacker.outgoing_attack_bonus_contributors(hand, enhancements, defender);
-    contributors.extend_from_slice(&defender.incoming_attack_bonus_contributors());
-
-    if attacker.has_equipped_ranged_weapon() {
-        if let Some(contributor) = elevation_roll_contributor(pathfind_grid, attacker, defender) {
-            contributors.push(contributor);
-        }
-    }
-
-    if ability_roll_advantage != 0 {
-        contributors.push((
-            "Ability",
-            RollContributor::Advantage(ability_roll_advantage),
-        ));
-    }
-
-    for (_label, bonus) in &contributors {
-        match bonus {
-            RollContributor::Advantage(n) => total_adv += n,
-            RollContributor::FlatAmount(n) => total_flat_amount += n,
-            RollContributor::OtherNegative | RollContributor::OtherPositive => {}
-        }
-    }
-
-    let total_bonus = DiceRollBonus {
-        advantage: total_adv,
-        flat_amount: total_flat_amount,
-    };
-
-    (total_bonus, contributors)
 }
 
 #[derive(Clone)]
@@ -5448,7 +5526,6 @@ pub enum Condition {
     Blinded,
     Raging,
     Distracted,
-    Weakened,
     Encumbered,
     NearDeath,
     Dead,
@@ -5499,7 +5576,6 @@ impl Condition {
             Blinded => "Blinded",
             Raging => "Raging",
             Distracted => "Distracted",
-            Weakened => "Weakened",
             Encumbered => "Encumbered",
             NearDeath => "Near-death",
             Dead => "Dead",
@@ -5572,7 +5648,6 @@ impl Condition {
             Bleeding => "|<trigger>End of turn:| lose |<value>x| health |<heart>|.\nHalved every turn.",
             Burning => "|<trigger>End of turn:| deals |<value>x| |<fire>|fire damage.\n|<value>50%| spreads to adjacent.",
             Distracted => "|<value>-6| |<evasion>| Evasion against the next attack.",
-            Weakened => "|<value>-x| to all defenses and dice rolls.",
             Encumbered => "|<value>-x| |<evasion>| Evasion.\n|<value>-x| on |<mixed_dice>| |<stat>Attack/Spell|.",
             NearDeath => "|<value>-2| |<ap>| AP per turn.",
             Dead => "This character is dead.",
@@ -5621,7 +5696,6 @@ impl Condition {
             Blinded => false,
             Raging => true,
             Distracted => false,
-            Weakened => false,
             Encumbered => false,
             NearDeath => false,
             Dead => false,
@@ -5722,7 +5796,6 @@ impl Condition {
     ) -> Option<i32> {
         match (self, defense_type) {
             (Self::Exposed, _) => Some(-(EXPOSED_DEFENSE_PENALTY as i32)),
-            (Self::Weakened, _) => Some(-(condition_state.stacks.unwrap() as i32)),
             (Self::Distracted, DefenseType::Evasion) => Some(-(DISTRACTED_EVASION_PENALTY as i32)),
             (Self::Dazed, DefenseType::Evasion) => Some(-(DAZED_EVASION_PENALTY as i32)),
             (Self::Encumbered, DefenseType::Evasion) => {
@@ -6352,7 +6425,7 @@ pub struct Ability {
     pub requirement: Option<EquipmentRequirement>,
     pub forbidden_condition: Option<Condition>,
 
-    pub roll: Option<AbilityRollType>,
+    pub roll: Option<RollInstruction>,
     pub target: AbilityTarget,
     pub possible_enhancements: &'static [&'static AbilityEnhancement],
     pub sub_abilities: &'static [&'static Ability],
@@ -6565,13 +6638,6 @@ pub enum AbilityId {
 pub enum WeaponType {
     Melee,
     Ranged,
-}
-
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub enum AbilityRollType {
-    Spell,
-    RollDuringAttack(i32),
-    RollAbilityWithAttackModifier,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Hash)]
@@ -6880,45 +6946,47 @@ impl AbilityTarget {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreparedAttackRoll {
-    pub attack_bonus: DiceRollBonus,
-    pub contributors: Vec<(&'static str, RollContributor)>,
+    pub calc: ActionCalculation,
     pub result: RollResult,
 }
 
-pub struct AttackRollInput<'a> {
+pub struct SimulationInput<'a> {
     pub predetermined_roll: Option<RollResult>,
     pub pathfind_grid: &'a PathfindGrid,
 }
 
 fn roll_for_attack(
     attacker: &Character,
-    hand: HandType,
     defender: &Character,
-    enhancements: &[(&'static str, AttackEnhancementEffect)],
+    enhancements: &[NamedAttackEffect],
     ability_roll_advantage: i32,
-    roll_input: &AttackRollInput,
+    roll_input: &SimulationInput,
 ) -> PreparedAttackRoll {
-    let (attack_bonus, contributors) = attack_roll_bonus(
+    let custom_advantage = if ability_roll_advantage != 0 {
+        Some(("Ability", ability_roll_advantage))
+    } else {
+        None
+    };
+
+    let calc = calculate_action(
         attacker,
-        hand,
         defender,
-        &enhancements,
-        ability_roll_advantage,
+        ActorRollAttribute::Attack,
+        Some(DefenseType::Evasion),
+        &[],
+        enhancements,
+        custom_advantage,
+        Some(DamageType::Regular),
         roll_input.pathfind_grid,
     );
 
+    let (_reasons, advantage) = calc.advantage();
+
     let roll = roll_input.predetermined_roll.unwrap_or_else(|| {
-        RollResult::new(
-            roll_d20_with_advantage(attack_bonus.advantage),
-            rand::rng().random(),
-        )
+        RollResult::new(roll_d20_with_advantage(advantage), rand::rng().random())
     });
 
-    PreparedAttackRoll {
-        attack_bonus,
-        contributors,
-        result: roll,
-    }
+    PreparedAttackRoll { calc, result: roll }
 }
 
 // TODO Merge SpellEnhancement and AttackEnhancement? (There may be AttackEnhancements that should also be
@@ -6952,6 +7020,13 @@ impl AttackEnhancement {
             effect: AttackEnhancementEffect::default(),
         }
     }
+
+    pub fn named_effect(&self) -> NamedAttackEffect {
+        NamedAttackEffect {
+            name: self.name,
+            effect: &self.effect,
+        }
+    }
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Hash)]
@@ -6971,9 +7046,13 @@ pub struct AbilityEnhancement {
 }
 
 impl AbilityEnhancement {
-    pub fn attack_enhancement_effect(&self) -> Option<(&'static str, AttackEnhancementEffect)> {
+    pub fn named_attack_effect(&self) -> Option<NamedAttackEffect> {
         self.attack_effect
-            .map(|attack_effect| (self.name, attack_effect))
+            .as_ref()
+            .map(|attack_effect| NamedAttackEffect {
+                name: self.name,
+                effect: &attack_effect,
+            })
     }
 
     pub const fn default() -> Self {
@@ -7002,6 +7081,12 @@ impl Fraction {
     pub const fn new(num: u32, den: u32) -> Self {
         Self { num, den }
     }
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub struct NamedAttackEffect<'a> {
+    name: &'static str,
+    effect: &'a AttackEnhancementEffect,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -8825,15 +8910,19 @@ impl Character {
 
     pub fn spell_modifier(&self) -> u32 {
         let mut res = self.intellect() + self.spirit();
-
         self.for_equip_effects(|_name, equip| res += equip.bonus_spell_modifier);
+        res += self.spell_modifier_from_conditions(|_, _| {});
+        res
+    }
 
+    fn spell_modifier_from_conditions(&self, mut f: impl FnMut(&'static str, i32)) -> u32 {
+        let mut res = 0;
         for (condition, state) in &self.conditions.borrow().map {
             if let Some(modifier) = condition.spell_modifier(state) {
+                f(condition.name(), modifier as i32);
                 res += modifier;
             }
         }
-
         res
     }
 
@@ -8884,9 +8973,18 @@ impl Character {
     }
 
     pub fn defense_from_conditions(&self, defense_type: DefenseType) -> i32 {
+        self.defense_from_conditions_f(defense_type, |_, _| {})
+    }
+
+    pub fn defense_from_conditions_f(
+        &self,
+        defense_type: DefenseType,
+        mut f: impl FnMut(&'static str, i32),
+    ) -> i32 {
         let mut res: i32 = 0;
         for (cond, state) in &self.conditions.borrow().map {
             if let Some(modifier) = cond.defense_modifier(defense_type, state) {
+                f(cond.name(), modifier);
                 res += modifier;
             }
         }
@@ -8957,14 +9055,26 @@ impl Character {
 
     pub fn attack_modifier(&self, hand: HandType) -> i32 {
         let mut res = self.base_attack_modifier(hand) as i32;
+        res += self.attack_modifier_from_conditions(|_, _| {});
+        res
+    }
 
+    fn attack_modifier_from_conditions(&self, mut f: impl FnMut(&'static str, i32)) -> i32 {
+        let mut res = 0;
         for (cond, _state) in &self.conditions.borrow().map {
             if let Some(modifier) = cond.attack_modifier() {
+                f(cond.name(), modifier);
                 res += modifier;
             }
         }
-
         res
+    }
+
+    fn actor_roll_attribute(&self, attribute: ActorRollAttribute) -> i32 {
+        match attribute {
+            ActorRollAttribute::Attack => self.attack_modifier(HandType::MainHand),
+            ActorRollAttribute::Spell => self.spell_modifier() as i32,
+        }
     }
 
     pub fn get_condition_stacks(&self, condition: Condition) -> u32 {
@@ -8989,239 +9099,6 @@ impl Character {
             }
         }
         res
-    }
-
-    fn outgoing_ability_roll_bonus(
-        &self,
-        enhancements: &[&AbilityEnhancement],
-        modifier: AbilityRollType,
-    ) -> (DiceRollBonus, Vec<(&'static str, RollContributor)>) {
-        let mut total_advantage = 0i32;
-        let mut flat_amount = 0;
-        let bonuses = self.outgoing_ability_roll_bonuses(enhancements, modifier);
-        for (_label, bonus) in &bonuses {
-            match bonus {
-                RollContributor::Advantage(n) => total_advantage += n,
-                RollContributor::FlatAmount(n) => flat_amount += n,
-                RollContributor::OtherNegative | RollContributor::OtherPositive => {}
-            }
-        }
-
-        let summary = DiceRollBonus {
-            advantage: total_advantage,
-            flat_amount,
-        };
-
-        (summary, bonuses)
-    }
-
-    fn outgoing_attack_bonus_contributors(
-        &self,
-        hand_type: HandType,
-        enhancement_effects: &[(&'static str, AttackEnhancementEffect)],
-        target: &Character,
-    ) -> Vec<(&'static str, RollContributor)> {
-        let target_pos = target.pos();
-        let mut bonuses = vec![];
-
-        if self.has_condition(&Condition::Blinded) {
-            // Changes miss calculation
-            bonuses.push(("Blinded", RollContributor::OtherNegative));
-        }
-        if is_target_flanked(self.pos(), target) {
-            // Changes crit calculation
-            bonuses.push(("Flanked", RollContributor::OtherPositive));
-        }
-
-        let (_range, reach) = self.reaches_with_attack(
-            hand_type,
-            target_pos,
-            enhancement_effects.iter().map(|(_, e)| *e),
-        );
-
-        if let ActionReach::YesButDisadvantage(reason) = reach {
-            bonuses.push((reason, RollContributor::Advantage(-1)));
-        }
-
-        for (name, effect) in enhancement_effects {
-            let adv = effect.roll_advantage;
-            if adv != 0 {
-                bonuses.push((name, RollContributor::Advantage(adv)));
-            }
-
-            if effect.roll_modifier != 0 {
-                bonuses.push((name, RollContributor::FlatAmount(effect.roll_modifier)));
-            }
-        }
-
-        if self.has_condition(&Condition::Dazed) {
-            // applied from attack_modifer()
-            bonuses.push(("Dazed", RollContributor::OtherNegative));
-        }
-        let conditions = self.conditions.borrow();
-        if conditions.has(&Condition::Raging)
-            && self.weapon(hand_type).unwrap().range == WeaponRange::Melee
-        {
-            bonuses.push(("Raging", RollContributor::Advantage(1)));
-        }
-        if conditions.has(&Condition::Weakened) {
-            // TODO: this seems wrong, shouldn't the penalty be applied here? If not here, then where?
-            bonuses.push(("Weakened", RollContributor::OtherNegative));
-        }
-
-        let encumbrance_penalty = conditions.get_stacks(&Condition::Encumbered) as i32;
-        if encumbrance_penalty > 0 {
-            bonuses.push((
-                "Encumbered",
-                RollContributor::FlatAmount(-(encumbrance_penalty)),
-            ));
-        }
-
-        if conditions.has(&Condition::BloodRage) {
-            // Increases damage
-            bonuses.push(("Blood rage", RollContributor::OtherPositive));
-        }
-        if conditions.has(&Condition::ThrillOfBattle) {
-            // applied from attack_modifer()
-            bonuses.push(("Thrill of battle", RollContributor::OtherPositive));
-        }
-
-        if target.is_bleeding() {
-            self.for_equip_effects(|name, equip| {
-                if equip.attack_advantage_against_bleeding_target {
-                    bonuses.push((name, RollContributor::Advantage(1)));
-                }
-            });
-        }
-
-        bonuses
-    }
-
-    pub fn outgoing_ability_roll_bonuses(
-        &self,
-        enhancements: &[&AbilityEnhancement],
-        modifier: AbilityRollType,
-    ) -> Vec<(&'static str, RollContributor)> {
-        let is_spell = matches!(modifier, AbilityRollType::Spell);
-        let mut bonuses = vec![];
-
-        if is_spell {
-            for enhancement in enhancements {
-                if let Some(e) = enhancement.spell_effect {
-                    if e.bonus_advantage > 0 {
-                        bonuses.push((
-                            enhancement.name,
-                            RollContributor::Advantage(e.bonus_advantage as i32),
-                        ));
-                    }
-                    if e.roll_bonus > 0 {
-                        bonuses.push((
-                            enhancement.name,
-                            RollContributor::FlatAmount(e.roll_bonus as i32),
-                        ));
-                    }
-                }
-            }
-        }
-
-        let conditions = self.conditions.borrow();
-        let weakened = conditions.get_stacks(&Condition::Weakened);
-        if weakened > 0 {
-            bonuses.push(("Weakened", RollContributor::FlatAmount(-(weakened as i32))));
-        }
-
-        if is_spell && conditions.has(&Condition::ArcaneBlessing) {
-            bonuses.push(("Arcane blessing", RollContributor::Advantage(1)));
-        }
-
-        if is_spell && conditions.has(&Condition::CriticalCharge) {
-            // It's applied from spell_modifier()
-            bonuses.push(("Critical charge", RollContributor::OtherPositive));
-        }
-
-        if is_spell && conditions.has(&Condition::ArcaneSurge) {
-            // It's applied from spell_modifier()
-            bonuses.push(("Arcane surge", RollContributor::OtherPositive));
-        }
-
-        if conditions.has(&Condition::ThrillOfBattle) {
-            // It's applied from spell_modifier()
-            bonuses.push(("Thrill of battle", RollContributor::OtherPositive));
-        }
-
-        let encumbrance_penalty = (conditions.get_stacks(&Condition::Encumbered)) as i32;
-        if encumbrance_penalty > 0 {
-            bonuses.push((
-                "Encumbered",
-                RollContributor::FlatAmount(-(encumbrance_penalty)),
-            ));
-        }
-
-        if conditions.has(&Condition::Blinded) {
-            // Changes miss calculation
-            bonuses.push(("Blinded", RollContributor::OtherNegative));
-        }
-
-        bonuses
-    }
-
-    fn incoming_attack_bonus_contributors(&self) -> Vec<(&'static str, RollContributor)> {
-        let mut terms = vec![];
-        if self.has_condition(&Condition::Dazed) {
-            // Reduced evasion
-            terms.push(("Dazed", RollContributor::OtherPositive));
-        }
-        let conditions = self.conditions.borrow();
-        if conditions.has(&Condition::Weakened) {
-            terms.push(("Weakened", RollContributor::OtherPositive));
-        }
-
-        if conditions.has(&Condition::Distracted) {
-            terms.push(("Distracted", RollContributor::OtherPositive));
-        }
-
-        if conditions.has(&Condition::Exposed) {
-            terms.push(("Exposed", RollContributor::OtherPositive));
-        }
-
-        terms
-    }
-
-    pub fn incoming_ability_bonus_contributors(
-        &self,
-        main_damage_type: Option<DamageType>,
-    ) -> Vec<(&'static str, RollContributor)> {
-        let mut terms = vec![];
-        let conditions = self.conditions.borrow();
-        if conditions.has(&Condition::Weakened) {
-            terms.push(("Weakened", RollContributor::OtherPositive));
-        }
-
-        if conditions.has(&Condition::Exposed) {
-            // Reduced defenses
-            terms.push(("Exposed", RollContributor::OtherPositive));
-        }
-
-        if let Some(dmg_type) = main_damage_type {
-            if let Some(dmg_sensitivity) = self.damage_sensitivity(dmg_type) {
-                match dmg_sensitivity {
-                    DamageSensitivity::Vulnerable(label) => {
-                        // Increases damage
-                        terms.push((label, RollContributor::OtherPositive));
-                    }
-                    DamageSensitivity::Resistant(label) => {
-                        // Reduces damage
-                        terms.push((label, RollContributor::OtherNegative));
-                    }
-                    DamageSensitivity::Immune(label) => {
-                        // Negates damage
-                        terms.push((label, RollContributor::OtherNegative));
-                    }
-                }
-            }
-        }
-
-        terms
     }
 
     fn damage_sensitivity(&self, damage_type: DamageType) -> Option<DamageSensitivity> {
@@ -9334,11 +9211,21 @@ pub struct Cost {
     pub stamina: u32,
 }
 
-#[derive(Debug, Copy, Clone)]
-enum DamageSensitivity {
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub enum DamageSensitivity {
     Vulnerable(&'static str),
     Resistant(&'static str),
     Immune(&'static str),
+}
+
+impl DamageSensitivity {
+    fn label(&self) -> &'static str {
+        match self {
+            DamageSensitivity::Vulnerable(label) => label,
+            DamageSensitivity::Resistant(label) => label,
+            DamageSensitivity::Immune(label) => label,
+        }
+    }
 }
 
 struct DamageCalculator<'a> {

@@ -30,16 +30,16 @@ use crate::{
     conditions_ui::ConditionsList,
     core::{
         distance_between, predict_ability, predict_attack, Ability, AbilityAnimation,
-        AbilityAreaOutcome, AbilityEnhancement, AbilityId, AbilityResolvedEvent, AbilityRollType,
-        AbilityTarget, AbilityTargetOutcome, Action, ActionPerformanceMode, ActionReach,
-        ActionTarget, AppliedEffect, ApplyCondition, ApplyEffect, AreaShape, AttackAction,
-        AttackEnhancement, AttackEnhancementEffect, AttackOutcome, AttackRollInput, AttackedEvent,
-        BaseAction, Character, CharacterFacing, CharacterId, Characters, CircleEffect,
-        ConcreteCircle, Condition, CoreGame, DamageInterval, DamageSource, DamageType,
-        DecoratedTargetOutcome, GameEvent, GameOverType, HandType, HitType, IncludeCircleEffects,
-        MovedEvent, MovementType, OnAttackedReaction, OnHitReaction, Position, PreparedAttackRoll,
-        RollResult, TargetAcquisition, TargetPoint, TargetPrediction, WeaponType,
-        MOVE_COST_FACTOR_IN_LIQUID,
+        AbilityAreaOutcome, AbilityEnhancement, AbilityId, AbilityResolvedEvent, AbilityTarget,
+        AbilityTargetOutcome, Action, ActionPerformanceMode, ActionReach, ActionTarget,
+        ActorRollAttribute, AppliedEffect, ApplyCondition, ApplyEffect, AreaShape, AttackAction,
+        AttackEnhancement, AttackEnhancementEffect, AttackOutcome, AttackedEvent, BaseAction,
+        Character, CharacterFacing, CharacterId, Characters, CircleEffect, ConcreteCircle,
+        Condition, CoreGame, DamageInterval, DamageSource, DamageType, DecoratedTargetOutcome,
+        GameEvent, GameOverType, HandType, HitType, IncludeCircleEffects, MovedEvent, MovementType,
+        NamedAttackEffect, OnAttackedReaction, OnHitReaction, Position, PreparedAttackRoll,
+        RollInstruction, RollResult, SimulationInput, TargetAcquisition, TargetPoint,
+        TargetPrediction, WeaponType, MOVE_COST_FACTOR_IN_LIQUID,
     },
     d20,
     data::{inspire, KILL},
@@ -1172,11 +1172,10 @@ impl UserInterface {
             Some(target_id) => {
                 let target_char = self.characters.get_rc(*target_id);
 
-                let selected_enhancement_effects: Vec<(&'static str, AttackEnhancementEffect)> =
-                    selected_enhancements
-                        .iter()
-                        .map(|e| (e.name, e.effect))
-                        .collect();
+                let selected_enhancement_effects: Vec<NamedAttackEffect> = selected_enhancements
+                    .iter()
+                    .map(|e| e.named_effect())
+                    .collect();
 
                 let attacker = self.characters.get_rc(self.active_character_id);
 
@@ -1188,7 +1187,7 @@ impl UserInterface {
                     target_char,
                     None,
                     true,
-                    &AttackRollInput {
+                    &SimulationInput {
                         predetermined_roll: None,
                         pathfind_grid: &self.game_grid.pathfind_grid,
                     },
@@ -1204,8 +1203,6 @@ impl UserInterface {
                                 // TODO
                                 is_buff: false,
                                 details: vec![],
-                                // TODO
-                                expected_roll_outcome: None,
                                 effective_armor_value: None,
                                 crit_miss_chance: None,
                             },
@@ -1560,7 +1557,7 @@ impl UserInterface {
             if let Some(prepared) = &prepared_attack_roll {
                 d20_and_damage_factor = Some(prepared.result);
             }
-            AttackRollInput {
+            SimulationInput {
                 predetermined_roll: d20_and_damage_factor,
                 pathfind_grid: &self.game_grid.pathfind_grid,
             }
@@ -2300,7 +2297,12 @@ impl UserInterface {
             return;
         }
 
-        let verb = if matches!(ability.roll, Some(AbilityRollType::Spell)) {
+        let verb = if matches!(
+            ability.roll,
+            Some(RollInstruction::RollWithAttribute(
+                ActorRollAttribute::Spell
+            ))
+        ) {
             "cast"
         } else {
             "used"

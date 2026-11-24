@@ -16,15 +16,15 @@ use crate::{
     core::{
         apply_condition, apply_condition_rounds, apply_condition_stacks, Ability, AbilityAnimation,
         AbilityAttackEffect, AbilityChargeFx, AbilityDamage, AbilityEnhancement, AbilityId,
-        AbilityReach, AbilityRollType, AbilityTarget, AbilityTargetEffect, AbilityVisualReaction,
-        ApplyCondition, ApplyEffect, AreaEffect, AreaShape, ArmorPiece, Arrow, AttackAttribute,
-        AttackEnhancement, AttackEnhancementEffect, AttackEnhancementOnHitEffect, AttackHitEffect,
-        AudioVisuals, CircleEffect, Circumstance, Condition, Consumable, DamageRange, DamageSource,
-        DamageType, DefenseType, EnvironmentEffect, EquipEffect, EquipmentRequirement, Fraction,
-        HandType, OnAttackedReaction, OnAttackedReactionEffect, OnAttackedReactionId,
-        OnAttackedReactionTarget, OnHitReaction, OnHitReactionEffect, Range, Shield,
-        SpellEnhancementEffect, SpellTargetEffect, SpellTravelAnimation, Stance, TargetAcquisition,
-        Trinket, Weapon, WeaponGrip, WeaponRange, WeaponType,
+        AbilityReach, AbilityTarget, AbilityTargetEffect, AbilityVisualReaction,
+        ActorRollAttribute, ApplyCondition, ApplyEffect, AreaEffect, AreaShape, ArmorPiece, Arrow,
+        AttackAttribute, AttackEnhancement, AttackEnhancementEffect, AttackEnhancementOnHitEffect,
+        AttackHitEffect, AudioVisuals, CircleEffect, Circumstance, Condition, Consumable,
+        DamageRange, DamageSource, DamageType, DefenseType, EnvironmentEffect, EquipEffect,
+        EquipmentRequirement, Fraction, HandType, OnAttackedReaction, OnAttackedReactionEffect,
+        OnAttackedReactionId, OnAttackedReactionTarget, OnHitReaction, OnHitReactionEffect, Range,
+        RollInstruction, Shield, SpellEnhancementEffect, SpellTargetEffect, SpellTravelAnimation,
+        Stance, TargetAcquisition, Trinket, Weapon, WeaponGrip, WeaponRange, WeaponType,
     },
     grid::ParticleShape::{self, Circle},
     pathfind::Surface,
@@ -112,7 +112,6 @@ pub const STABBING: AttackEnhancement = AttackEnhancement {
     icon: IconId::Stabbing,
     effect: AttackEnhancementEffect {
         roll_modifier: -3,
-        inflict_x_condition_per_damage: Some((Fraction::new(1, 1), Condition::Weakened)),
         ..AttackEnhancementEffect::default()
     },
     ..AttackEnhancement::default()
@@ -632,7 +631,7 @@ const COLD_ARROW_ABILITY: Ability = arrow_ability(
         "Attack the target and inflict |<condition>{:?}|.",
         Condition::Frosty
     ),
-    AbilityRollType::RollDuringAttack(0),
+    RollInstruction::RollDuringAttack { advantage: 0 },
     AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
         reach: AbilityReach::Range(Range::Tenths(135)),
@@ -660,7 +659,7 @@ const FIRE_ARROW_ABILITY: Ability = arrow_ability(
         "Attack the first enemy hit. Deals |<value>{FIRE_ARROW_DMG}| \
     |<fire>|fire damage in the impact area and sets the ground on fire."
     ),
-    AbilityRollType::RollDuringAttack(0),
+    RollInstruction::RollDuringAttack { advantage: 0 },
     AbilityTarget::Projectile {
         range: Range::Tenths(135),
         impact_effect: AbilityTargetEffect::PerformAttack(AbilityAttackEffect::default()),
@@ -693,7 +692,7 @@ const EXPLODING_ARROW_ABILITY: Ability = arrow_ability(
         "Attack the first enemy hit. Deals |<value>{EXPLODING_ARROW_DMG}| \
     |<fire>|fire damage in the impact area and |<keyword>Pushes| targets back."
     ),
-    AbilityRollType::RollDuringAttack(0),
+    RollInstruction::RollDuringAttack { advantage: 0 },
     AbilityTarget::Projectile {
         range: Range::Tenths(135),
         impact_effect: AbilityTargetEffect::PerformAttack(AbilityAttackEffect::default()),
@@ -718,7 +717,7 @@ const fn arrow_ability(
     id: AbilityId,
     name: &'static str,
     description: &'static str,
-    roll: AbilityRollType,
+    roll: RollInstruction,
     target: AbilityTarget,
     color: Color,
 ) -> Ability {
@@ -915,7 +914,7 @@ const fn grenade_ability(
         // Extremely low AP cost to incentivize usage
         // The real gameplay cost is the consumable itself
         action_point_cost: 1,
-        roll: Some(AbilityRollType::Spell),
+        roll: Some(RollInstruction::spell()),
         target: target,
         audio_visuals: AudioVisuals {
             speech: "Hey, catch!",
@@ -1151,7 +1150,7 @@ pub fn shield_bash() -> &'static Ability {
         stamina_cost: 1,
         requirement: Some(EquipmentRequirement::Shield),
         possible_enhancements: &[&SHIELD_BASH_KNOCKBACK],
-        roll: Some(AbilityRollType::RollAbilityWithAttackModifier),
+        roll: Some(RollInstruction::attack_ability()),
         target: AbilityTarget::Character {
             acquisition: TargetAcquisition::Enemies,
             reach: AbilityReach::Range(Range::Melee),
@@ -1180,7 +1179,7 @@ pub const ENEMY_TACKLE: Ability = Ability {
     name: "Tackle",
     icon: IconId::Tackle,
     action_point_cost: 3,
-    roll: Some(AbilityRollType::RollAbilityWithAttackModifier),
+    roll: Some(RollInstruction::attack_ability()),
     target: AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
         reach: AbilityReach::Range(Range::Melee),
@@ -1216,7 +1215,7 @@ pub const ENEMY_SLASHING_ATTACK: Ability = Ability {
     icon: IconId::Slashing,
     action_point_cost: 3,
     requirement: Some(EquipmentRequirement::Weapon(WeaponType::Melee)),
-    roll: Some(AbilityRollType::RollDuringAttack(0)),
+    roll: Some(RollInstruction::RollDuringAttack { advantage: 0 }),
     target: AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
         reach: AbilityReach::Range(Range::Melee),
@@ -1470,7 +1469,7 @@ pub const SWEEP_ATTACK: Ability = Ability {
     stamina_cost: 2,
     requirement: Some(EquipmentRequirement::Weapon(WeaponType::Melee)),
 
-    roll: Some(AbilityRollType::RollDuringAttack(0)),
+    roll: Some(RollInstruction::RollDuringAttack { advantage: 0 }),
     possible_enhancements: &[&SWEEP_ATTACK_PRECISE, &SWEEP_ATTACK_PUSH],
     target: AbilityTarget::None {
         self_circle: Some(CircleEffect::new(
@@ -1540,7 +1539,7 @@ pub const LUNGE_ATTACK: Ability = Ability {
     stamina_cost: 1,
     requirement: Some(EquipmentRequirement::Weapon(WeaponType::Melee)),
 
-    roll: Some(AbilityRollType::RollDuringAttack(0)),
+    roll: Some(RollInstruction::RollDuringAttack { advantage: 0 }),
     possible_enhancements: &[&LUNGE_ATTACK_HEAVY_IMPACT, &LUNGE_ATTACK_REACH],
     target: AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
@@ -1584,7 +1583,7 @@ pub const EXECUTE: Ability = Ability {
     mana_cost: 0,
     stamina_cost: 2,
     requirement: Some(EquipmentRequirement::Weapon(WeaponType::Melee)),
-    roll: Some(AbilityRollType::RollDuringAttack(1)),
+    roll: Some(RollInstruction::RollDuringAttack { advantage: 1 }),
     possible_enhancements: &[&EXECUTE_BLOODLUST],
     target: AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
@@ -1709,7 +1708,7 @@ pub const SCREAM: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     target: AbilityTarget::None {
         self_circle: Some(CircleEffect::new(
             Range::of(7),
@@ -1754,7 +1753,7 @@ pub const SHACKLED_MIND: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     target: AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
         reach: AbilityReach::Range(Range::f32(12.5)),
@@ -1836,7 +1835,7 @@ pub const MIND_BLAST: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
     /*
         Some(AbilityEnhancement {
@@ -1903,7 +1902,7 @@ pub const INFLICT_WOUNDS: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     possible_enhancements: &[&INFLICT_WOUNDS_NECROTIC_INFLUENCE],
     target: AbilityTarget::PositionCircle {
         range: Range::f32(7.5),
@@ -1947,7 +1946,7 @@ pub const DRAUG_HAUNT: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
 
     target: AbilityTarget::Character {
@@ -1994,7 +1993,7 @@ pub const DRAUG_CLAW: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
     target: AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
@@ -2065,7 +2064,7 @@ pub const HULDRA_INFECT: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
     target: AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
@@ -2106,7 +2105,7 @@ pub const HULDRA_INFLICT_HORRORS: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
     target: AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
@@ -2142,7 +2141,7 @@ pub static HULDRA_BLOOD_MAGIC: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     target: ally_spell_target(
         Range::f32(15.5),
         &[
@@ -2203,7 +2202,7 @@ pub const NATURES_BLESSING: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     target: ally_spell_target(
         Range::f32(9.5),
         &[ApplyEffect::Condition(ApplyCondition {
@@ -2256,7 +2255,7 @@ pub const HASTE: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     target: ally_spell_target(
         Range::f32(9.5),
         &[apply_condition_rounds(Condition::Hastened, 4)],
@@ -2310,7 +2309,7 @@ pub fn inspire() -> &'static Ability {
         stamina_cost: 0,
         requirement: None,
 
-        roll: Some(AbilityRollType::Spell),
+        roll: Some(RollInstruction::spell()),
         possible_enhancements: &[&INSPIRE_BLOODLUST],
         target: AbilityTarget::None {
             self_circle: Some(CircleEffect::new(
@@ -2393,7 +2392,7 @@ pub const HEALING_NOVA: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
     target: AbilityTarget::None {
         self_circle: Some(CircleEffect::new(
@@ -2429,7 +2428,7 @@ pub const SPIKE_TRAP: Ability = Ability {
     mana_cost: 0,
     stamina_cost: 2,
     requirement: None,
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
 
     target: AbilityTarget::PositionCircle {
@@ -2508,7 +2507,7 @@ pub const PIERCING_SHOT: Ability = Ability {
     stamina_cost: 2,
     requirement: Some(EquipmentRequirement::Weapon(WeaponType::Ranged)),
 
-    roll: Some(AbilityRollType::RollDuringAttack(0)),
+    roll: Some(RollInstruction::RollDuringAttack { advantage: 0 }),
     possible_enhancements: &[],
 
     target: AbilityTarget::Line {
@@ -2582,7 +2581,7 @@ pub const OLD_FIREBALL: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     target: AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
         reach: AbilityReach::Range(Range::f32(12.5)),
@@ -2636,7 +2635,7 @@ pub const FIRE_BOLT: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     target: AbilityTarget::Projectile {
         range: Range::f32(12.5),
         impact_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
@@ -2686,7 +2685,7 @@ pub const ICE_BOLT: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     target: AbilityTarget::Projectile {
         range: Range::f32(12.5),
         impact_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
@@ -2768,7 +2767,7 @@ pub const LIGHTNING_BOLT: Ability = Ability {
     mana_cost: 2,
     stamina_cost: 0,
     requirement: None,
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     target: AbilityTarget::Line {
         range: Range::f32(12.5),
         area_effect: AreaEffect {
@@ -2810,7 +2809,7 @@ pub const KILL: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
     target: AbilityTarget::None {
         self_circle: Some(CircleEffect::new(
@@ -2849,7 +2848,7 @@ pub const KILL_SELF: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
     target: AbilityTarget::None {
         self_circle: None,
@@ -2895,7 +2894,7 @@ pub const SEARING_LIGHT: Ability = Ability {
     stamina_cost: 0,
     requirement: None,
 
-    roll: Some(AbilityRollType::Spell),
+    roll: Some(RollInstruction::spell()),
     possible_enhancements: &[&SEARING_LIGHT_BURN],
     target: AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,

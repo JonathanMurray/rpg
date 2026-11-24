@@ -22,7 +22,7 @@ use crate::{
         SimpleTooltip, Style, TableCell, TableStyle, TextLine,
     },
     conditions_ui::ConditionsList,
-    core::{AbilityRollType, BaseAction, Character, CharacterId, HandType},
+    core::{ActorRollAttribute, BaseAction, Character, CharacterId, HandType, RollInstruction},
     game_ui_components::{
         character_defense_section, gui_ap_row, portrait_element, ActionPointsRow, ResourceBar,
     },
@@ -176,7 +176,12 @@ impl TargetUi {
                     self.buttons.insert(id, btn);
                 }
                 for ability in char.known_abilities() {
-                    if matches!(ability.roll, Some(AbilityRollType::Spell)) {
+                    if matches!(
+                        ability.roll,
+                        Some(RollInstruction::RollWithAttribute(
+                            ActorRollAttribute::Spell
+                        ))
+                    ) {
                         bot_using_spells = true;
                     }
                     let btn = new_btn(ButtonAction::Action(BaseAction::UseAbility(ability)));

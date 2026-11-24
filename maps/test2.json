@@ -296,7 +296,32 @@
     "(40, 16)": "Floor9"
   },
   "decorations": {},
-  "surfaces": {},
+  "surfaces": {
+    "(10, 28)": {
+      "NewWater": [
+        "NorthEast",
+        "Water"
+      ]
+    },
+    "(13, 28)": {
+      "NewWater": [
+        "NorthEast",
+        "Water"
+      ]
+    },
+    "(10, 31)": {
+      "NewWater": [
+        "NorthEast",
+        "Water"
+      ]
+    },
+    "(13, 31)": {
+      "NewWater": [
+        "NorthEast",
+        "Water"
+      ]
+    }
+  },
   "control_points": {},
   "characters": [
     {
@@ -313,8 +338,41 @@
     {
       "type_": "Alice",
       "pos": [
-        10,
+        19,
         19
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Bob",
+      "pos": [
+        12,
+        31
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Clara",
+      "pos": [
+        12,
+        15
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Skeleton",
+      "pos": [
+        13,
+        28
       ],
       "health": null,
       "main_hand": null,
