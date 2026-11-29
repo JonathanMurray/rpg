@@ -144,7 +144,7 @@ pub struct TargetEffectPreview {
     pub prediction: TargetPrediction,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 struct CharacterActionAnticipation {
     kind: AnticipationKind,
     facing: Option<(Position, Position)>,
@@ -159,7 +159,7 @@ impl CharacterActionAnticipation {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 enum AnticipationKind {
     RangedAttack { aiming: bool },
     MeleeWeaponAttack,
@@ -256,6 +256,7 @@ enum CharacterAnimationKind {
         timelines: Vec<(SpriteProperty, PropertyTimeline)>,
     },
     HideLabel,
+    OverrideAnticipation(CharacterActionAnticipation),
 }
 
 impl CharacterAnimationKind {
@@ -1120,8 +1121,19 @@ impl GameGrid {
 
         // Don't show preview for player ability; they issued it and it should feel snappy.
         if !actor.player_controlled() {
+            delay = 0.7;
+            self.character_animations.push(CharacterAnimation::new(
+                actor.id(),
+                0.0,
+                delay,
+                CharacterAnimationKind::OverrideAnticipation(CharacterActionAnticipation {
+                    kind: ability_anticipation(ability, true),
+                    // TODO facing toward target
+                    facing: None,
+                }),
+            ));
+
             if let Some(target_pos) = destination {
-                delay = 0.7;
                 self.character_animations.push(CharacterAnimation::new(
                     actor.id(),
                     0.0,
@@ -3002,7 +3014,7 @@ impl GameGrid {
     fn draw_character(
         &self,
         character: &Character,
-        anticipation: Option<CharacterActionAnticipation>,
+        mut anticipation: Option<CharacterActionAnticipation>,
     ) {
         let size = self.default_entity_draw_size();
         let mut params = DrawTextureParams {
@@ -3048,6 +3060,9 @@ impl GameGrid {
 
             let remaining = animation.remaining_duration;
             match &animation.kind {
+                CharacterAnimationKind::OverrideAnticipation(a) => {
+                    anticipation = Some(*a);
+                }
                 CharacterAnimationKind::Text(_text_graphics) => {}
                 CharacterAnimationKind::MotionPreview { positions } => {
                     let dst = positions.last().unwrap();
@@ -5054,23 +5069,7 @@ impl GameGrid {
                         facing = Some((character.pos(), dst));
                     }
 
-                    let kind = match ability.audio_visuals.animation {
-                        AbilityAnimation::ThrowGrenade(color) => AnticipationKind::Throw { color },
-                        AbilityAnimation::SpinAttack => AnticipationKind::MeleeWeaponAttack,
-                        AbilityAnimation::RangedWeaponAttackLine => {
-                            AnticipationKind::RangedAttack { aiming }
-                        }
-                        AbilityAnimation::MeleeWeaponAttack => AnticipationKind::MeleeWeaponAttack,
-                        AbilityAnimation::ShieldAttack => AnticipationKind::ShieldAttack,
-                        AbilityAnimation::CastSpell { .. } => AnticipationKind::CastSpell {
-                            color: ability.audio_visuals.animation_color,
-                        },
-                        AbilityAnimation::ConsumePotion => AnticipationKind::ConsumePotion {
-                            color: ability.audio_visuals.animation_color,
-                        },
-                        AbilityAnimation::Dash => AnticipationKind::Dash,
-                        _ => AnticipationKind::Other,
-                    };
+                    let kind = ability_anticipation(ability, aiming);
                     return Some(CharacterActionAnticipation { kind, facing });
                 }
                 _ => return Some(CharacterActionAnticipation::other(None)),
@@ -5112,9 +5111,11 @@ impl GameGrid {
                 }
             }
             UiState::Idle { .. } => {
-                // Something is actively happening in the game world; we're not waiting for user input and
-                // there's no anticipation
-                return None;
+                if character.player_controlled() {
+                    // Something is actively happening in the game world; we're not waiting for user input and
+                    // there's no anticipation
+                    return None;
+                }
             }
             UiState::ChoosingAction
             | UiState::ConfiguringAction(..)
@@ -7460,6 +7461,24 @@ impl GameGrid {
             }
         }
     }
+}
+
+fn ability_anticipation(ability: &Ability, aiming: bool) -> AnticipationKind {
+    let kind = match ability.audio_visuals.animation {
+        AbilityAnimation::ThrowGrenade(color) => AnticipationKind::Throw { color },
+        AbilityAnimation::SpinAttack => AnticipationKind::MeleeWeaponAttack,
+        AbilityAnimation::RangedWeaponAttackLine => AnticipationKind::RangedAttack { aiming },
+        AbilityAnimation::MeleeWeaponAttack => AnticipationKind::MeleeWeaponAttack,
+        AbilityAnimation::ShieldAttack => AnticipationKind::ShieldAttack,
+        AbilityAnimation::CastSpell { .. } => AnticipationKind::CastSpell {
+            color: ability.audio_visuals.animation_color,
+        },
+        AbilityAnimation::ConsumePotion => AnticipationKind::ConsumePotion {
+            color: ability.audio_visuals.animation_color,
+        },
+        AbilityAnimation::Dash => AnticipationKind::Dash,
+    };
+    kind
 }
 
 struct MovementPathNode {
