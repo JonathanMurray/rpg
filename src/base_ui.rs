@@ -1049,7 +1049,7 @@ pub struct Container {
     pub scroll: Option<ContainerScroll>,
     pub tooltip: Option<SimpleTooltip>,
     pub last_drawn_rectangle: Cell<Rect>,
-    pub bg_texture: Option<Texture2D>,
+    pub bg_texture: Option<(Texture2D, (f32, f32))>,
 }
 
 impl Container {
@@ -1174,8 +1174,17 @@ impl Container {
         if !only_tooltips {
             self.style.draw_background(x, y, size);
 
-            if let Some(t) = self.bg_texture.as_ref() {
-                draw_texture(&t, x, y, WHITE);
+            if let Some((texture, size)) = self.bg_texture.as_ref() {
+                draw_texture_ex(
+                    &texture,
+                    x,
+                    y,
+                    WHITE,
+                    DrawTextureParams {
+                        dest_size: Some((*size).into()),
+                        ..Default::default()
+                    },
+                );
             }
         }
 

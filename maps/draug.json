@@ -1439,7 +1439,7 @@
       "name": null
     },
     {
-      "type_": "Ghoul1",
+      "type_": "GhoulMelee",
       "pos": [
         29,
         40
@@ -1450,7 +1450,7 @@
       "name": null
     },
     {
-      "type_": "Ghoul1",
+      "type_": "GhoulMelee",
       "pos": [
         42,
         39

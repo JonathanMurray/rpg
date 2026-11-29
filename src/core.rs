@@ -25,7 +25,7 @@ use crate::data::{quick_attack, FIRE_BOLT, UNDEFINED_ABILITY};
 use crate::game_ui_connection::{ActionOrSwitchTo, DebugEvent, GameUserInterfaceConnection};
 use crate::grid::{ControlPoint, ParticleShape};
 use crate::init_fight_map::GameInitState;
-use crate::pathfind::{Collision, Occupation, PathfindGrid, Surface, SurfaceBrushSize};
+use crate::pathfind::{Collision, Occupation, PathfindGrid, Surface, SurfaceBrushSize, TargetLine};
 use crate::resources::IconId::Equip;
 use crate::resources::{
     BeamFxId, CharacterSpriteId, EquipmentIconId, EquipmentSpriteId, FlipbookId, IconId,
@@ -6209,15 +6209,6 @@ impl Action {
 }
 
 #[derive(Debug, Clone, PartialEq, Hash)]
-pub struct TargetLine {
-    pub line: Vec<Position>,
-    pub destination: Position,
-    pub obstructing_character: Option<CharacterId>,
-    pub reached_full_range: bool,
-    pub based_on_range: Range,
-}
-
-#[derive(Debug, Clone, PartialEq, Hash)]
 pub enum ActionTarget {
     Character(CharacterId, Option<Vec<Position>>),
     Position(Position),
@@ -7509,7 +7500,7 @@ impl Character {
 
         let max_stamina = base_attributes.max_stamina();
         let capacity = base_attributes.capacity();
-        let action_points = NumberedResource::new(MAX_ACTION_POINTS);
+        let action_points = NumberedResource::new("ap", MAX_ACTION_POINTS);
         Self {
             id: Cell::new(None),
             index_in_round: Cell::new(None),
@@ -7525,8 +7516,8 @@ impl Character {
             position: Cell::new(position),
             name: name.into(),
             base_attributes,
-            health: NumberedResource::new(max_health),
-            mana: NumberedResource::new(max_mana),
+            health: NumberedResource::new("health", max_health),
+            mana: NumberedResource::new("mana", max_mana),
             enabled_quick_actions: Cell::new(false),
             base_free_movement: Cell::new(move_speed),
             remaining_movement: Cell::new(0.0),
@@ -7540,7 +7531,7 @@ impl Character {
             conditions: Default::default(),
             current_game_time: Default::default(),
             action_points,
-            stamina: NumberedResource::new(max_stamina),
+            stamina: NumberedResource::new("stamina", max_stamina),
             known_attack_enhancements: Default::default(),
             known_actions: RefCell::new(vec![
                 BaseAction::Move,
@@ -9607,13 +9598,15 @@ pub fn distance_between(source: Position, destination: Position) -> f32 {
 
 #[derive(Debug, Clone)]
 pub struct NumberedResource {
+    name: &'static str,
     current: Cell<u32>,
     max: Cell<u32>,
 }
 
 impl NumberedResource {
-    fn new(max: u32) -> Self {
+    fn new(name: &'static str, max: u32) -> Self {
         Self {
+            name,
             current: Cell::new(max),
             max: Cell::new(max),
         }
@@ -9645,9 +9638,11 @@ impl NumberedResource {
     fn spend(&self, amount: u32) {
         assert!(
             amount <= self.current.get(),
-            "Tried to spend {} but only have {}",
+            "Tried to spend {} {}, but only have {}/{}",
             amount,
-            self.current.get()
+            self.name,
+            self.current.get(),
+            self.max.get()
         );
         // The caller must have checked that we have the required amount
         self.current.set(self.current.get() - amount);

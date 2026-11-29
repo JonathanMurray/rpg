@@ -161,7 +161,7 @@ impl CharacterSheet {
                 ..Default::default()
             },
             children: vec![
-                portrait_element(&character),
+                portrait_element(&character, (64.0, 80.0)),
                 col_header("Equipment", None),
                 Element::RcRefCell(equipment_section.clone()),
             ],

@@ -10,12 +10,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     core::{
-        distance_between, sq_distance_between, within_range_squared, CharacterId, Position,
-        CENTER_MELEE_RANGE_SQUARED, MOVE_COST_FACTOR_IN_LIQUID,
+        distance_between, sq_distance_between, within_range_squared, Character, CharacterId,
+        Position, Range, CENTER_MELEE_RANGE_SQUARED, MOVE_COST_FACTOR_IN_LIQUID,
     },
-    grid::ControlPoint,
+    grid::{ControlPoint, PointTargetKind},
     resources::{TerrainId, WallOrientation},
-    util::line_visitor,
+    util::{extend_to_range, line_visitor},
 };
 
 // Entities cover 3x3 cells on the grid
@@ -1010,6 +1010,89 @@ impl PathfindGrid {
             is_fallback: false,
         }
     }
+
+    pub fn calculate_target_line(
+        &self,
+        range: Range,
+        actor: &Character,
+        mut to: Position,
+        kind: PointTargetKind,
+    ) -> TargetLine {
+        let from = actor.pos();
+
+        let should_extend_to_range = matches!(
+            kind,
+            PointTargetKind::Line | PointTargetKind::Projectile { .. }
+        );
+
+        if should_extend_to_range {
+            // intentionally extend slightly beyond range, to make sure the out-of-range cell is included in the line visitor, and gets marked
+            // as the "occupying" cell
+            extend_to_range(from, &mut to, f32::from(range) + 1.0);
+        }
+
+        let mut obstructing_character: Option<CharacterId> = None;
+
+        let stops_at_character = matches!(
+            kind,
+            PointTargetKind::Movement | PointTargetKind::Projectile { .. }
+        );
+        let obstructs = |occupation: Option<Occupation>,
+                         obstructing_character: &mut Option<CharacterId>| {
+            if stops_at_character {
+                if let Some(Occupation::Character(character_id)) = occupation {
+                    if character_id != actor.id() {
+                        *obstructing_character = Some(character_id);
+                        return true;
+                    }
+                }
+            }
+            matches!(
+                occupation,
+                Some(Occupation::Terrain(TerrainId::StoneWall(..)))
+            )
+        };
+
+        let char_elevation = self.elevation(actor.pos());
+
+        let mut line = vec![];
+
+        let mut last_allowed = None;
+        let mut reached_full_range = false;
+
+        line_visitor(from, to, |x, y| {
+            let pos = (x, y);
+
+            let occupation = self.occupation(&pos);
+            let out_of_range = distance_between(from, pos) > f32::from(range);
+            let done = obstructs(occupation, &mut obstructing_character)
+                || !self.is_within_grid(pos)
+                // Hack: the north side of a wall has no occupied cells
+                || (self.elevation(pos) == Some(Elevation::Wall)
+                    && char_elevation != Some(Elevation::Wall))
+                    || out_of_range;
+
+            line.push(pos);
+
+            if !done {
+                last_allowed = Some(pos);
+            }
+
+            if out_of_range {
+                reached_full_range = true;
+            }
+
+            done
+        });
+
+        TargetLine {
+            line,
+            destination: last_allowed.unwrap(),
+            reached_full_range,
+            obstructing_character,
+            based_on_range: range,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -1017,4 +1100,13 @@ pub enum Collision {
     Terrain,
     Characters(HashSet<CharacterId>),
     Elevation,
+}
+
+#[derive(Debug, Clone, PartialEq, Hash)]
+pub struct TargetLine {
+    pub line: Vec<Position>,
+    pub destination: Position,
+    pub obstructing_character: Option<CharacterId>,
+    pub reached_full_range: bool,
+    pub based_on_range: Range,
 }

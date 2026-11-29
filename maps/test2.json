@@ -15,7 +15,10 @@
     "(13, 22)": "High",
     "(13, 19)": "High",
     "(13, 16)": "High",
-    "(13, 13)": "High"
+    "(13, 13)": "High",
+    "(19, 16)": "Wall",
+    "(19, 19)": "Wall",
+    "(19, 22)": "Wall"
   },
   "terrain_objects": {},
   "background": {
@@ -325,10 +328,10 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "Bob",
+      "type_": "GhoulMage",
       "pos": [
         12,
-        31
+        18
       ],
       "health": null,
       "main_hand": null,
@@ -336,10 +339,10 @@
       "name": null
     },
     {
-      "type_": "Skeleton",
+      "type_": "Clara",
       "pos": [
-        13,
-        28
+        22,
+        19
       ],
       "health": null,
       "main_hand": null,

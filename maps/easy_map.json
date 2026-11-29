@@ -468,7 +468,7 @@
       "name": "Scoundrel"
     },
     {
-      "type_": "Ghoul2",
+      "type_": "Pyromaniac",
       "pos": [
         7,
         25
@@ -490,7 +490,7 @@
       "name": null
     },
     {
-      "type_": "Ghoul1",
+      "type_": "GhoulMelee",
       "pos": [
         20,
         24

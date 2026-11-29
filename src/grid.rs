@@ -55,7 +55,7 @@ use crate::{
         AttackAction, AttackEnhancement, AttackEnhancementOnHitEffect, AudioVisuals, BaseAction,
         Character, CharacterFacing, CircleEffect, ConcreteCircle, Condition, Goodness, HitType,
         Knockback, MovementType, PlayerId, Position, PushVector, SpellTravelAnimation,
-        SpriteVariant, TargetAcquisition, TargetLine, TargetPoint, TargetPrediction,
+        SpriteVariant, TargetAcquisition, TargetPoint, TargetPrediction,
         MOVE_DISTANCE_PER_RESOURCE,
     },
     drawing::{
@@ -66,7 +66,7 @@ use crate::{
     game_ui_components::ActionPointsRow,
     game_ui_connection::DEBUG,
     pathfind::{
-        ChartNode, Elevation, Occupation, PathNode, PathfindGrid, Surface, TerrainType,
+        ChartNode, Elevation, Occupation, PathNode, PathfindGrid, Surface, TargetLine, TerrainType,
         TraversalType, CELLS_PER_ENTITY,
     },
     resources::{
@@ -4001,7 +4001,7 @@ impl GameGrid {
                                     "Recalculating target line; range changed from {:?} to {:?}",
                                     tl.based_on_range, range
                                 );
-                                tl = self.calculate_target_line(
+                                tl = self.pathfind_grid.calculate_target_line(
                                     range,
                                     &self.characters[&self.active_character_id],
                                     tl.destination,
@@ -4014,7 +4014,7 @@ impl GameGrid {
                             self.draw_target_line(&tl, true);
                             target_line = Some(tl);
                         } else if can_use_mouse_pos {
-                            let tl = self.calculate_target_line(
+                            let tl = self.pathfind_grid.calculate_target_line(
                                 range,
                                 &self.characters[&self.active_character_id],
                                 mouse_grid_pos,
@@ -4033,7 +4033,7 @@ impl GameGrid {
                                     "Recalculating target line; range changed from {:?} to {:?}",
                                     tl.based_on_range, range
                                 );
-                                tl = self.calculate_target_line(
+                                tl = self.pathfind_grid.calculate_target_line(
                                     range,
                                     &self.characters[&self.active_character_id],
                                     tl.destination,
@@ -4047,7 +4047,7 @@ impl GameGrid {
                             target_line = Some(tl);
                             has_locked_target = true;
                         } else if can_use_mouse_pos {
-                            let tl = self.calculate_target_line(
+                            let tl = self.pathfind_grid.calculate_target_line(
                                 range,
                                 &self.characters[&self.active_character_id],
                                 mouse_grid_pos,
@@ -4080,7 +4080,7 @@ impl GameGrid {
                             has_locked_target = true;
                         }
                         if let Some(to) = target_pos {
-                            let tl = self.calculate_target_line(
+                            let tl = self.pathfind_grid.calculate_target_line(
                                 range,
                                 &self.characters[&self.active_character_id],
                                 to,
@@ -6167,11 +6167,11 @@ impl GameGrid {
             );
         }
 
-        let has_mana = character.mana.max() > 0;
-        let has_stamina = character.stamina.max() > 0;
-        if !discrete_healthbar && character.player_controlled() && (has_mana || has_stamina) {
-            let bar_h = 2.0;
-            let total_h = if has_mana && has_stamina {
+        let uses_mana = character.mana.max() > 0;
+        let uses_stamina = character.stamina.max() > 0 && character.player_controlled();
+        if !discrete_healthbar && (uses_mana || uses_stamina) {
+            let bar_h = 3.0;
+            let total_h = if uses_mana && uses_stamina {
                 bar_h * 2.0 + 3.0
             } else {
                 bar_h + 2.0
@@ -6179,14 +6179,14 @@ impl GameGrid {
             let mut bar_y = health_y + health_h;
             draw_rectangle(health_x, bar_y, health_w, total_h, healthbar_bg);
             bar_y += 1.0;
-            if has_stamina {
+            if uses_stamina {
                 let current_stamina_w = (health_w - 2.0) * character.stamina.ratio();
                 draw_rectangle(health_x + 1.0, bar_y, current_stamina_w, bar_h, COL_GREEN_2);
                 bar_y += bar_h + 1.0;
             }
-            if has_mana {
+            if uses_mana {
                 let current_mana_w = (health_w - 2.0) * character.mana.ratio();
-                draw_rectangle(health_x + 1.0, bar_y, current_mana_w, bar_h, COL_LIGHT_BLUE);
+                draw_rectangle(health_x + 1.0, bar_y, current_mana_w, bar_h, COL_BLUE);
             }
         }
 
@@ -6923,19 +6923,6 @@ impl GameGrid {
 
         let routes = self.routes(character.id());
 
-        let within = |x: i32, y: i32, range| {
-            for x0 in x - 1..=x + 1 {
-                for y0 in y - 1..=y + 1 {
-                    if let Some(route) = routes.get(&(x0, y0)) {
-                        if route.distance_from_start <= range {
-                            return true;
-                        }
-                    }
-                }
-            }
-            false
-        };
-
         let mut inner: HashSet<Position> = Default::default();
         let mut outer: HashSet<Position> = Default::default();
 
@@ -6963,19 +6950,10 @@ impl GameGrid {
                         }
                     }
                 }
-                /*
-                if within(x, y, extended_range) {
-                    outer.insert((x, y));
-                } else if within(x, y, range) {
-                    inner.insert((x, y));
-                }
-                 */
             }
         }
         //dbg!(get_time() - before, range_ceil);
 
-        //let within_inner = |x: i32, y: i32| within(x, y, range);
-        //let within_outer = |x: i32, y: i32| within(x, y, extended_range);
         for x in x_range.clone() {
             for y in y_range.clone() {
                 let is_within_inner = inner.contains(&(x, y));
@@ -7901,7 +7879,7 @@ enum MouseState {
 }
 
 #[derive(PartialEq, Copy, Clone, Debug)]
-enum PointTargetKind {
+pub enum PointTargetKind {
     PositionCircle(Range),
     Line,
     Projectile { circle_radius: Option<Range> },

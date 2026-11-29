@@ -618,7 +618,7 @@
       "name": null
     },
     {
-      "type_": "Ghoul1",
+      "type_": "GhoulMelee",
       "pos": [
         11,
         20
@@ -629,7 +629,7 @@
       "name": "Troublemaker"
     },
     {
-      "type_": "Ghoul2",
+      "type_": "Pyromaniac",
       "pos": [
         20,
         20

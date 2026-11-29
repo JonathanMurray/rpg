@@ -13,12 +13,12 @@ use crate::{
     core::{
         distance_between, sq_distance_between, Ability, AbilityId, AbilityTarget, Action,
         ActionReach, ActionTarget, Character, CharacterId, Condition, CoreGame, HandType,
-        OnAttackedReaction, OnHitReaction, Position, Range, TargetAcquisition, TargetPoint,
-        CENTER_MELEE_RANGE_SQUARED,
+        OnAttackedReaction, OnAttackedReactionTarget, OnHitReaction, Position, Range,
+        TargetAcquisition, TargetPoint, CENTER_MELEE_RANGE_SQUARED,
     },
     data::{DRAUG_CLAW, ENEMY_ESCAPE, HULDRA_BLOOD_MAGIC, HULDRA_INFECT},
     grid::ControlPoint,
-    pathfind::{Path, PathfindGrid, TraversalType},
+    pathfind::{Path, PathfindGrid, TargetLine, TraversalType},
     util::CustomShuffle,
 };
 
@@ -46,7 +46,7 @@ impl LootgoblinBehaviour {
 
         let action = if let Some(pos) = exit_pos {
             if bot.pos() == *pos {
-                BotAction::NonTarget(&ENEMY_ESCAPE)
+                BotAction::Ability(&ENEMY_ESCAPE)
             } else {
                 BotAction::MoveTo(*pos)
             }
@@ -79,10 +79,7 @@ impl DraugBehaviour {
         for action in candidates {
             let action = match action {
                 BotAction::Attack => (action, Some(target.clone())),
-                BotAction::SingleEnemyTarget(..) => (action, Some(target.clone())),
-                // TODO should not only target self
-                BotAction::SingleFriendlyTarget(..) => (action, Some(Rc::clone(bot))),
-                BotAction::NonTarget(..) => (action, None),
+                BotAction::Ability(..) => (action, Some(target.clone())),
                 BotAction::MoveTo(..) => (action, None),
             };
             actions.push(action);
@@ -110,8 +107,8 @@ impl HuldraBehaviour {
             .enemies()
             .any(|char| char.health.current() < char.health.max() - 5);
 
-        let heal = BotAction::SingleFriendlyTarget(&HULDRA_BLOOD_MAGIC);
-        let inflict_wounds = BotAction::SingleEnemyTarget(&HULDRA_INFECT);
+        let heal = BotAction::Ability(&HULDRA_BLOOD_MAGIC);
+        let inflict_wounds = BotAction::Ability(&HULDRA_INFECT);
         //let inflict_horrors = BotAction::SingleEnemyTarget(HULDRA_INFLICT_HORRORS);
 
         if let Some((saved_action, saved_target)) = self.saved_goal.get() {
@@ -221,10 +218,7 @@ impl FighterBehaviour {
         for action in candidates {
             let action = match action {
                 BotAction::Attack => (action, Some(target.clone())),
-                BotAction::SingleEnemyTarget(..) => (action, Some(target.clone())),
-                // TODO should not only target self
-                BotAction::SingleFriendlyTarget(..) => (action, Some(Rc::clone(bot))),
-                BotAction::NonTarget(..) => (action, None),
+                BotAction::Ability(..) => (action, Some(target.clone())),
                 BotAction::MoveTo(..) => (action, None),
             };
             actions.push(action);
@@ -420,9 +414,9 @@ fn pursue_goal(game: &CoreGame, goal: BotGoal) -> Option<Action> {
 
     dbg!(("bot goal: {:?}", &goal));
 
-    for a in &goal.actions {
-        match a {
-            (BotAction::Attack, goal_target) => {
+    for (action, goal_target) in &goal.actions {
+        match action {
+            BotAction::Attack => {
                 let goal_target = goal_target.as_ref().unwrap();
                 if bot.can_attack(bot.attack_action().unwrap(), &[])
                     && attack_reaches(bot, goal_target, &game.pathfind_grid)
@@ -435,54 +429,77 @@ fn pursue_goal(game: &CoreGame, goal: BotGoal) -> Option<Action> {
                     return convert_path_to_move_action(bot, path);
                 }
             }
-            (BotAction::SingleEnemyTarget(ability), goal_target) => {
-                let goal_target = goal_target.as_ref().unwrap();
-                if may_use(bot, ability, Some(goal_target))
-                    && bot.can_use_ability(ability)
-                    && ability_reaches(bot, goal_target, ability, &game.pathfind_grid)
-                {
-                    println!("bot uses ability on player");
-                    return Some(simple_targetted_ability_action(ability, goal_target));
-                } else {
-                    println!("-------");
-                    println!("Bot cannot use ability or doesn't reach target");
-                    dbg!(ability.target.range(&[]));
-                    dbg!(bot.pos());
-                    dbg!(goal_target.pos());
-                    dbg!(distance_between(bot.pos(), goal_target.pos()));
-                    dbg!(sq_distance_between(bot.pos(), goal_target.pos()));
-                    println!("-------");
+            BotAction::Ability(ability) => match &ability.target {
+                AbilityTarget::Character { acquisition, .. } => match acquisition {
+                    TargetAcquisition::Allies => {
+                        let goal_target = goal_target.as_ref().unwrap();
+                        if may_use(bot, ability, Some(goal_target))
+                            && bot.can_use_ability(ability)
+                            && ability_reaches(bot, goal_target, ability, &game.pathfind_grid)
+                        {
+                            println!("bot uses ability on some bot");
+                            return Some(single_target_ability_action(ability, goal_target));
+                        }
+                        let range = ability.target.range(&[]).unwrap();
+                        if let Some(path) = find_path(game, bot, &goal_target, range) {
+                            return convert_path_to_move_action(bot, path);
+                        }
+                    }
+                    TargetAcquisition::Enemies | TargetAcquisition::Any => {
+                        let goal_target = goal_target.as_ref().unwrap();
+                        if may_use(bot, ability, Some(goal_target))
+                            && bot.can_use_ability(ability)
+                            && ability_reaches(bot, goal_target, ability, &game.pathfind_grid)
+                        {
+                            println!("bot uses ability on player");
+                            return Some(single_target_ability_action(ability, goal_target));
+                        } else {
+                            println!("-------");
+                            println!("Bot cannot use ability or doesn't reach target");
+                            dbg!(ability.target.range(&[]));
+                            dbg!(bot.pos());
+                            dbg!(goal_target.pos());
+                            dbg!(distance_between(bot.pos(), goal_target.pos()));
+                            dbg!(sq_distance_between(bot.pos(), goal_target.pos()));
+                            println!("-------");
+                        }
+                        let range = ability.target.range(&[]).unwrap();
+                        if let Some(path) = find_path(game, bot, &goal_target, range) {
+                            return convert_path_to_move_action(bot, path);
+                        }
+                    }
+                },
+                AbilityTarget::None { .. } => {
+                    if may_use(bot, ability, None) && bot.can_use_ability(ability) {
+                        return Some(ability_action(ability, ActionTarget::None));
+                    }
                 }
-                let range = ability.target.range(&[]).unwrap();
-                if let Some(path) = find_path(game, bot, &goal_target, range) {
-                    return convert_path_to_move_action(bot, path);
+                AbilityTarget::Projectile {
+                    range,
+                    impact_circle,
+                    ..
+                } => {
+                    if may_use(bot, ability, None) && bot.can_use_ability(ability) {
+                        dbg!("bot projectile");
+                        let target_char = goal_target.as_ref().unwrap();
+                        let circle_radius = impact_circle.as_ref().map(|c| c.radius);
+                        let target_line = game.pathfind_grid.calculate_target_line(
+                            *range,
+                            bot,
+                            target_char.pos(),
+                            crate::grid::PointTargetKind::Projectile { circle_radius },
+                        );
+                        dbg!(&target_line);
+                        return Some(ability_action(
+                            ability,
+                            ActionTarget::Projectile(target_line),
+                        ));
+                    }
                 }
-            }
-            (BotAction::NonTarget(ability), _) => {
-                if may_use(bot, ability, None) && bot.can_use_ability(ability) {
-                    return Some(Action::UseAbility {
-                        ability,
-                        enhancements: vec![],
-                        target: ActionTarget::None,
-                        equipment_index_to_consume: None,
-                    });
-                }
-            }
-            (BotAction::SingleFriendlyTarget(ability), goal_target) => {
-                let goal_target = goal_target.as_ref().unwrap();
-                if may_use(bot, ability, Some(goal_target))
-                    && bot.can_use_ability(ability)
-                    && ability_reaches(bot, goal_target, ability, &game.pathfind_grid)
-                {
-                    println!("bot uses ability on some bot");
-                    return Some(simple_targetted_ability_action(ability, goal_target));
-                }
-                let range = ability.target.range(&[]).unwrap();
-                if let Some(path) = find_path(game, bot, &goal_target, range) {
-                    return convert_path_to_move_action(bot, path);
-                }
-            }
-            (BotAction::MoveTo(pos), _) => {
+                unhandled => todo!("Bot ability target: {unhandled:?}"),
+            },
+
+            BotAction::MoveTo(pos) => {
                 let path = game.pathfind_grid.find_shortest_path_to_proximity(
                     bot.id(),
                     bot.pos(),
@@ -517,41 +534,59 @@ fn pursue_goal(game: &CoreGame, goal: BotGoal) -> Option<Action> {
                     }
                 }
             }
-            BotAction::SingleEnemyTarget(ability) => {
-                if bot.can_use_ability(ability) {
-                    for player_char in &player_chars {
-                        if may_use(bot, ability, Some(player_char))
-                            && ability_reaches(bot, player_char, ability, &game.pathfind_grid)
-                        {
-                            println!("bot uses ability on some player before moving to target");
-                            return Some(simple_targetted_ability_action(ability, player_char));
+            BotAction::Ability(ability) => match &ability.target {
+                AbilityTarget::Character { acquisition, .. } => match acquisition {
+                    TargetAcquisition::Allies => {
+                        if bot.can_use_ability(ability) {
+                            for bot_char in &bot_chars {
+                                if may_use(bot, ability, Some(bot_char))
+                                    && ability_reaches(bot, bot_char, ability, &game.pathfind_grid)
+                                {
+                                    println!(
+                                        "bot uses ability on some bot before moving to target"
+                                    );
+                                    return Some(single_target_ability_action(ability, bot_char));
+                                }
+                            }
                         }
                     }
-                }
-            }
-            BotAction::NonTarget(ability) => {
-                if may_use(bot, ability, None) && bot.can_use_ability(ability) {
-                    println!("bot uses nontargeted ability before moving to target");
-                    return Some(Action::UseAbility {
-                        ability,
-                        enhancements: vec![],
-                        target: ActionTarget::None,
-                        equipment_index_to_consume: None,
-                    });
-                }
-            }
-            BotAction::SingleFriendlyTarget(ability) => {
-                if bot.can_use_ability(ability) {
-                    for bot_char in &bot_chars {
-                        if may_use(bot, ability, Some(bot_char))
-                            && ability_reaches(bot, bot_char, ability, &game.pathfind_grid)
-                        {
-                            println!("bot uses ability on some bot before moving to target");
-                            return Some(simple_targetted_ability_action(ability, bot_char));
+                    TargetAcquisition::Enemies | TargetAcquisition::Any => {
+                        if bot.can_use_ability(ability) {
+                            for player_char in &player_chars {
+                                if may_use(bot, ability, Some(player_char))
+                                    && ability_reaches(
+                                        bot,
+                                        player_char,
+                                        ability,
+                                        &game.pathfind_grid,
+                                    )
+                                {
+                                    println!(
+                                        "bot uses ability on some player before moving to target"
+                                    );
+                                    return Some(single_target_ability_action(
+                                        ability,
+                                        player_char,
+                                    ));
+                                }
+                            }
                         }
                     }
+                },
+                AbilityTarget::None { .. } => {
+                    if may_use(bot, ability, None) && bot.can_use_ability(ability) {
+                        println!("bot uses nontargeted ability before moving to target");
+                        return Some(Action::UseAbility {
+                            ability,
+                            enhancements: vec![],
+                            target: ActionTarget::None,
+                            equipment_index_to_consume: None,
+                        });
+                    }
                 }
-            }
+                unhandled => todo!("Bot target: {:?}", unhandled),
+            },
+
             BotAction::MoveTo(pos) => {
                 panic!("MoveTo shouldn't be used as a fallback action");
             }
@@ -571,19 +606,7 @@ fn candidate_ability_actions(bot: &Character) -> Vec<BotAction> {
     //for a in bot.usable_abilities() {
     for a in bot.known_abilities() {
         dbg!(a.name);
-        //if may_use(bot, a) {
-        let candidate = match &a.target {
-            AbilityTarget::Character { acquisition, .. } => {
-                if acquisition == &TargetAcquisition::Enemies {
-                    BotAction::SingleEnemyTarget(a)
-                } else {
-                    BotAction::SingleFriendlyTarget(a)
-                }
-            }
-            AbilityTarget::None { .. } => BotAction::NonTarget(a),
-            unhandled => todo!("{:?}", unhandled),
-        };
-        candidates.push(candidate);
+        candidates.push(BotAction::Ability(a));
         //}
     }
 
@@ -622,9 +645,7 @@ fn find_path(
 #[derive(Copy, Clone, PartialEq)]
 enum BotAction {
     Attack,
-    SingleEnemyTarget(&'static Ability),
-    SingleFriendlyTarget(&'static Ability),
-    NonTarget(&'static Ability),
+    Ability(&'static Ability),
     MoveTo(Position),
 }
 
@@ -632,15 +653,7 @@ impl std::fmt::Debug for BotAction {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Attack => write!(f, "Attack"),
-            Self::SingleEnemyTarget(ability) => f
-                .debug_tuple("SingleEnemyTarget")
-                .field(&ability.name)
-                .finish(),
-            Self::SingleFriendlyTarget(ability) => f
-                .debug_tuple("SingleFriendlyTarget")
-                .field(&ability.name)
-                .finish(),
-            Self::NonTarget(ability) => f.debug_tuple("NonTarget").field(&ability.name).finish(),
+            Self::Ability(ability) => f.debug_tuple("Ability").field(&ability.name).finish(),
             Self::MoveTo(pos) => f.write_fmt(format_args!("MoveTo({:?})", pos)),
         }
     }
@@ -662,11 +675,15 @@ fn attack_action(bot: &Character, target: &Character) -> Action {
     }
 }
 
-fn simple_targetted_ability_action(ability: &'static Ability, target: &Character) -> Action {
+fn single_target_ability_action(ability: &'static Ability, target: &Character) -> Action {
+    ability_action(ability, ActionTarget::Character(target.id(), None))
+}
+
+fn ability_action(ability: &'static Ability, target: ActionTarget) -> Action {
     Action::UseAbility {
         ability,
         enhancements: vec![],
-        target: ActionTarget::Character(target.id(), None),
+        target,
         equipment_index_to_consume: None,
     }
 }

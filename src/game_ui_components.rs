@@ -1639,7 +1639,7 @@ impl Drawable for LabelledResourceBar {
     }
 }
 
-pub fn portrait_element(character: &Character) -> Element {
+pub fn portrait_element(character: &Character, size: (f32, f32)) -> Element {
     let bg_texture = if character.player_controlled() {
         &PORTRAIT_BG_TEXTURE
     } else {
@@ -1648,7 +1648,7 @@ pub fn portrait_element(character: &Character) -> Element {
     Element::Container(Container {
         children: vec![Element::Texture {
             texture: portrait_texture(character.portrait),
-            dest_size: Some((64.0, 80.0)),
+            dest_size: Some(size),
             rotate_quarters: 0,
         }],
         style: Style {
@@ -1660,7 +1660,7 @@ pub fn portrait_element(character: &Character) -> Element {
             }),
             ..Default::default()
         },
-        bg_texture: Some(bg_texture.get().unwrap().clone()),
+        bg_texture: Some((bg_texture.get().unwrap().clone(), size)),
         ..Default::default()
     })
 }

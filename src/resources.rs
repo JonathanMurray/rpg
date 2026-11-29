@@ -117,6 +117,7 @@ pub enum CharacterSpriteId {
     Draug,
     Lootgoblin,
     Ghoul,
+    GhoulMage,
     Scoundrel,
     Pyromaniac,
     Ogre,
@@ -227,12 +228,11 @@ pub fn character_sprite_height(sprite_id: CharacterSpriteId) -> u32 {
         CharacterSpriteId::Enslaved => 26,
         CharacterSpriteId::Ogre => 26,
         CharacterSpriteId::Ghoul => 24,
+        CharacterSpriteId::GhoulMage => 24,
         CharacterSpriteId::Scoundrel => 24,
         CharacterSpriteId::Pyromaniac => 24,
         CharacterSpriteId::Draug => 26,
         CharacterSpriteId::Lootgoblin => 24,
-
-        unhandled => panic!("undefined character sprite height: {:?}", unhandled),
     }
 }
 
@@ -358,7 +358,7 @@ pub enum PortraitId {
     Clara,
     Skeleton,
     Draug,
-    Magi,
+    GhoulMage,
     Huldra,
     Ghoul,
     Scoundrel,
@@ -375,7 +375,7 @@ fn portrait_cell(portrait: PortraitId) -> (i32, i32) {
         PortraitId::Bob => (3, 2),
         PortraitId::Clara => (2, 2),
         PortraitId::Draug => (2, 0),
-        PortraitId::Magi => (1, 0),
+        PortraitId::GhoulMage => (1, 0),
         PortraitId::Huldra => (3, 0),
         PortraitId::Ghoul => (0, 1),
         PortraitId::Scoundrel => (1, 1),
@@ -453,6 +453,7 @@ pub fn draw_character_sprite(
         CharacterSpriteId::Scoundrel => 6,
         CharacterSpriteId::Pyromaniac => 7,
         CharacterSpriteId::Ogre => 13,
+        CharacterSpriteId::GhoulMage => 14,
     };
 
     let col_idx = match variant {

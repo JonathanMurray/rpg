@@ -862,7 +862,7 @@
       "name": null
     },
     {
-      "type_": "Ghoul1",
+      "type_": "GhoulMelee",
       "pos": [
         24,
         12
@@ -873,7 +873,7 @@
       "name": null
     },
     {
-      "type_": "Ghoul1",
+      "type_": "GhoulMelee",
       "pos": [
         27,
         14

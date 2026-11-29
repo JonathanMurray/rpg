@@ -670,7 +670,7 @@
       "name": null
     },
     {
-      "type_": "Ghoul1",
+      "type_": "GhoulMelee",
       "pos": [
         35,
         21
@@ -681,7 +681,7 @@
       "name": null
     },
     {
-      "type_": "Ghoul1",
+      "type_": "GhoulMelee",
       "pos": [
         52,
         8
@@ -692,7 +692,7 @@
       "name": null
     },
     {
-      "type_": "Ghoul2",
+      "type_": "Pyromaniac",
       "pos": [
         33,
         17
@@ -703,7 +703,7 @@
       "name": null
     },
     {
-      "type_": "Ghoul2",
+      "type_": "Pyromaniac",
       "pos": [
         35,
         8
@@ -714,7 +714,7 @@
       "name": null
     },
     {
-      "type_": "Ghoul2",
+      "type_": "Pyromaniac",
       "pos": [
         11,
         38
@@ -725,7 +725,7 @@
       "name": null
     },
     {
-      "type_": "Ghoul2",
+      "type_": "Pyromaniac",
       "pos": [
         52,
         28
@@ -747,7 +747,7 @@
       "name": null
     },
     {
-      "type_": "Ghoul1",
+      "type_": "GhoulMelee",
       "pos": [
         15,
         36

@@ -22,7 +22,10 @@ use crate::{
         SimpleTooltip, Style, TableCell, TableStyle, TextLine,
     },
     conditions_ui::ConditionsList,
-    core::{ActorRollAttribute, BaseAction, Character, CharacterId, HandType, RollInstruction},
+    core::{
+        ActorRollAttribute, BaseAction, Character, CharacterId, HandType, NumberedResource,
+        RollInstruction,
+    },
     game_ui_components::{
         character_defense_section, gui_ap_row, portrait_element, ActionPointsRow, ResourceBar,
     },
@@ -101,25 +104,44 @@ impl TargetUi {
 
             action_points_row.current_ap = char.action_points.current();
 
+            let text_color = COL_TEXT_REGULAR;
+            let font_size = 12;
+
             let health_text = TextLine::new(
                 format!("|<heart>| {}/{}", char.health.current(), char.health.max()),
-                12,
-                WHITE,
+                font_size,
+                text_color,
                 Some(self.big_font.clone()),
             );
             let mut resource_texts = vec![Element::Text(health_text)];
 
-            if char.player_controlled() {
-                for (icon, stat) in [("<stamina>", &char.stamina), ("<mana>", &char.mana)] {
-                    if stat.max() > 0 {
-                        let text = TextLine::new(
-                            format!("|{}| {}/{}", icon, stat.current(), stat.max()),
-                            12,
-                            WHITE,
-                            Some(self.big_font.clone()),
-                        );
-                        resource_texts.push(Element::Text(text));
-                    }
+            let extra_stats: &[(&'static str, &NumberedResource)] = if char.player_controlled() {
+                &[("<stamina>", &char.stamina), ("<mana>", &char.mana)]
+            } else {
+                &[("<mana>", &char.mana)]
+            };
+
+            for (icon, stat) in extra_stats {
+                if stat.max() > 0 {
+                    let text = TextLine::new(
+                        format!("|{}| {}/{}", icon, stat.current(), stat.max()),
+                        font_size,
+                        text_color,
+                        Some(self.big_font.clone()),
+                    );
+                    resource_texts.push(Element::Text(text));
+                }
+            }
+
+            if !char.player_controlled() {
+                if char.protection_from_armor() > 0 {
+                    let text = TextLine::new(
+                        format!("|<shield>| {}", char.armor_str()),
+                        font_size,
+                        text_color,
+                        Some(self.big_font.clone()),
+                    );
+                    resource_texts.push(Element::Text(text));
                 }
             }
 
@@ -130,7 +152,7 @@ impl TargetUi {
                 ..Default::default()
             };
 
-            let portrait = portrait_element(&char);
+            let portrait = portrait_element(&char, (96.0, 120.0));
 
             let mut action_rows = vec![];
             let mut passives_section = None;
@@ -266,9 +288,6 @@ impl TargetUi {
                         plus_minus(char.attack_modifier(HandType::MainHand)),
                     ));
                 }
-                if char.protection_from_armor() > 0 {
-                    stats_text.push_str(&format!("   |<shield>| {}", char.armor_str()));
-                }
 
                 if bot_using_spells {
                     stats_text.push_str(&format!("   |<blue_dice>| +{}", char.spell_modifier()));
@@ -276,8 +295,8 @@ impl TargetUi {
 
                 let stats_line = Element::Text(TextLine::new(
                     stats_text,
-                    12,
-                    WHITE,
+                    font_size,
+                    text_color,
                     Some(self.big_font.clone()),
                 ));
                 centered_items.push(Element::Empty(1.0, 12.0));

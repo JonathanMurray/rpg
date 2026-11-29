@@ -211,8 +211,9 @@ pub enum CharacterType {
     Ogre,
     Huldra,
     Enslaved,
-    Ghoul1,
-    Ghoul2,
+    Pyromaniac,
+    GhoulMelee,
+    GhoulMage,
     Scoundrel,
 }
 
@@ -230,8 +231,9 @@ impl CharacterType {
             CharacterType::Ogre => CharacterSpriteId::Ogre,
             CharacterType::Huldra => CharacterSpriteId::Huldra,
             CharacterType::Enslaved => CharacterSpriteId::Enslaved,
-            CharacterType::Ghoul1 => CharacterSpriteId::Pyromaniac,
-            CharacterType::Ghoul2 => CharacterSpriteId::Ghoul,
+            CharacterType::Pyromaniac => CharacterSpriteId::Pyromaniac,
+            CharacterType::GhoulMelee => CharacterSpriteId::Ghoul,
+            CharacterType::GhoulMage => CharacterSpriteId::GhoulMage,
             CharacterType::Scoundrel => CharacterSpriteId::Scoundrel,
         }
     }
@@ -403,7 +405,7 @@ pub fn create_character(
             goblin.receive_condition(Condition::Treasure, Some(5), None);
             goblin
         }
-        CharacterType::Ghoul1 => {
+        CharacterType::Pyromaniac => {
             // TODO these should have archer behaviour, i.e. run away from melee
             let ghoul = Character::new(
                 bot(BotBehaviour::Fighter(FighterBehaviour::new(false)), 11.0),
@@ -419,7 +421,7 @@ pub fn create_character(
             ghoul.learn_ability(&ENEMY_BURNING_ARROW);
             ghoul
         }
-        CharacterType::Ghoul2 => {
+        CharacterType::GhoulMelee => {
             let ghoul = Character::new(
                 bot(BotBehaviour::Fighter(FighterBehaviour::new(true)), 14.0),
                 "Ghoul",
@@ -432,6 +434,22 @@ pub fn create_character(
             ghoul.health.change_max_value_to(12);
             ghoul.armor_piece.set(Some(SHIRT));
             ghoul.set_weapon(HandType::MainHand, BAD_SWORD);
+            ghoul
+        }
+        CharacterType::GhoulMage => {
+            let ghoul = Character::new(
+                bot(BotBehaviour::Fighter(FighterBehaviour::new(false)), 14.0),
+                "Mage",
+                SoundId::Damage,
+                PortraitId::GhoulMage,
+                char_data.type_.sprite_id(),
+                Attributes::new(2, 1, 1, 3),
+                pos,
+            );
+            ghoul.health.change_max_value_to(12);
+            ghoul.armor_piece.set(Some(SHIRT));
+            ghoul.set_weapon(HandType::MainHand, STAFF);
+            ghoul.learn_ability(&FIRE_BOLT);
             ghoul
         }
         CharacterType::Scoundrel => {
@@ -625,7 +643,7 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
         Attributes::new(5, 3, 1, 1),
         (2, 10),
     );
-    test_fighter.set_weapon(HandType::MainHand, SPEAR);
+    test_fighter.set_weapon(HandType::MainHand, SWORD);
     //test_fighter.set_shield(SMALL_SHIELD);
     test_fighter.armor_piece.set(Some(LEATHER_ARMOR));
     // TODO: lunge attack, not working properly? Weird targetting and resulted in a
