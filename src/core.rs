@@ -1559,6 +1559,17 @@ impl CoreGame {
                     .add_or_remove(Condition::ThrillOfBattle, num_adjacent_enemies >= 2);
             }
         }
+
+        for character in self.characters.iter() {
+            if let Some(a) = character.channeled_ability.borrow_mut().as_mut() {
+                if let ActionTarget::Projectile(tl) = &mut a.use_ability.target {
+                    // A projectile's line is affected by obstructing characters, and therefore needs to be
+                    // recalculated when characters move. This recalculation affects both how it's being displayed
+                    // on the grid (as a preview), as well as the ability's eventual execution.
+                    tl.invalidated = true;
+                }
+            }
+        }
     }
 
     fn do_apply_effect_according_to_hit_type_and_target(

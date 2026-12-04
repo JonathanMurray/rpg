@@ -18,8 +18,8 @@ use crate::{
         TargetAcquisition, TargetPoint, UseAbility, CENTER_MELEE_RANGE_SQUARED,
     },
     data::{DRAUG_CLAW, ENEMY_ESCAPE, HULDRA_BLOOD_MAGIC, HULDRA_INFECT},
-    grid::ControlPoint,
-    pathfind::{Path, PathfindGrid, TargetLine, TraversalType},
+    grid::{ControlPoint, PointTargetKind},
+    pathfind::{Path, PathfindGrid, TraversalType},
     util::CustomShuffle,
 };
 
@@ -211,8 +211,7 @@ impl FighterBehaviour {
         if self.prefer_attacking && rand::random_bool(0.7) {
             candidates.insert(0, BotAction::Attack);
         } else {
-            // TODO
-            //candidates.push(BotAction::Attack);
+            candidates.push(BotAction::Attack);
             CustomShuffle::shuffle(&mut candidates);
         }
 
@@ -551,22 +550,14 @@ fn maybe_ability_action(
     if bot.can_use_ability(ability) && may_use(bot, ability, target) {
         if let Some(target) = target {
             match &ability.target {
-                AbilityTarget::Projectile {
-                    range,
-
-                    impact_circle,
-                    ..
-                } => {
+                AbilityTarget::Projectile { range, .. } => {
                     if may_use(bot, ability, None) && bot.can_use_ability(ability) {
-                        dbg!("bot projectile");
-                        let circle_radius = impact_circle.as_ref().map(|c| c.radius);
                         let target_line = game.pathfind_grid.calculate_target_line(
                             *range,
                             bot,
                             target.pos(),
-                            crate::grid::PointTargetKind::Projectile { circle_radius },
+                            PointTargetKind::Projectile,
                         );
-                        dbg!(&target_line);
                         return Some(ability_action(
                             ability,
                             ActionTarget::Projectile(target_line),

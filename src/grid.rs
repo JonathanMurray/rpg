@@ -65,6 +65,7 @@ use crate::{
     game_ui::{draw_rectangle_lines2, ConfiguredAction, UiState, UsabilityProblem, UI_HEIGHT},
     game_ui_components::ActionPointsRow,
     game_ui_connection::DEBUG,
+    grid::RangeIndicatorType::CannotReach,
     pathfind::{
         ChartNode, Elevation, Occupation, PathNode, PathfindGrid, Surface, TargetLine, TerrainType,
         TraversalType, CELLS_PER_ENTITY,
@@ -360,7 +361,10 @@ enum SpriteProperty {
 #[derive(Debug, Copy, Clone)]
 pub enum RangeIndicatorType {
     ActionTargetRange,
-    TargetAreaEffect(bool),
+    TargetAreaEffect {
+        has_locked_target: bool,
+        channeled_ability: bool,
+    },
     CanReachButDisadvantage,
     CannotReach,
     ObstructedLineOfSight,
@@ -486,6 +490,18 @@ enum ParticleKind {
         texture_alpha: f32,
         animation: FlipbookAnimation,
     },
+}
+
+struct ActionTargetCrosshair {
+    target: Position,
+    character_target: bool,
+    valid_target: bool,
+}
+
+#[derive(Copy, Clone, Debug)]
+struct ActionAreaPreview {
+    radius: Range,
+    projectile_range: Option<Range>,
 }
 
 pub struct GameGrid {
@@ -3520,7 +3536,10 @@ impl GameGrid {
     ) -> GridOutcome {
         let mut outcome = GridOutcome::default();
 
-        let cell_w = self.cell_w();
+        let mut action_target_crosshairs: HashMap<CharacterId, ActionTargetCrosshair> =
+            Default::default();
+        let mut player_action_area_previews: HashMap<CharacterId, ActionAreaPreview> =
+            Default::default();
 
         let had_non_empty_movement_path = has_non_empty_movement_path(ui_state);
 
@@ -3721,14 +3740,18 @@ impl GameGrid {
                     target,
                     ..
                 } => {
-                    let mut area_radius = None;
-
                     // ARROW AOE
                     for e in selected_enhancements {
                         if e.effect.consume_equipped_arrow {
                             let arrow = self.characters[&self.active_character_id].unwrap_arrow();
                             if let Some(CircleEffect { radius, .. }) = arrow.circle_effect {
-                                area_radius = Some(radius);
+                                player_action_area_previews.insert(
+                                    self.active_character_id,
+                                    ActionAreaPreview {
+                                        radius,
+                                        projectile_range: None,
+                                    },
+                                );
                             }
                         }
                     }
@@ -3738,7 +3761,6 @@ impl GameGrid {
                     }
 
                     MouseState::RequiresEnemyTarget {
-                        area_radius,
                         move_into_melee: None,
                     }
                 }
@@ -3771,9 +3793,15 @@ impl GameGrid {
                             reach,
                             ..
                         } => {
-                            let mut area_radius = None;
                             if let Some(c) = impact_circle {
-                                area_radius = Some(c.radius.plus_tenths(increased_radius_tenths));
+                                let radius = c.radius.plus_tenths(increased_radius_tenths);
+                                player_action_area_previews.insert(
+                                    self.active_character_id,
+                                    ActionAreaPreview {
+                                        radius,
+                                        projectile_range: None,
+                                    },
+                                );
                             }
                             if *target == ActionTarget::None {
                                 should_highlight_character_occupations = true;
@@ -3784,12 +3812,10 @@ impl GameGrid {
                             }
 
                             match acquisition {
-                                TargetAcquisition::Enemies => MouseState::RequiresEnemyTarget {
-                                    area_radius,
-                                    move_into_melee,
-                                },
+                                TargetAcquisition::Enemies => {
+                                    MouseState::RequiresEnemyTarget { move_into_melee }
+                                }
                                 TargetAcquisition::Allies => {
-                                    assert_eq!(area_radius, None, "single ally target with radius");
                                     assert_eq!(
                                         move_into_melee, None,
                                         "single ally target with movement"
@@ -3809,8 +3835,17 @@ impl GameGrid {
                                 should_highlight_character_occupations = true;
                             }
 
+                            player_action_area_previews.insert(
+                                self.active_character_id,
+                                ActionAreaPreview {
+                                    radius: circle_effect.radius,
+                                    projectile_range: None,
+                                },
+                            );
+
                             MouseState::RequiresPointTarget {
-                                kind: PointTargetKind::PositionCircle(circle_effect.radius),
+                                //kind: PointTargetKind::PositionCircle(circle_effect.radius),
+                                kind: PointTargetKind::PositionCircle,
                                 range: range.plus_tenths(increased_range_tenths),
                             }
                         }
@@ -3835,8 +3870,18 @@ impl GameGrid {
                                 .as_ref()
                                 .map(|c| c.radius.plus_tenths(increased_radius_tenths));
 
+                            if let Some(radius) = circle_radius {
+                                player_action_area_previews.insert(
+                                    self.active_character_id,
+                                    ActionAreaPreview {
+                                        radius,
+                                        projectile_range: Some(*range),
+                                    },
+                                );
+                            }
+
                             MouseState::RequiresPointTarget {
-                                kind: PointTargetKind::Projectile { circle_radius },
+                                kind: PointTargetKind::Projectile,
                                 range: range.plus_tenths(increased_range_tenths),
                             }
                         }
@@ -3956,59 +4001,15 @@ impl GameGrid {
 
         let pressed_left_mouse = is_mouse_button_pressed(MouseButton::Left);
 
-        let mut target_line: Option<TargetLine> = None;
+        let mut shown_target_line: Option<TargetLine> = None;
         let mut mouse_pos_target_problem = None;
 
         match mouse_state {
-            MouseState::RequiresEnemyTarget {
-                area_radius: Some(aoe_radius),
-                ..
-            } => {
-                if let ActionTarget::Character(target_id, _movement) =
-                    ui_state.players_action_target()
-                {
-                    // TODO draw movement?
-                    self.draw_range_indicator(
-                        self.characters[&target_id].pos(),
-                        aoe_radius,
-                        RangeIndicatorType::TargetAreaEffect(true),
-                    );
-                } else if is_mouse_within_grid && receptive_to_input {
-                    if let Some(hovered_id) = self.hovered_character {
-                        self.draw_range_indicator(
-                            self.characters[&hovered_id].pos(),
-                            aoe_radius,
-                            RangeIndicatorType::TargetAreaEffect(false),
-                        );
-                    } else {
-                        self.draw_range_indicator(
-                            mouse_grid_pos,
-                            aoe_radius,
-                            RangeIndicatorType::TargetAreaEffect(false),
-                        );
-                    }
-                }
-            }
-
             MouseState::RequiresPointTarget { kind, range } => {
-                let can_use_mouse_pos = /*is_mouse_within_grid &&*/ receptive_to_input;
+                let can_use_mouse_pos = receptive_to_input;
 
                 match kind {
-                    PointTargetKind::PositionCircle(radius) => {
-                        if let ActionTarget::Position(center) = ui_state.players_action_target() {
-                            self.draw_range_indicator(
-                                center,
-                                radius,
-                                RangeIndicatorType::TargetAreaEffect(true),
-                            );
-                        } else if can_use_mouse_pos {
-                            self.draw_range_indicator(
-                                mouse_grid_pos,
-                                radius,
-                                RangeIndicatorType::TargetAreaEffect(false),
-                            );
-                        }
-                    }
+                    PointTargetKind::PositionCircle => {}
                     PointTargetKind::Line => {
                         if let ActionTarget::Line(mut tl) = ui_state.players_action_target() {
                             if tl.based_on_range != range {
@@ -4019,7 +4020,7 @@ impl GameGrid {
                                 tl = self.pathfind_grid.calculate_target_line(
                                     range,
                                     &self.characters[&self.active_character_id],
-                                    tl.destination,
+                                    tl.based_on_target_pos,
                                     kind,
                                 );
                                 ui_state.set_target(ActionTarget::Line(tl.clone()));
@@ -4027,7 +4028,7 @@ impl GameGrid {
                             }
 
                             self.draw_target_line(&tl, true);
-                            target_line = Some(tl);
+                            shown_target_line = Some(tl);
                         } else if can_use_mouse_pos {
                             let tl = self.pathfind_grid.calculate_target_line(
                                 range,
@@ -4037,11 +4038,10 @@ impl GameGrid {
                             );
 
                             self.draw_target_line(&tl, false);
-                            target_line = Some(tl);
+                            shown_target_line = Some(tl);
                         }
                     }
-                    PointTargetKind::Projectile { circle_radius } => {
-                        let mut has_locked_target = false;
+                    PointTargetKind::Projectile => {
                         if let ActionTarget::Projectile(mut tl) = ui_state.players_action_target() {
                             if tl.based_on_range != range {
                                 println!(
@@ -4051,34 +4051,24 @@ impl GameGrid {
                                 tl = self.pathfind_grid.calculate_target_line(
                                     range,
                                     &self.characters[&self.active_character_id],
-                                    tl.destination,
-                                    kind,
+                                    tl.based_on_target_pos,
+                                    PointTargetKind::Projectile,
                                 );
                                 ui_state.set_target(ActionTarget::Projectile(tl.clone()));
                                 outcome.switched_players_action_target = true;
                             }
 
                             self.draw_target_line(&tl, true);
-                            target_line = Some(tl);
-                            has_locked_target = true;
+                            shown_target_line = Some(tl);
                         } else if can_use_mouse_pos {
                             let tl = self.pathfind_grid.calculate_target_line(
                                 range,
                                 &self.characters[&self.active_character_id],
                                 mouse_grid_pos,
-                                kind,
+                                PointTargetKind::Projectile,
                             );
                             self.draw_target_line(&tl, false);
-                            target_line = Some(tl);
-                        }
-                        if let Some(radius) = circle_radius {
-                            if let Some(tl) = target_line.as_ref() {
-                                self.draw_range_indicator(
-                                    tl.destination,
-                                    radius,
-                                    RangeIndicatorType::TargetAreaEffect(has_locked_target),
-                                );
-                            }
+                            shown_target_line = Some(tl);
                         }
                     }
                     PointTargetKind::Movement => {
@@ -4099,11 +4089,11 @@ impl GameGrid {
                                 range,
                                 &self.characters[&self.active_character_id],
                                 to,
-                                kind,
+                                PointTargetKind::Movement,
                             );
                             self.draw_target_line(&tl, has_locked_target);
                             let destination = tl.destination;
-                            target_line = Some(tl);
+                            shown_target_line = Some(tl);
                             if self.pathfind_grid.is_free(
                                 Occupation::Character(self.active_character_id),
                                 destination,
@@ -4148,13 +4138,13 @@ impl GameGrid {
                 self.draw_reactor_cornered_outline(reactor);
 
                 if *selected {
-                    self.draw_target_crosshair(
-                        reactor.pos(),
-                        target.pos(),
-                        true,
-                        PLAYERS_TARGET_CROSSHAIR_COLOR,
-                        CROSSHAIR_ARROW_THICK,
-                        true,
+                    action_target_crosshairs.insert(
+                        reactor.id(),
+                        ActionTargetCrosshair {
+                            target: target.pos(),
+                            character_target: true,
+                            valid_target: true,
+                        },
                     );
                     reaction_choice = Some(("Attack", Some(target.name.clone())));
                 } else {
@@ -4183,23 +4173,23 @@ impl GameGrid {
 
                 self.draw_reactor_cornered_outline(reactor);
 
-                self.draw_target_crosshair(
-                    attacker.pos(),
-                    victim.pos(),
-                    true,
-                    RED,
-                    CROSSHAIR_ARROW_THIN,
-                    true,
+                action_target_crosshairs.insert(
+                    attacker.id(),
+                    ActionTargetCrosshair {
+                        target: victim.pos(),
+                        character_target: true,
+                        valid_target: true,
+                    },
                 );
 
                 if *selected {
-                    self.draw_target_crosshair(
-                        reactor.pos(),
-                        attacker.pos(),
-                        true,
-                        PLAYERS_TARGET_CROSSHAIR_COLOR,
-                        CROSSHAIR_ARROW_THICK,
-                        true,
+                    action_target_crosshairs.insert(
+                        reactor.id(),
+                        ActionTargetCrosshair {
+                            target: attacker.pos(),
+                            character_target: true,
+                            valid_target: true,
+                        },
                     );
                     reaction_choice = Some(("Attack", Some(attacker.name.clone())));
                 } else {
@@ -4225,14 +4215,15 @@ impl GameGrid {
                 let reactor = &self.characters[reactor];
 
                 self.draw_reactor_cornered_outline(reactor);
-                self.draw_target_crosshair(
-                    attacker.pos(),
-                    defender.pos(),
-                    true,
-                    Color::new(0.90, 0.16, 0.22, 0.8),
-                    CROSSHAIR_ARROW_THICK,
-                    true,
+                action_target_crosshairs.insert(
+                    attacker.id(),
+                    ActionTargetCrosshair {
+                        target: defender.pos(),
+                        character_target: true,
+                        valid_target: true,
+                    },
                 );
+
                 detail_labelled_char_ids.insert(attacker.id());
                 detail_labelled_char_ids.insert(defender.id());
                 detail_labelled_char_ids.insert(reactor.id());
@@ -4398,31 +4389,27 @@ impl GameGrid {
                         }
 
                         if (is_mouse_pos_out_of_range || !is_mouse_within_grid)
-                            && target_line.is_none()
+                            && shown_target_line.is_none()
                         {
                             self.draw_invalid_target_marker(mouse_grid_pos);
                         } else {
-                            //dbg!(&snapped_position_target);
-                            let position_target = target_line
+                            let position_target = shown_target_line
                                 .as_ref()
                                 .map(|tl| tl.destination)
                                 .unwrap_or(mouse_grid_pos);
-                            //dbg!(position_target);
 
-                            self.draw_target_crosshair(
-                                self.characters[&self.active_character_id].pos(),
-                                position_target,
-                                false,
-                                HOVER_PLAYERS_TARGET_CROSSHAIR_COLOR,
-                                CROSSHAIR_ARROW_THIN,
-                                true,
+                            action_target_crosshairs.insert(
+                                self.active_character_id,
+                                ActionTargetCrosshair {
+                                    target: position_target,
+                                    character_target: false,
+                                    valid_target: true,
+                                },
                             );
-
-                            //println!("Drawing target crosshair... (because valid hovered pos)");
                         }
 
                         match kind {
-                            PointTargetKind::PositionCircle(..) => {
+                            PointTargetKind::PositionCircle => {
                                 if is_mouse_pos_out_of_range {
                                     front_cursor_text = Some(CursorText::new(
                                         "Out of reach",
@@ -4536,17 +4523,17 @@ impl GameGrid {
                                 println!("Set target");
                                 let target = match kind {
                                     PointTargetKind::Projectile { .. } => {
-                                        let target_line = target_line.as_ref().unwrap();
+                                        let target_line = shown_target_line.as_ref().unwrap();
                                         //dbg!(target_line);
                                         ActionTarget::Projectile(target_line.clone())
                                     }
                                     PointTargetKind::Line => {
-                                        let target_line = target_line.as_ref().unwrap();
+                                        let target_line = shown_target_line.as_ref().unwrap();
                                         //dbg!(target_line);
                                         ActionTarget::Line(target_line.clone())
                                     }
                                     _ => {
-                                        let target_pos = target_line
+                                        let target_pos = shown_target_line
                                             .map(|t| t.destination)
                                             .unwrap_or(mouse_grid_pos);
                                         println!(
@@ -4645,7 +4632,7 @@ impl GameGrid {
                             if matches!(
                                 mouse_state,
                                 MouseState::RequiresPointTarget {
-                                    kind: PointTargetKind::PositionCircle(..),
+                                    kind: PointTargetKind::PositionCircle,
                                     ..
                                 }
                             ) {
@@ -4873,13 +4860,14 @@ impl GameGrid {
                             )
                         })
                         .unwrap_or(true);
-                    self.draw_target_crosshair(
-                        active_char_pos,
-                        target_pos,
-                        true,
-                        PLAYERS_TARGET_CROSSHAIR_COLOR,
-                        CROSSHAIR_ARROW_THICK,
-                        valid,
+
+                    action_target_crosshairs.insert(
+                        self.active_character_id,
+                        ActionTargetCrosshair {
+                            target: target.pos(),
+                            character_target: true,
+                            valid_target: valid,
+                        },
                     );
                 }
 
@@ -4890,13 +4878,13 @@ impl GameGrid {
                     range_indicator,
                     Some((_, _, RangeIndicatorType::CannotReach, _))
                 );
-                self.draw_target_crosshair(
-                    active_char_pos,
-                    target_pos,
-                    false,
-                    PLAYERS_TARGET_CROSSHAIR_COLOR,
-                    CROSSHAIR_ARROW_THICK,
-                    !cannot_reach,
+                action_target_crosshairs.insert(
+                    self.active_character_id,
+                    ActionTargetCrosshair {
+                        target: target_pos,
+                        character_target: false,
+                        valid_target: !cannot_reach,
+                    },
                 );
             }
             ActionTarget::Projectile(tl) => {
@@ -4905,13 +4893,13 @@ impl GameGrid {
                     Some((_, _, RangeIndicatorType::CannotReach, _))
                 );
                 let target_pos = tl.destination;
-                self.draw_target_crosshair(
-                    active_char_pos,
-                    target_pos,
-                    false,
-                    PLAYERS_TARGET_CROSSHAIR_COLOR,
-                    CROSSHAIR_ARROW_THICK,
-                    !cannot_reach,
+                action_target_crosshairs.insert(
+                    self.active_character_id,
+                    ActionTargetCrosshair {
+                        target: target_pos,
+                        character_target: false,
+                        valid_target: !cannot_reach,
+                    },
                 );
             }
             ActionTarget::Line(tl) => {
@@ -4920,31 +4908,26 @@ impl GameGrid {
                     Some((_, _, RangeIndicatorType::CannotReach, _))
                 );
                 let target_pos = tl.destination;
-                self.draw_target_crosshair(
-                    active_char_pos,
-                    target_pos,
-                    false,
-                    PLAYERS_TARGET_CROSSHAIR_COLOR,
-                    CROSSHAIR_ARROW_THICK,
-                    !cannot_reach,
+                action_target_crosshairs.insert(
+                    self.active_character_id,
+                    ActionTargetCrosshair {
+                        target: target_pos,
+                        character_target: false,
+                        valid_target: !cannot_reach,
+                    },
                 );
             }
             ActionTarget::None => {}
         }
 
-        /*
-        if let Some(target) = self.enemys_target {
-            let target_pos = self.characters[&target].pos();
-            self.draw_target_crosshair(
-                self.characters[&self.active_character_id].pos(),
-                target_pos,
-                true,
-                ENEMYS_TARGET_CROSSHAIR_COLOR,
-                CROSSHAIR_ARROW_THICK,
-                true,
-            );
-        }
-         */
+        self.draw_crosshairs_and_area_previews(
+            ui_state,
+            action_target_crosshairs,
+            player_action_area_previews,
+            mouse_grid_pos,
+            is_mouse_within_grid,
+            receptive_to_input,
+        );
 
         for char in self.characters.values() {
             if char.id() == self.active_character_id
@@ -4994,8 +4977,231 @@ impl GameGrid {
         outcome
     }
 
+    fn draw_crosshairs_and_area_previews(
+        &mut self,
+        ui_state: &mut UiState,
+        mut action_target_crosshairs: HashMap<u32, ActionTargetCrosshair>,
+        mut player_action_area_previews: HashMap<u32, ActionAreaPreview>,
+        mouse_grid_pos: (i32, i32),
+        is_mouse_within_grid: bool,
+        receptive_to_input: bool,
+    ) {
+        for char in self.characters.values() {
+            let mut crosshair = action_target_crosshairs.remove(&char.id());
+
+            let mut area_preview = player_action_area_previews
+                .remove(&char.id())
+                .map(|preview| (preview, ui_state.players_action_target()));
+
+            let mut channeled_ability = false;
+
+            if let Some(channeled) = char.channeled_ability.borrow_mut().as_mut() {
+                channeled_ability = true;
+                let dst = match &mut channeled.use_ability.target {
+                    ActionTarget::Character(target_ch, _movement) => self
+                        .characters
+                        .get(&target_ch)
+                        .map(|target_ch| target_ch.pos()),
+                    ActionTarget::Position(pos) => Some(*pos),
+                    ActionTarget::Line(target_line) => Some(target_line.destination),
+                    ActionTarget::Projectile(target_line) => {
+                        if target_line.invalidated {
+                            *target_line = self.pathfind_grid.calculate_target_line(
+                                target_line.based_on_range,
+                                char,
+                                target_line.based_on_target_pos,
+                                PointTargetKind::Projectile,
+                            );
+                        }
+
+                        Some(target_line.destination)
+                    }
+                    ActionTarget::None => None,
+                };
+
+                if let Some(dst) = dst {
+                    // TODO may be character target
+                    crosshair = Some(ActionTargetCrosshair {
+                        target: dst,
+                        character_target: false,
+                        valid_target: true,
+                    })
+                }
+
+                let preview = match &channeled.use_ability.ability.target {
+                    AbilityTarget::Character {
+                        circle_effect: Some(circle_effect),
+                        ..
+                    } => Some(ActionAreaPreview {
+                        radius: circle_effect.radius,
+                        projectile_range: None,
+                    }),
+                    AbilityTarget::PositionCircle { circle_effect, .. } => {
+                        Some(ActionAreaPreview {
+                            radius: circle_effect.radius,
+                            projectile_range: None,
+                        })
+                    }
+                    AbilityTarget::Projectile {
+                        impact_circle: Some(circle_effect),
+                        range,
+                        ..
+                    } => Some(ActionAreaPreview {
+                        radius: circle_effect.radius,
+                        projectile_range: Some(*range),
+                    }),
+                    _ => None,
+                };
+                if let Some(preview) = preview {
+                    area_preview = Some((preview, channeled.use_ability.target.clone()));
+                }
+            }
+
+            if let Some(crosshair) = crosshair {
+                let mut color = if char.player_controlled() {
+                    // TODO
+                    PLAYERS_TARGET_CROSSHAIR_COLOR
+                    //MAGENTA
+                } else {
+                    ENEMYS_TARGET_CROSSHAIR_COLOR
+                };
+                if channeled_ability {
+                    color.3 = 0.3;
+                }
+                self.draw_target_crosshair(
+                    char.pos(),
+                    crosshair.target,
+                    crosshair.character_target,
+                    color,
+                    CROSSHAIR_ARROW_THICK,
+                    crosshair.valid_target,
+                );
+            }
+
+            if let Some((preview, target)) = area_preview {
+                match target {
+                    ActionTarget::Character(target_id, _movement) => {
+                        // TODO draw movement?
+                        {
+                            let this = &self;
+                            let origin = self.characters[&target_id].pos();
+                            let radius = preview.radius;
+                            this.draw_range_indicator(
+                                origin,
+                                radius,
+                                RangeIndicatorType::TargetAreaEffect {
+                                    has_locked_target: true,
+                                    channeled_ability,
+                                },
+                            );
+                        };
+                    }
+                    ActionTarget::Position(pos) => {
+                        {
+                            let this = &self;
+                            let radius = preview.radius;
+                            this.draw_range_indicator(
+                                pos,
+                                radius,
+                                RangeIndicatorType::TargetAreaEffect {
+                                    has_locked_target: true,
+                                    channeled_ability,
+                                },
+                            );
+                        };
+                    }
+                    ActionTarget::Line(..) => panic!("line with AoE"),
+                    ActionTarget::Projectile(tl) => {
+                        assert!(
+                            !tl.invalidated,
+                            "target line should have been recalculated if invalidated"
+                        );
+                        {
+                            let this = &self;
+                            let origin = tl.destination;
+                            let radius = preview.radius;
+                            this.draw_range_indicator(
+                                origin,
+                                radius,
+                                RangeIndicatorType::TargetAreaEffect {
+                                    has_locked_target: true,
+                                    channeled_ability,
+                                },
+                            );
+                        };
+                    }
+                    ActionTarget::None => {
+                        if is_mouse_within_grid && receptive_to_input {
+                            if let Some(projectile_range) = preview.projectile_range {
+                                let tl = self.pathfind_grid.calculate_target_line(
+                                    projectile_range,
+                                    &self.characters[&self.active_character_id],
+                                    mouse_grid_pos,
+                                    PointTargetKind::Projectile,
+                                );
+                                {
+                                    let this = &self;
+                                    let origin = tl.destination;
+                                    let radius = preview.radius;
+                                    this.draw_range_indicator(
+                                        origin,
+                                        radius,
+                                        RangeIndicatorType::TargetAreaEffect {
+                                            has_locked_target: false,
+                                            channeled_ability,
+                                        },
+                                    );
+                                };
+                            } else if let Some(hovered_id) = self.hovered_character {
+                                {
+                                    let this = &self;
+                                    let origin = self.characters[&hovered_id].pos();
+                                    let radius = preview.radius;
+                                    this.draw_range_indicator(
+                                        origin,
+                                        radius,
+                                        RangeIndicatorType::TargetAreaEffect {
+                                            has_locked_target: false,
+                                            channeled_ability,
+                                        },
+                                    );
+                                };
+                            } else {
+                                {
+                                    let this = &self;
+                                    let radius = preview.radius;
+                                    this.draw_range_indicator(
+                                        mouse_grid_pos,
+                                        radius,
+                                        RangeIndicatorType::TargetAreaEffect {
+                                            has_locked_target: false,
+                                            channeled_ability,
+                                        },
+                                    );
+                                };
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn draw_reactor_cornered_outline(&self, character: &Rc<Character>) {
         self.draw_cornered_outline(self.character_screen_pos(character), WHITE, 5.0, 0.1, true);
+    }
+
+    fn action_target_destination(&self, action_target: &ActionTarget) -> Option<Position> {
+        match action_target {
+            ActionTarget::Character(target_ch, _movement) => self
+                .characters
+                .get(&target_ch)
+                .map(|target_ch| target_ch.pos()),
+            ActionTarget::Position(pos) => Some(*pos),
+            ActionTarget::Line(target_line) => Some(target_line.destination),
+            ActionTarget::Projectile(target_line) => Some(target_line.destination),
+            ActionTarget::None => None,
+        }
     }
 
     fn determine_character_anticipation(
@@ -5008,16 +5214,7 @@ impl GameGrid {
         let ch_id = character.id();
 
         if let Some(channeled) = character.channeled_ability.borrow().as_ref() {
-            let dst = match &channeled.use_ability.target {
-                ActionTarget::Character(target_ch, _movement) => self
-                    .characters
-                    .get(&target_ch)
-                    .map(|target_ch| target_ch.pos()),
-                ActionTarget::Position(pos) => Some(*pos),
-                ActionTarget::Line(target_line) => Some(target_line.destination),
-                ActionTarget::Projectile(target_line) => Some(target_line.destination),
-                ActionTarget::None => None,
-            };
+            let dst = self.action_target_destination(&channeled.use_ability.target);
             return Some(CharacterActionAnticipation {
                 kind: ability_anticipation(channeled.use_ability.ability, true),
                 facing: dst.map(|dst| (character.pos(), dst)),
@@ -5402,89 +5599,6 @@ impl GameGrid {
                 Some((Color::new(0.0, 0.0, 0.0, 0.7), 2.0)),
                 true,
             );
-        }
-    }
-
-    fn calculate_target_line(
-        &self,
-        range: Range,
-        actor: &Character,
-        mut to: Position,
-        kind: PointTargetKind,
-    ) -> TargetLine {
-        let from = actor.pos();
-
-        let should_extend_to_range = matches!(
-            kind,
-            PointTargetKind::Line | PointTargetKind::Projectile { .. }
-        );
-
-        if should_extend_to_range {
-            // intentionally extend slightly beyond range, to make sure the out-of-range cell is included in the line visitor, and gets marked
-            // as the "occupying" cell
-            extend_to_range(from, &mut to, f32::from(range) + 1.0);
-        }
-
-        let mut obstructing_character: Option<CharacterId> = None;
-
-        let stops_at_character = matches!(
-            kind,
-            PointTargetKind::Movement | PointTargetKind::Projectile { .. }
-        );
-        let obstructs = |occupation: Option<Occupation>,
-                         obstructing_character: &mut Option<CharacterId>| {
-            if stops_at_character {
-                if let Some(Occupation::Character(character_id)) = occupation {
-                    if character_id != actor.id() {
-                        *obstructing_character = Some(character_id);
-                        return true;
-                    }
-                }
-            }
-            matches!(
-                occupation,
-                Some(Occupation::Terrain(TerrainId::StoneWall(..)))
-            )
-        };
-
-        let char_elevation = self.pathfind_grid.elevation(actor.pos());
-
-        let mut line = vec![];
-
-        let mut last_allowed = None;
-        let mut reached_full_range = false;
-
-        line_visitor(from, to, |x, y| {
-            let pos = (x, y);
-
-            let occupation = self.pathfind_grid.occupation(&pos);
-            let out_of_range = distance_between(from, pos) > f32::from(range);
-            let done = obstructs(occupation, &mut obstructing_character)
-                || !self.pathfind_grid.is_within_grid(pos)
-                // Hack: the north side of a wall has no occupied cells
-                || (self.pathfind_grid.elevation(pos) == Some(Elevation::Wall)
-                    && char_elevation != Some(Elevation::Wall))
-                    || out_of_range;
-
-            line.push(pos);
-
-            if !done {
-                last_allowed = Some(pos);
-            }
-
-            if out_of_range {
-                reached_full_range = true;
-            }
-
-            done
-        });
-
-        TargetLine {
-            line,
-            destination: last_allowed.unwrap(),
-            reached_full_range,
-            obstructing_character,
-            based_on_range: range,
         }
     }
 
@@ -7257,9 +7371,9 @@ impl GameGrid {
         let range_ceil = (f32::from(range)).ceil() as i32;
         let range_squared = range.squared() as i32;
         let draw_background = matches!(indicator, RangeIndicatorType::ActionTargetRange);
-        let color = match indicator {
+        let mut color = match indicator {
             RangeIndicatorType::ActionTargetRange => LIGHTGRAY,
-            RangeIndicatorType::TargetAreaEffect(..) => ORANGE,
+            RangeIndicatorType::TargetAreaEffect { .. } => ORANGE,
             RangeIndicatorType::CanReachButDisadvantage => RANGE_INDICATOR_SEMI_BAD_COLOR,
             RangeIndicatorType::CannotReach => RANGE_INDICATOR_BAD_COLOR,
             RangeIndicatorType::ObstructedLineOfSight => RANGE_INDICATOR_BAD_COLOR,
@@ -7273,12 +7387,22 @@ impl GameGrid {
                 ..=(origin.1 + range_ceil).min(self.grid_dimensions.1 as i32 - 1)
             {
                 if is_cell_within(x, y) {
-                    let mut thickness_cell_w = 0.07;
+                    let mut thickness_cell_w = 0.06;
                     if draw_background {
                         self.fill_cell((x, y), ACTION_RANGE_INDICATOR_BACKGROUND, 0.0);
                         thickness_cell_w = 0.05;
-                    } else if matches!(indicator, RangeIndicatorType::TargetAreaEffect(true)) {
-                        thickness_cell_w = 0.07;
+                    } else if let RangeIndicatorType::TargetAreaEffect {
+                        has_locked_target,
+                        channeled_ability,
+                    } = indicator
+                    {
+                        if has_locked_target {
+                            thickness_cell_w = 0.07;
+                        }
+                        if channeled_ability {
+                            let alpha = oscillate(2.0, 0.3, 0.7);
+                            color.3 = alpha;
+                        }
                     }
 
                     let margin = self.cell_w() * 0.1;
@@ -7902,15 +8026,9 @@ fn draw_text_graphics(
 
 #[derive(PartialEq, Debug)]
 enum MouseState {
-    RequiresEnemyTarget {
-        area_radius: Option<Range>,
-        move_into_melee: Option<Range>,
-    },
+    RequiresEnemyTarget { move_into_melee: Option<Range> },
     RequiresAllyTarget,
-    RequiresPointTarget {
-        kind: PointTargetKind,
-        range: Range,
-    },
+    RequiresPointTarget { kind: PointTargetKind, range: Range },
     ImplicitTarget,
     Movement,
     None,
@@ -7918,9 +8036,9 @@ enum MouseState {
 
 #[derive(PartialEq, Copy, Clone, Debug)]
 pub enum PointTargetKind {
-    PositionCircle(Range),
+    PositionCircle,
     Line,
-    Projectile { circle_radius: Option<Range> },
+    Projectile,
     Movement,
 }
 

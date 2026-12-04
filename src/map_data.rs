@@ -21,7 +21,7 @@ use crate::{
         FIRE_ARROW_CONSUMABLE, FIRE_BOLT, HEALING_NOVA, HULDRA_BLOOD_MAGIC, HULDRA_INFECT,
         HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL, KILL_SELF,
         LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE, LUNGE_ATTACK, MANA_POTION,
-        NATURES_BLESSING, NECROTIC_BAND, PENETRATING_ARROWS, RAPIER, RUBY, SAPHIRE,
+        NATURES_BLESSING, NECROTIC_BAND, OLD_FIREBALL, PENETRATING_ARROWS, RAPIER, RUBY, SAPHIRE,
         SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD, SPEAR, SPIKE_SHIELD, SPIKE_TRAP,
         STAFF, STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH,
         TEST_CHANNEL_NO_TARGET, TEST_CHANNEL_WITH_TARGET, TOXIC_GRENADE, WAR_AXE, WAR_HAMMER,
@@ -722,10 +722,7 @@ fn make_test_mage(party: &Rc<Party>) -> Character {
     // TODO:
     clara.armor_piece.set(Some(SHIRT));
     clara.learn_passive(PassiveSkill::CriticalCharge);
-    clara.learn_ability(&FIRE_BOLT);
-    clara.learn_ability_enhancement(&FIREBALL_INFERNO);
-    clara.learn_ability_enhancement(&MASSIVE_RADIUS);
-    clara.learn_ability_enhancement(&REACH);
+    clara.learn_ability(&OLD_FIREBALL);
     clara.learn_ability(&SHACKLED_MIND);
     clara.learn_ability_enhancement(&SHACKLED_MIND_EXPOSE);
     clara.learn_ability(&ICE_BOLT);

@@ -1015,15 +1015,15 @@ impl PathfindGrid {
         &self,
         range: Range,
         actor: &Character,
-        mut to: Position,
+        target_pos: Position,
         kind: PointTargetKind,
     ) -> TargetLine {
         let from = actor.pos();
 
-        let should_extend_to_range = matches!(
-            kind,
-            PointTargetKind::Line | PointTargetKind::Projectile { .. }
-        );
+        let should_extend_to_range =
+            matches!(kind, PointTargetKind::Line | PointTargetKind::Projectile);
+
+        let mut to = target_pos;
 
         if should_extend_to_range {
             // intentionally extend slightly beyond range, to make sure the out-of-range cell is included in the line visitor, and gets marked
@@ -1035,7 +1035,7 @@ impl PathfindGrid {
 
         let stops_at_character = matches!(
             kind,
-            PointTargetKind::Movement | PointTargetKind::Projectile { .. }
+            PointTargetKind::Movement | PointTargetKind::Projectile
         );
         let obstructs = |occupation: Option<Occupation>,
                          obstructing_character: &mut Option<CharacterId>| {
@@ -1065,12 +1065,13 @@ impl PathfindGrid {
 
             let occupation = self.occupation(&pos);
             let out_of_range = distance_between(from, pos) > f32::from(range);
+            // Hack: the north side of a wall has no occupied cells
+            let obstructed_by_wall = self.elevation(pos) == Some(Elevation::Wall)
+                && char_elevation != Some(Elevation::Wall);
             let done = obstructs(occupation, &mut obstructing_character)
+                || obstructed_by_wall
                 || !self.is_within_grid(pos)
-                // Hack: the north side of a wall has no occupied cells
-                || (self.elevation(pos) == Some(Elevation::Wall)
-                    && char_elevation != Some(Elevation::Wall))
-                    || out_of_range;
+                || out_of_range;
 
             line.push(pos);
 
@@ -1086,11 +1087,13 @@ impl PathfindGrid {
         });
 
         TargetLine {
+            based_on_target_pos: target_pos,
             line,
             destination: last_allowed.unwrap(),
             reached_full_range,
             obstructing_character,
             based_on_range: range,
+            invalidated: false,
         }
     }
 }
@@ -1104,9 +1107,21 @@ pub enum Collision {
 
 #[derive(Debug, Clone, PartialEq, Hash)]
 pub struct TargetLine {
+    // The position that was aimed at, when calculating the line. We record this, so that it can
+    // be used to recalculate the line accurately, if needed.
+    pub based_on_target_pos: Position,
+    // All the relevant positions; possibly including one obstructed cell beyond the destination
     pub line: Vec<Position>,
+    // The last position in the line that wasn't obstructed
     pub destination: Position,
+    // If a character caused the obstruction (and maybe gets hit by a projectile as a result)
     pub obstructing_character: Option<CharacterId>,
+    // If the line ended naturally, rather than due to obstruction
     pub reached_full_range: bool,
+    // The range that was used to calculate the line
     pub based_on_range: Range,
+
+    // A channeled projectile's target line can be invalidated when characters move around,
+    // to force re-calculation. Its previous trajectory may no longer be correct.
+    pub invalidated: bool,
 }

@@ -330,8 +330,8 @@
     {
       "type_": "Clara",
       "pos": [
-        22,
-        19
+        19,
+        13
       ],
       "health": null,
       "main_hand": null,
@@ -343,6 +343,17 @@
       "pos": [
         10,
         19
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Alice",
+      "pos": [
+        25,
+        13
       ],
       "health": null,
       "main_hand": null,
