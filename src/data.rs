@@ -2365,19 +2365,92 @@ pub const ENEMY_INSPIRE: Ability = Ability {
     ..Ability::default()
 };
 
-pub const HEALING_NOVA: Ability = Ability {
-    id: AbilityId::HealingNova,
-    name: "Healing nova",
+pub const TEST_CHANNEL_NO_TARGET: Ability = Ability {
+    id: AbilityId::Inspire,
+    name: "Slow channel",
+    description: "testing",
+    icon: IconId::Inspire,
+    action_point_cost: 3,
+    channel_one_turn_before_cast: true,
+    target: AbilityTarget::None {
+        self_circle: Some(CircleEffect::new(
+            Range::f32(12.5),
+            TargetAcquisition::Allies,
+            uncontested_spell_effect(&[apply_condition_rounds(Condition::Inspired, 2)]),
+            None,
+        )),
+        self_effect: None,
+        environment_effect: None,
+    },
+    audio_visuals: AudioVisuals {
+        animation_color: GREEN,
+        initiate_sound: None,
+        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::None),
+        resolve_sound: Some(SoundId::Powerup),
+        target_magic_sparks: Some(WHITE),
+        target_reaction: AbilityVisualReaction::Enjoy,
+        ..AudioVisuals::default()
+    },
+    ..Ability::default()
+};
 
-    description: "Restore health to nearby allies.",
-    icon: IconId::PlusPlus,
+pub const TEST_CHANNEL_WITH_TARGET: Ability = Ability {
+    id: AbilityId::FireBolt,
+    name: "Fire bolt channel",
+    description: formatc!("testing."),
+    icon: IconId::Fireball,
     action_point_cost: 3,
     mana_cost: 1,
     stamina_cost: 0,
     requirement: None,
-
+    channel_one_turn_before_cast: true,
     roll: Some(RollInstruction::spell()),
-    possible_enhancements: &[],
+    target: AbilityTarget::Projectile {
+        range: Range::f32(12.5),
+        impact_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
+            defense_type: Some(DefenseType::Toughness),
+            damage: Some(AbilityDamage::Dynamic(
+                DamageRange::new(2, 4),
+                DamageType::Fire,
+            )),
+            ..SpellTargetEffect::default()
+        }),
+        impact_circle: Some(CircleEffect::new(
+            Range::f32(1.5),
+            TargetAcquisition::Any,
+            AbilityTargetEffect::Spell(SpellTargetEffect {
+                damage: Some(AbilityDamage::Fixed(4, DamageType::Fire)),
+                ..SpellTargetEffect::default()
+            }),
+            None,
+        )),
+    },
+    possible_enhancements: &[&REACH, &MASSIVE_RADIUS, &FIREBALL_INFERNO],
+
+    audio_visuals: AudioVisuals {
+        animation_color: RED,
+        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile {
+            trailing_particles: Some(FlipbookId::ShrinkingBlackCloud),
+        }),
+        initiate_sound: Some(SoundId::ShootSpell),
+        resolve_sound: Some(SoundId::FireballHit),
+        charge_fx: Some(AbilityChargeFx {
+            particle_shape: ParticleShape::Circle,
+        }),
+        circle_center_target_effect: Some((FlipbookId::Poof, 0.5)),
+        ..AudioVisuals::default()
+    },
+    ..Ability::default()
+};
+
+pub const HEALING_NOVA: Ability = Ability {
+    id: AbilityId::HealingNova,
+    name: "Healing nova",
+    description: "Restore health to nearby allies.",
+    icon: IconId::PlusPlus,
+    action_point_cost: 3,
+    mana_cost: 1,
+    roll: Some(RollInstruction::spell()),
     target: AbilityTarget::None {
         self_circle: Some(CircleEffect::new(
             Range::of(12),
@@ -2409,12 +2482,9 @@ pub const SPIKE_TRAP: Ability = Ability {
     slowing and damaging anyone that steps over them.",
     icon: IconId::SpikeTrap,
     action_point_cost: 2,
-    mana_cost: 0,
     stamina_cost: 2,
     requirement: None,
     roll: Some(RollInstruction::spell()),
-    possible_enhancements: &[],
-
     target: AbilityTarget::PositionCircle {
         range: Range::f32(6.5),
         circle_effect: CircleEffect::new(

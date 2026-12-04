@@ -328,17 +328,6 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "GhoulMage",
-      "pos": [
-        12,
-        18
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
       "type_": "Clara",
       "pos": [
         22,
@@ -350,10 +339,10 @@
       "name": null
     },
     {
-      "type_": "Huldra",
+      "type_": "GhoulMage",
       "pos": [
-        28,
-        28
+        10,
+        19
       ],
       "health": null,
       "main_hand": null,

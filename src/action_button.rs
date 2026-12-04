@@ -894,6 +894,7 @@ pub enum ButtonSelected {
 pub enum ButtonContext {
     // Used to give a hint (in ui events) where the button is
     CharacterSheet,
+    TargetUi,
 }
 
 #[derive(Debug)]
@@ -1041,6 +1042,9 @@ pub struct ActionButton {
     // Activated = the button represents a state that can be toggled on and off
     pub activated: Cell<Option<bool>>,
 
+    // If the button represents an ability that is currently being channeled by the character
+    pub channeled: Cell<bool>,
+
     pub event_sender: Option<EventSender>,
     clicked_effect_until: Cell<Option<f64>>,
     icon: IconId,
@@ -1098,6 +1102,7 @@ impl ActionButton {
             enabled: Cell::new(true),
             selected: Cell::new(ButtonSelected::No),
             activated: Cell::new(activated),
+            channeled: Cell::new(false),
             event_sender: event_queue.map(|queue| EventSender { queue }),
             clicked_effect_until: Default::default(),
             icon,
@@ -1162,6 +1167,13 @@ impl ActionButton {
     }
 
     pub fn on_clicked(&self) {
+        if let Some(c) = self.context {
+            if matches!(c, ButtonContext::TargetUi) {
+                // Target UI can belong to other character, so doesn't make
+                // sense for the buttons to be "clickable"
+                return;
+            }
+        }
         self.clicked_effect_until.set(Some(get_time() + 0.1));
         if let Some(activated) = self.activated.get() {
             self.activated.set(Some(!activated));
@@ -1353,9 +1365,13 @@ impl Drawable for ActionButton {
             draw_rectangle(x, y, w, h, ACTION_BUTTON_BG_COLOR_SELECTED);
         } else if self.activated.get().unwrap_or(false) {
             draw_rectangle(x, y, w, h, ACTION_BUTTON_BG_COLOR_SELECTED);
+        } else if self.channeled.get() {
+            draw_rectangle(x, y, w, h, ACTION_BUTTON_BG_COLOR_SELECTED);
         }
 
-        if !matches!(self.selected.get(), ButtonSelected::Yes) && self.activated.get() != Some(true)
+        if !matches!(self.selected.get(), ButtonSelected::Yes)
+            && self.activated.get() != Some(true)
+            && !self.channeled.get()
         {
             draw_rectangle(x, y, w, h, ACTION_BUTTON_BG_COLOR);
         }
@@ -1435,7 +1451,7 @@ impl Drawable for ActionButton {
 
         self.style.draw_foreground(x, y, self.size);
 
-        if self.activated.get().unwrap_or(false) {
+        if self.activated.get().unwrap_or(false) || self.channeled.get() {
             draw_dashed_rectangle_lines(x, y, w, h, 4.0, ORANGE, 6.4);
         }
 

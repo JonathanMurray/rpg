@@ -14,8 +14,8 @@ use macroquad::{
 
 use crate::{
     action_button::{
-        draw_button_tooltip, passive_skill_tooltip, ActionButton, ButtonAction, ButtonHovered,
-        InternalUiEvent,
+        draw_button_tooltip, passive_skill_tooltip, ActionButton, ButtonAction, ButtonContext,
+        ButtonHovered, InternalUiEvent,
     },
     base_ui::{
         character_name_color, table, Align, Border, Container, Drawable, Element, LayoutDirection,
@@ -171,6 +171,7 @@ impl TargetUi {
                     next_btn_id += 1;
 
                     btn.set_parent_bg_color(BG_COLOR);
+                    btn.context = Some(ButtonContext::TargetUi);
                     btn
                 };
 
@@ -207,6 +208,13 @@ impl TargetUi {
                         bot_using_spells = true;
                     }
                     let btn = new_btn(ButtonAction::Action(BaseAction::UseAbility(ability)));
+
+                    if let Some(channeled) = char.channeled_ability.borrow().as_ref() {
+                        if channeled.use_ability.ability.id == ability.id {
+                            btn.channeled.set(true);
+                        }
+                    }
+
                     let id = btn.id;
                     let btn = Rc::new(RefCell::new(btn));
                     buttons.push(Element::RcRefCell(btn.clone()));

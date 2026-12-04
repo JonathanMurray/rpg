@@ -646,7 +646,7 @@ async fn run_fight(
 
     match core_game.run().await {
         Ok(_chars) => println!("Game ended naturally"),
-        Err(QuitEvent) => println!("User quit from game"),
+        Err(_) => println!("User quit from game"),
     }
 
     // Restore the original map state, so that we can keep editing

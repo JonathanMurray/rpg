@@ -39,7 +39,7 @@ use crate::{
         GameEvent, GameOverType, HandType, HitType, IncludeCircleEffects, MovedEvent, MovementType,
         NamedAttackEffect, OnAttackedReaction, OnHitReaction, Position, PreparedAttackRoll,
         RollInstruction, RollResult, SimulationInput, TargetAcquisition, TargetPoint,
-        TargetPrediction, WeaponType, MOVE_COST_FACTOR_IN_LIQUID,
+        TargetPrediction, UseAbility, WeaponType, MOVE_COST_FACTOR_IN_LIQUID,
     },
     d20,
     data::{inspire, KILL},
@@ -1300,6 +1300,25 @@ impl UserInterface {
         self.characters.get(self.active_character_id)
     }
 
+    fn refresh_channeled_action_button(&mut self) {
+        let character = self.selected_character();
+
+        let channeled_btn_id = character
+            .channeled_ability
+            .borrow()
+            .as_ref()
+            .map(|channeled| {
+                button_action_id(ButtonAction::Action(BaseAction::UseAbility(
+                    channeled.use_ability.ability,
+                )))
+            });
+
+        let character_ui = &self.character_uis[&character.id()];
+        for (btn_id, btn) in &character_ui.tracked_action_buttons {
+            btn.channeled.set(channeled_btn_id.as_ref() == Some(btn_id));
+        }
+    }
+
     fn refresh_selected_action_button(&mut self) {
         if let UiState::ConfiguringAction(configured_action) = &*self.state.borrow() {
             let fully_selected = configured_action
@@ -1492,6 +1511,7 @@ impl UserInterface {
         self.refresh_actor_direction();
         self.refresh_target_state();
 
+        self.refresh_channeled_action_button();
         self.refresh_selected_action_button();
         self.target_ui.rebuild_character_ui();
     }
@@ -2914,22 +2934,24 @@ impl UserInterface {
                         target,
                         equipment_idx_to_consume,
                     } => {
-                        if let Some(a) = selected_sub_ability {
+                        let use_ability = if let Some(a) = selected_sub_ability {
                             assert!(selected_enhancements.is_empty());
-                            Some(Action::UseAbility {
+                            UseAbility {
                                 ability: a,
                                 enhancements: vec![],
                                 target: target.clone(),
                                 equipment_index_to_consume: None,
-                            })
+                            }
                         } else {
-                            Some(Action::UseAbility {
+                            UseAbility {
                                 ability,
                                 enhancements: selected_enhancements.clone(),
                                 target: target.clone(),
                                 equipment_index_to_consume: *equipment_idx_to_consume,
-                            })
-                        }
+                            }
+                        };
+
+                        Some(Action::UseAbility(use_ability))
                     }
                     &ConfiguredAction::Move {
                         cost,
@@ -3027,9 +3049,6 @@ fn build_character_uis<'a>(
     // Will be overridden by the character sheets when they are constructed and know their own dimensions
     let character_sheet_screen_pos = Rc::new(RefCell::new((0.0, 0.0)));
 
-    let simple_font = SIMPLE_FONT.get().unwrap();
-    let big_font = BIG_FONT.get().unwrap();
-
     for character in characters {
         if !character.player_controlled() {
             continue;
@@ -3037,8 +3056,6 @@ fn build_character_uis<'a>(
 
         let character_ui = build_character_ui(
             event_queue,
-            simple_font,
-            big_font,
             character,
             &mut next_button_id,
             Rc::clone(&character_sheet_screen_pos),
@@ -3052,13 +3069,13 @@ fn build_character_uis<'a>(
 
 fn build_character_ui(
     event_queue: &Rc<RefCell<Vec<InternalUiEvent>>>,
-    simple_font: &Font,
-    big_font: &Font,
     character: &Rc<Character>,
     next_button_id: &mut u32,
     character_sheet_screen_pos: Rc<RefCell<(f32, f32)>>,
     sound_player: SoundPlayer,
 ) -> CharacterUi {
+    let big_font = BIG_FONT.get().unwrap();
+
     let mut new_button =
         |btn_action, character: Option<Rc<Character>>, in_character_sheet: bool| {
             let event_queue = Some(Rc::clone(event_queue));

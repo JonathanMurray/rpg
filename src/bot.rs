@@ -15,7 +15,7 @@ use crate::{
         distance_between, sq_distance_between, Ability, AbilityId, AbilityTarget, Action,
         ActionReach, ActionTarget, Character, CharacterId, Condition, CoreGame, HandType,
         OnAttackedReaction, OnAttackedReactionTarget, OnHitReaction, Position, Range,
-        TargetAcquisition, TargetPoint, CENTER_MELEE_RANGE_SQUARED,
+        TargetAcquisition, TargetPoint, UseAbility, CENTER_MELEE_RANGE_SQUARED,
     },
     data::{DRAUG_CLAW, ENEMY_ESCAPE, HULDRA_BLOOD_MAGIC, HULDRA_INFECT},
     grid::ControlPoint,
@@ -162,8 +162,8 @@ impl HuldraBehaviour {
 
         if let Some(action) = &chosen_action {
             match action {
-                Action::UseAbility { ability, .. } => {
-                    self.last_action.set(Some(ability.id));
+                Action::UseAbility(use_ability) => {
+                    self.last_action.set(Some(use_ability.ability.id));
                 }
                 Action::Move { .. } => {
                     // We probably chose movement to get into range, so we should stick to the same action
@@ -668,12 +668,12 @@ fn single_target_ability_action(ability: &'static Ability, target: &Character) -
 }
 
 fn ability_action(ability: &'static Ability, target: ActionTarget) -> Action {
-    Action::UseAbility {
+    Action::UseAbility(UseAbility {
         ability,
         enhancements: vec![],
         target,
         equipment_index_to_consume: None,
-    }
+    })
 }
 
 fn attack_reaches(bot: &Character, target: &Character, pathfind_grid: &PathfindGrid) -> bool {

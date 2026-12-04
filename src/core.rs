@@ -4,7 +4,9 @@ use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Display};
+use std::mem;
 use std::rc::{Rc, Weak};
+use std::sync::mpsc::channel;
 use std::sync::OnceLock;
 
 use clap::builder::styling::Effects;
@@ -127,7 +129,15 @@ impl CoreGame {
             self.handle_character_standing_on_surface(self.active_character())
                 .await;
 
-            let action_or_character_change = self.user_interface.select_action(&self).await?;
+            let channeled_action = self
+                .active_character()
+                .take_ready_channeled()
+                .map(|use_ability| Action::UseAbility(use_ability));
+
+            let action_or_character_change = match channeled_action {
+                Some(a) => ActionOrSwitchTo::Action(Some(Box::new(a))),
+                None => self.user_interface.select_action(&self).await?,
+            };
 
             let action = match action_or_character_change {
                 ActionOrSwitchTo::Action(action) => action,
@@ -910,74 +920,98 @@ impl CoreGame {
                 }
             }
 
-            Action::UseAbility {
-                ability,
-                enhancements,
-                target,
-                equipment_index_to_consume,
-            } => {
+            Action::UseAbility(use_ability) => {
                 let actor = self.characters.get_rc(self.active_character_id);
 
-                let cost = actor.ability_cost(ability);
-                let mut ap_cost = cost.ap;
+                let use_ability_now;
 
-                actor.spend_mana(ability.mana_cost);
-                actor.spend_stamina(cost.stamina);
-                let mut spent_mana_on_enhancements = false;
-                for enhancement in &enhancements {
-                    ap_cost += enhancement.action_point_cost;
-                    if enhancement.mana_cost > 0 {
-                        actor.spend_mana(enhancement.mana_cost);
-                        spent_mana_on_enhancements = true;
+                if use_ability.ability.channel_one_turn_before_cast {
+                    if actor.lose_condition(Condition::ChannelingAbility) {
+                        // The character was already channeling, so they must have paid for the ability
+                        // on a previous turn already.
+                        use_ability_now = Some(use_ability);
+                    } else {
+                        self.perform_pay_for_ability(
+                            actor,
+                            use_ability.ability,
+                            &use_ability.enhancements,
+                        )
+                        .await;
+
+                        self.perform_apply_effect(
+                            apply_condition(Condition::ChannelingAbility),
+                            actor,
+                            use_ability.ability.name,
+                        )
+                        .await;
+
+                        *actor.channeled_ability.borrow_mut() = Some(ChanneledAbility {
+                            use_ability,
+                            countdown: 1,
+                        });
+                        // Will channel for one turn, and automatically cast at the start of next turn
+                        use_ability_now = None;
                     }
-                    actor.spend_stamina(enhancement.stamina_cost);
-                }
-
-                {
-                    let mut abilities_on_cd = actor.abilities_on_cooldown.borrow_mut();
-                    assert!(!abilities_on_cd.contains(&ability.id));
-                    if ability.once_per_turn {
-                        println!("Setting on cooldown: {:?}", ability.id);
-                        abilities_on_cd.insert(ability.id);
-                    }
-                }
-
-                self.perform_spend_ap(actor, ap_cost).await;
-
-                if actor.has_condition(&Condition::SpellFinesse) && spent_mana_on_enhancements {
-                    self.perform_apply_effect(
-                        ApplyEffect::GainMana(1),
+                } else {
+                    self.perform_pay_for_ability(
                         actor,
-                        Condition::SpellFinesse.name(),
+                        use_ability.ability,
+                        &use_ability.enhancements,
                     )
                     .await;
-                    actor.lose_condition(Condition::SpellFinesse);
+                    use_ability_now = Some(use_ability);
                 }
 
-                let ability_resolved_events = Self::perform_ability(
-                    actor,
-                    ability,
-                    &enhancements,
-                    &target,
-                    ActionPerformanceMode::Real(self),
-                )
-                .await;
+                let ability_resolved_events;
+                match use_ability_now {
+                    Some(use_ability) => {
+                        let ability = use_ability.ability;
 
-                if ability.id == AbilityId::Dash {
-                    self.perform_apply_effect(
-                        lose_condition(Condition::OneQuickDash),
-                        actor,
-                        Condition::StanceAggressive.name(),
-                    )
-                    .await;
+                        actor.maybe_set_ability_cooldown(ability);
+
+                        ability_resolved_events = Self::perform_ability(
+                            actor,
+                            ability,
+                            &use_ability.enhancements,
+                            &use_ability.target,
+                            ActionPerformanceMode::Real(self),
+                        )
+                        .await;
+
+                        if ability.id == AbilityId::Dash {
+                            self.perform_apply_effect(
+                                lose_condition(Condition::OneQuickDash),
+                                actor,
+                                Condition::StanceAggressive.name(),
+                            )
+                            .await;
+                        }
+
+                        if let Some(idx) = use_ability.equipment_index_to_consume {
+                            let slot_role = EquipmentSlotRole::Inventory(idx);
+                            let consumable = match actor.equipment(slot_role).unwrap() {
+                                EquipmentEntry::Consumable(consumable) => consumable,
+                                unexpected => unreachable!("Not consumable: {:?}", unexpected),
+                            };
+                            actor.set_equipment(None, slot_role);
+                            self.ui_handle_event(GameEvent::ConsumableWasUsed {
+                                user: actor.id(),
+                                consumable,
+                            })
+                            .await;
+                        }
+                    }
+                    None => {
+                        // TODO: should character automatically end their turn?
+                        // TODO: show the channeling with crosshair/preview on the grid.
+                        ability_resolved_events = vec![];
+                    }
                 }
 
                 let mut enemies_hit = vec![];
                 for event in ability_resolved_events {
                     event.collect_enemies_hit(&mut enemies_hit);
                 }
-
-                dbg!((ability.id, &enemies_hit));
 
                 for enemy_id in &enemies_hit {
                     let victim = self.characters.get(*enemy_id);
@@ -993,20 +1027,6 @@ impl CoreGame {
                         victim_ids: enemies_hit,
                     }
                 };
-
-                if let Some(idx) = equipment_index_to_consume {
-                    let slot_role = EquipmentSlotRole::Inventory(idx);
-                    let consumable = match actor.equipment(slot_role).unwrap() {
-                        EquipmentEntry::Consumable(consumable) => consumable,
-                        unexpected => unreachable!("Not consumable: {:?}", unexpected),
-                    };
-                    actor.set_equipment(None, slot_role);
-                    self.ui_handle_event(GameEvent::ConsumableWasUsed {
-                        user: actor.id(),
-                        consumable,
-                    })
-                    .await;
-                }
 
                 Ok(outcome)
             }
@@ -1790,6 +1810,41 @@ impl CoreGame {
         }
     }
 
+    async fn perform_pay_for_ability(
+        &self,
+        actor: &Character,
+        ability: &Ability,
+        enhancements: &[&AbilityEnhancement],
+    ) {
+        let mut spent_mana_on_enhancements = false;
+
+        let cost = actor.ability_cost(ability);
+        let mut ap_cost = cost.ap;
+
+        actor.spend_mana(ability.mana_cost);
+        actor.spend_stamina(cost.stamina);
+        for enhancement in enhancements {
+            ap_cost += enhancement.action_point_cost;
+            if enhancement.mana_cost > 0 {
+                actor.spend_mana(enhancement.mana_cost);
+                spent_mana_on_enhancements = true;
+            }
+            actor.spend_stamina(enhancement.stamina_cost);
+        }
+
+        self.perform_spend_ap(actor, ap_cost).await;
+
+        if actor.has_condition(&Condition::SpellFinesse) && spent_mana_on_enhancements {
+            self.perform_apply_effect(
+                ApplyEffect::GainMana(1),
+                actor,
+                Condition::SpellFinesse.name(),
+            )
+            .await;
+            actor.lose_condition(Condition::SpellFinesse);
+        }
+    }
+
     async fn perform_ability(
         actor: &Rc<Character>,
         ability: &'static Ability,
@@ -1863,7 +1918,7 @@ impl CoreGame {
                         let destination = target.pos();
                         game.ui_handle_event(GameEvent::AbilityWasInitiated {
                             actor: actor_id,
-                            ability: ability,
+                            ability,
                             destination: Some(destination),
                         })
                         .await;
@@ -3774,6 +3829,11 @@ impl CoreGame {
         character.regain_stamina_end_of_turn();
         character.regain_full_free_movement();
 
+        if let Some(channeled) = character.channeled_ability.borrow_mut().as_mut() {
+            assert!(channeled.countdown > 0);
+            channeled.countdown -= 1;
+        }
+
         self.ui_handle_event(GameEvent::CharacterEndedTheirTurn { gained_ap })
             .await;
     }
@@ -5518,6 +5578,7 @@ impl AttackHitEffect {
 
 #[derive(Debug, ConstDebug, Copy, Clone, PartialEq, Hash, Eq, Deserialize, Serialize)]
 pub enum Condition {
+    ChannelingAbility,
     NaturesBlessing,
     Protected,
     Dazed,
@@ -5607,6 +5668,8 @@ impl Condition {
 
             PreparedBurningArrow => "Burning arrow",
 
+            ChannelingAbility => "Channeling",
+
             StanceFury => "Fury stance",
             StanceBulwark => "Bulwark stance",
             StanceAggressive => "Aggressive stance",
@@ -5673,6 +5736,8 @@ impl Condition {
 
             PreparedBurningArrow => formatc!("Your next attack will deal {PREPARED_BURNING_ARROW_DMG_AMOUNT} |<fire>||<faded>fire dmg| in an area and set the ground on fire."),
 
+            ChannelingAbility => "Is channeling an ability. It will cast at the start of the caster's next turn.",
+
             StanceFury => formatc!("When you take attack damage, gain |<value>1| |<stamina>| stamina and |<value>1| |<condition>{:?}|.", Condition::EmpoweredAttack),
             StanceBulwark => formatcp!("|<reaction>| |<keyword>Block| is free once per turn, and has unlimited uses.",),
             StanceAggressive => formatcp!(
@@ -5724,6 +5789,8 @@ impl Condition {
             ArcaneBlessing => true,
             SpellFinesse => true,
             Frosty => false,
+
+            ChannelingAbility => true,
 
             PreparedBurningArrow => true,
 
@@ -5893,6 +5960,7 @@ impl Condition {
             StanceAcrobat => StatusId::Hastened,
 
             PreparedBurningArrow => StatusId::Arrow,
+            ChannelingAbility => StatusId::Cogwheel,
 
             _ => {
                 if self.is_positive() {
@@ -6165,12 +6233,7 @@ pub enum Action {
         enhancements: Vec<AttackEnhancement>,
         target: CharacterId,
     },
-    UseAbility {
-        ability: &'static Ability,
-        enhancements: Vec<&'static AbilityEnhancement>,
-        target: ActionTarget,
-        equipment_index_to_consume: Option<usize>,
-    },
+    UseAbility(UseAbility),
     Move {
         total_distance: f32,
         // Including start position, all the way to the destination
@@ -6190,7 +6253,7 @@ impl Action {
                 hand: *hand,
                 action_point_cost: 0, //3,
             }),
-            Action::UseAbility { ability, .. } => BaseAction::UseAbility(ability),
+            Action::UseAbility(use_ability) => BaseAction::UseAbility(use_ability.ability),
             Action::Move { .. } => BaseAction::Move,
             Action::ChangeEquipment { .. } => BaseAction::ChangeEquipment,
         }
@@ -6199,10 +6262,10 @@ impl Action {
     pub fn character_target(&self) -> Option<CharacterId> {
         match self {
             Action::Attack { target, .. } => Some(*target),
-            Action::UseAbility {
+            Action::UseAbility(UseAbility {
                 target: ActionTarget::Character(ch_id, _pos),
                 ..
-            } => Some(*ch_id),
+            }) => Some(*ch_id),
             _ => None,
         }
     }
@@ -6416,6 +6479,7 @@ pub struct Ability {
     pub once_per_turn: bool,
     pub requirement: Option<EquipmentRequirement>,
     pub forbidden_condition: Option<Condition>,
+    pub channel_one_turn_before_cast: bool,
 
     pub roll: Option<RollInstruction>,
     pub target: AbilityTarget,
@@ -6555,6 +6619,7 @@ impl Ability {
             once_per_turn: false,
             requirement: None,
             forbidden_condition: None,
+            channel_one_turn_before_cast: false,
             roll: None,
             target: AbilityTarget::None {
                 self_effect: None,
@@ -7406,6 +7471,20 @@ pub struct EquippedInHands {
     pub off_hand_shield: bool,
 }
 
+#[derive(Debug, Clone)]
+pub struct ChanneledAbility {
+    pub use_ability: UseAbility,
+    pub countdown: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct UseAbility {
+    pub ability: &'static Ability,
+    pub enhancements: Vec<&'static AbilityEnhancement>,
+    pub target: ActionTarget,
+    pub equipment_index_to_consume: Option<usize>,
+}
+
 #[derive(Clone)]
 pub struct Character {
     id: Cell<Option<CharacterId>>,
@@ -7461,6 +7540,8 @@ pub struct Character {
     recently_received_damage_types: RefCell<HashSet<DamageType>>,
     recently_exited_stances: RefCell<Vec<Stance>>,
     deferred_effects: RefCell<Vec<(Cow<'static, str>, ApplyEffect)>>,
+
+    pub channeled_ability: RefCell<Option<ChanneledAbility>>,
 
     pub facing: Cell<CharacterFacing>,
     push_vector: Cell<Option<PushVector>>,
@@ -7554,11 +7635,37 @@ impl Character {
             recently_received_damage_types: Default::default(),
             recently_exited_stances: Default::default(),
             deferred_effects: Default::default(),
+            channeled_ability: Default::default(),
             facing: Cell::new(CharacterFacing::West),
             push_vector: Cell::new(None),
             has_escaped_from_battle: Cell::new(false),
             cheat_ignore_costs: Cell::new(false),
         }
+    }
+
+    fn maybe_set_ability_cooldown(&self, ability: &Ability) {
+        let mut abilities_on_cd = self.abilities_on_cooldown.borrow_mut();
+        assert!(!abilities_on_cd.contains(&ability.id));
+        if ability.once_per_turn {
+            println!("Setting on cooldown: {:?}", ability.id);
+            abilities_on_cd.insert(ability.id);
+        }
+    }
+
+    pub fn is_channeling_ability(&self) -> bool {
+        self.channeled_ability.borrow().is_some()
+    }
+
+    fn take_ready_channeled(&self) -> Option<UseAbility> {
+        if let Some(channeled) = self.channeled_ability.take() {
+            if channeled.countdown == 0 {
+                return Some(channeled.use_ability);
+            } else {
+                // Not ready yet => put it back
+                *self.channeled_ability.borrow_mut() = Some(channeled);
+            }
+        }
+        None
     }
 
     pub fn equipped_in_hands(&self) -> EquippedInHands {
@@ -8441,6 +8548,10 @@ impl Character {
     }
 
     pub fn can_use_action(&self, action: BaseAction) -> bool {
+        if self.is_channeling_ability() {
+            return false;
+        }
+
         let ap = self.action_points.current() as i32;
         match action {
             BaseAction::Attack(attack) => {
@@ -8480,6 +8591,10 @@ impl Character {
     }
 
     pub fn can_use_ability(&self, ability: &Ability) -> bool {
+        if self.is_channeling_ability() {
+            return false;
+        }
+
         if self.abilities_on_cooldown.borrow().contains(&ability.id) {
             return false;
         }

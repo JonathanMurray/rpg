@@ -523,8 +523,7 @@ pub struct GameGrid {
     prev_hovered_character: Option<CharacterId>,
     hovered_character_portrait: Option<CharacterId>,
     prev_inspect_target: Option<CharacterId>,
-    enemys_target: Option<CharacterId>,
-
+    //enemys_target: Option<CharacterId>,
     sound_player: SoundPlayer,
 
     movement_path_time_before_draw: f64,
@@ -576,7 +575,7 @@ impl GameGrid {
             prev_hovered_character: None,
             hovered_character_portrait: None,
             prev_inspect_target: None,
-            enemys_target: None,
+            //enemys_target: None,
             action_usability_problem: None,
             zoom_index,
             rect_w,
@@ -1128,8 +1127,7 @@ impl GameGrid {
                 delay,
                 CharacterAnimationKind::OverrideAnticipation(CharacterActionAnticipation {
                     kind: ability_anticipation(ability, true),
-                    // TODO facing toward target
-                    facing: None,
+                    facing: destination.map(|dst| (actor_pos, dst)),
                 }),
             ));
 
@@ -3950,9 +3948,11 @@ impl GameGrid {
             outcome.hovered_move_path_cost = Some(0);
         }
 
+        /*
         if !(matches!(ui_state, UiState::ReactingToOngoingAttack { .. })) {
             self.enemys_target = None;
         }
+         */
 
         let pressed_left_mouse = is_mouse_button_pressed(MouseButton::Left);
 
@@ -4932,6 +4932,7 @@ impl GameGrid {
             ActionTarget::None => {}
         }
 
+        /*
         if let Some(target) = self.enemys_target {
             let target_pos = self.characters[&target].pos();
             self.draw_target_crosshair(
@@ -4943,6 +4944,7 @@ impl GameGrid {
                 true,
             );
         }
+         */
 
         for char in self.characters.values() {
             if char.id() == self.active_character_id
@@ -5004,6 +5006,23 @@ impl GameGrid {
         mouse_grid_pos: Position,
     ) -> Option<CharacterActionAnticipation> {
         let ch_id = character.id();
+
+        if let Some(channeled) = character.channeled_ability.borrow().as_ref() {
+            let dst = match &channeled.use_ability.target {
+                ActionTarget::Character(target_ch, _movement) => self
+                    .characters
+                    .get(&target_ch)
+                    .map(|target_ch| target_ch.pos()),
+                ActionTarget::Position(pos) => Some(*pos),
+                ActionTarget::Line(target_line) => Some(target_line.destination),
+                ActionTarget::Projectile(target_line) => Some(target_line.destination),
+                ActionTarget::None => None,
+            };
+            return Some(CharacterActionAnticipation {
+                kind: ability_anticipation(channeled.use_ability.ability, true),
+                facing: dst.map(|dst| (character.pos(), dst)),
+            });
+        }
 
         let attack_anticipation =
             |character: &Character, facing: Option<(Position, Position)>, aiming: bool| {

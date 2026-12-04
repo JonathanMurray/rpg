@@ -18,7 +18,7 @@ use crate::{
     init_fight_map::GameInitState,
     pathfind::{Elevation, Surface, SurfaceBrushSize, TerrainType, CELLS_PER_ENTITY},
     sounds::SoundPlayer,
-    util::{COL_GREEN_3, COL_RED, COL_RED_BRIGHT},
+    util::{oscillate_loop, COL_GREEN_3, COL_RED, COL_RED_BRIGHT},
 };
 
 #[derive(Clone)]
@@ -254,6 +254,8 @@ pub enum StatusId {
     Hastened,
     Agony,
     Arrow,
+    Hourglass,
+    Cogwheel,
     Inspired,
     CriticalCharge,
     ReaperApCooldown,
@@ -1744,11 +1746,20 @@ pub fn draw_status_icon(status: StatusId, x: f32, y: f32, dest_size: Option<(f32
         StatusId::NaturesBlessing => (5, 4),
         StatusId::Arrow => (0, 5),
         StatusId::Agony => (1, 5),
+        StatusId::Hourglass => (2, 5),
+        StatusId::Cogwheel => (3, 5),
     };
     let icon_w = 10.0;
     let dest_size = dest_size
         .map(|s| s.into())
         .unwrap_or((icon_w, icon_w).into());
+
+    let rotation = if matches!(status, StatusId::Cogwheel) {
+        oscillate_loop(4.0, 0.0, PI * 2.0)
+    } else {
+        0.0
+    };
+
     draw_texture_ex(
         texture,
         x,
@@ -1762,6 +1773,7 @@ pub fn draw_status_icon(status: StatusId, x: f32, y: f32, dest_size: Option<(f32
                 icon_w,
                 icon_w,
             )),
+            rotation,
             ..Default::default()
         },
     );
