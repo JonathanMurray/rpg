@@ -24,8 +24,8 @@ use crate::{
         NATURES_BLESSING, NECROTIC_BAND, OLD_FIREBALL, PENETRATING_ARROWS, RAPIER, RUBY, SAPHIRE,
         SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD, SPEAR, SPIKE_SHIELD, SPIKE_TRAP,
         STAFF, STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH,
-        TEST_CHANNEL_NO_TARGET, TEST_CHANNEL_WITH_TARGET, TOXIC_GRENADE, WAR_AXE, WAR_HAMMER,
-        ZERO_BOW, ZERO_SWORD,
+        TEST_CHANNEL_NO_TARGET, TEST_CHANNEL_WITH_TARGET, TEST_EARTHQUAKE, TOXIC_GRENADE, WAR_AXE,
+        WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
     },
     grid::{ControlPoint, GameGrid},
     pathfind::{Elevation, Occupation, PathfindGrid, Surface},
@@ -723,7 +723,7 @@ fn make_test_mage(party: &Rc<Party>) -> Character {
     clara.armor_piece.set(Some(SHIRT));
     clara.learn_passive(PassiveSkill::CriticalCharge);
     clara.learn_ability(&OLD_FIREBALL);
-    clara.learn_ability(&SHACKLED_MIND);
+    clara.learn_ability(&TEST_EARTHQUAKE);
     clara.learn_ability_enhancement(&SHACKLED_MIND_EXPOSE);
     clara.learn_ability(&ICE_BOLT);
     clara.learn_ability_enhancement(&INFLICT_WOUNDS_NECROTIC_INFLUENCE);

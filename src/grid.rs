@@ -53,9 +53,9 @@ use crate::{
         AbilityEnhancement, AbilityId, AbilityReach, AbilityTarget, AbilityVisualReaction,
         ActionReach, ActionTarget, AppliedEffect, ApplyCondition, ApplyEffect, AreaShape,
         AttackAction, AttackEnhancement, AttackEnhancementOnHitEffect, AudioVisuals, BaseAction,
-        Character, CharacterFacing, CircleEffect, ConcreteCircle, Condition, Goodness, HitType,
-        Knockback, MovementType, PlayerId, Position, PushVector, SpellTravelAnimation,
-        SpriteVariant, TargetAcquisition, TargetPoint, TargetPrediction,
+        Character, CharacterFacing, CircleEffect, ConcreteCircle, Condition, FlipbookWithDuration,
+        Goodness, HitType, Knockback, MovementType, PlayerId, Position, PushVector,
+        SpellTravelAnimation, SpriteVariant, TargetAcquisition, TargetPoint, TargetPrediction,
         MOVE_DISTANCE_PER_RESOURCE,
     },
     drawing::{
@@ -2212,12 +2212,14 @@ impl GameGrid {
         }
 
         if let Some(ability) = ability {
-            if let Some((effect_id, duration)) = ability.audio_visuals.circle_center_target_effect {
+            if let Some(FlipbookWithDuration { id, duration }) =
+                ability.audio_visuals.circle_center_target_effect
+            {
                 self.animate_flipbook_at_pos(
                     // Chest height
                     (circle.center.0 as f32 + 0.5, circle.center.1 as f32 - 0.5),
                     duration,
-                    effect_id,
+                    id,
                 );
             }
         }
@@ -2249,8 +2251,8 @@ impl GameGrid {
         audio_visuals: &AudioVisuals,
         start_time: f32,
     ) {
-        if let Some((flipbook_id, duration)) = audio_visuals.character_target_effect {
-            self.animate_flipbook_at_char(target_id, duration, flipbook_id);
+        if let Some(FlipbookWithDuration { id, duration }) = audio_visuals.character_target_effect {
+            self.animate_flipbook_at_char(target_id, duration, id);
         }
 
         if let Some(color) = audio_visuals.target_magic_sparks {

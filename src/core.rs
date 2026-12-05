@@ -6434,10 +6434,22 @@ pub struct AudioVisuals {
     pub speech: &'static str,
     pub initiate_sound: Option<SoundId>,
     pub resolve_sound: Option<SoundId>,
-    pub character_target_effect: Option<(FlipbookId, f32)>,
-    pub circle_center_target_effect: Option<(FlipbookId, f32)>,
+    pub character_target_effect: Option<FlipbookWithDuration>,
+    pub circle_center_target_effect: Option<FlipbookWithDuration>,
     pub target_magic_sparks: Option<Color>,
     pub target_reaction: AbilityVisualReaction,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct FlipbookWithDuration {
+    pub id: FlipbookId,
+    pub duration: f32,
+}
+
+impl FlipbookWithDuration {
+    pub const fn new(id: FlipbookId, duration: f32) -> Self {
+        Self { id, duration }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -6679,6 +6691,7 @@ pub enum AbilityId {
     LightningBolt,
     SearingLight,
     Execute,
+    Earthquake,
 
     Arrow,
     Grenade,

@@ -21,10 +21,11 @@ use crate::{
         AttackAttribute, AttackEnhancement, AttackEnhancementEffect, AttackEnhancementOnHitEffect,
         AttackHitEffect, AudioVisuals, CircleEffect, Circumstance, Condition, Consumable,
         DamageRange, DamageSource, DamageType, DefenseType, EnvironmentEffect, EquipEffect,
-        EquipmentRequirement, Fraction, HandType, OnAttackedReaction, OnAttackedReactionEffect,
-        OnAttackedReactionId, OnAttackedReactionTarget, OnHitReaction, OnHitReactionEffect, Range,
-        RollInstruction, Shield, SpellEnhancementEffect, SpellTargetEffect, SpellTravelAnimation,
-        Stance, TargetAcquisition, Trinket, Weapon, WeaponGrip, WeaponRange, WeaponType,
+        EquipmentRequirement, FlipbookWithDuration, Fraction, HandType, OnAttackedReaction,
+        OnAttackedReactionEffect, OnAttackedReactionId, OnAttackedReactionTarget, OnHitReaction,
+        OnHitReactionEffect, Range, RollInstruction, Shield, SpellEnhancementEffect,
+        SpellTargetEffect, SpellTravelAnimation, Stance, TargetAcquisition, Trinket, Weapon,
+        WeaponGrip, WeaponRange, WeaponType,
     },
     grid::ParticleShape::{self, Circle},
     pathfind::Surface,
@@ -720,7 +721,7 @@ const fn arrow_ability(
             initiate_sound: Some(SoundId::ShootArrow),
             resolve_sound: Some(SoundId::HitArrow),
             // TODO should depend on which arrow
-            character_target_effect: Some((FlipbookId::FireBomb, 0.5)),
+            character_target_effect: Some(FlipbookWithDuration::new(FlipbookId::FireBomb, 0.5)),
             charge_fx: Some(AbilityChargeFx {
                 particle_shape: ParticleShape::Rect,
             }),
@@ -907,7 +908,7 @@ const fn grenade_ability(
             initiate_sound: Some(SoundId::ThrowGrenade),
             resolve_sound: Some(SoundId::BottleSplash),
             // TODO should depend on which grenade
-            character_target_effect: Some((FlipbookId::FireBomb, 0.5)),
+            character_target_effect: Some(FlipbookWithDuration::new(FlipbookId::FireBomb, 0.5)),
             charge_fx: Some(AbilityChargeFx {
                 particle_shape: ParticleShape::Circle,
             }),
@@ -1663,7 +1664,7 @@ pub const BRACE: Ability = Ability {
             particle_shape: ParticleShape::Circle,
         }),
         // TODO
-        character_target_effect: Some((FlipbookId::Bonk, 0.3)),
+        character_target_effect: Some(FlipbookWithDuration::new(FlipbookId::Bonk, 0.3)),
         ..AudioVisuals::default()
     },
     ..Ability::default()
@@ -1786,7 +1787,7 @@ pub const SHACKLED_MIND: Ability = Ability {
         animation: AbilityAnimation::CastSpell(SpellTravelAnimation::Beam(BeamFxId::Chains)),
         initiate_sound: Some(SoundId::ShootSpell),
         resolve_sound: Some(SoundId::Debuff),
-        character_target_effect: Some((FlipbookId::PurpleMagic, 0.25)),
+        character_target_effect: Some(FlipbookWithDuration::new(FlipbookId::PurpleMagic, 0.25)),
         charge_fx: Some(AbilityChargeFx {
             particle_shape: ParticleShape::Rect,
         }),
@@ -1957,7 +1958,7 @@ pub const DRAUG_HAUNT: Ability = Ability {
         initiate_sound: Some(SoundId::ShootSpell),
         resolve_sound: Some(SoundId::Debuff),
         target_reaction: AbilityVisualReaction::Dislike,
-        character_target_effect: Some((FlipbookId::PurpleMagic, 0.5)),
+        character_target_effect: Some(FlipbookWithDuration::new(FlipbookId::PurpleMagic, 0.5)),
         ..AudioVisuals::default()
     },
     ..Ability::default()
@@ -1996,7 +1997,7 @@ pub const DRAUG_CLAW: Ability = Ability {
         animation: AbilityAnimation::MeleeWeaponAttack,
         initiate_sound: Some(SoundId::ShootSpell),
         resolve_sound: Some(SoundId::Debuff),
-        character_target_effect: Some((FlipbookId::Claws, 0.5)),
+        character_target_effect: Some(FlipbookWithDuration::new(FlipbookId::Claws, 0.5)),
         ..AudioVisuals::default()
     },
     ..Ability::default()
@@ -2208,7 +2209,7 @@ pub const NATURES_BLESSING: Ability = Ability {
             trailing_particles: Some(FlipbookId::ShrinkingBlackCloud),
         }),
         target_magic_sparks: Some(WHITE),
-        character_target_effect: Some((FlipbookId::Raven, 0.5)),
+        character_target_effect: Some(FlipbookWithDuration::new(FlipbookId::Raven, 0.5)),
         resolve_sound: Some(SoundId::Heal),
         target_reaction: AbilityVisualReaction::Enjoy,
         ..AudioVisuals::default()
@@ -2437,7 +2438,53 @@ pub const TEST_CHANNEL_WITH_TARGET: Ability = Ability {
         charge_fx: Some(AbilityChargeFx {
             particle_shape: ParticleShape::Circle,
         }),
-        circle_center_target_effect: Some((FlipbookId::Poof, 0.5)),
+        circle_center_target_effect: Some(FlipbookWithDuration::new(FlipbookId::Poof, 0.5)),
+        ..AudioVisuals::default()
+    },
+    ..Ability::default()
+};
+
+pub const TEST_EARTHQUAKE: Ability = Ability {
+    id: AbilityId::Earthquake,
+    name: "EQ test",
+    description: formatc!("testing."),
+    icon: IconId::Undefined,
+    action_point_cost: 0,
+    mana_cost: 0,
+    roll: Some(RollInstruction::spell()),
+    target: AbilityTarget::PositionCircle {
+        range: Range::f32(12.5),
+        circle_effect: CircleEffect {
+            radius: Range::f32(3.5),
+            area_effect: AreaEffect {
+                acquisition: TargetAcquisition::Any,
+                target_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
+                    defense_type: Some(DefenseType::Toughness),
+                    damage: Some(AbilityDamage::Dynamic(
+                        DamageRange::new(2, 3),
+                        DamageType::Regular,
+                    )),
+                    on_hit: &[],
+                    environment_effect: None,
+                }),
+                create_surface: None,
+            },
+        },
+    },
+    possible_enhancements: &[],
+
+    audio_visuals: AudioVisuals {
+        animation_color: BROWN,
+        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::Line {
+            impact_time_ratio: 1.0,
+        }),
+        initiate_sound: Some(SoundId::ShootSpell),
+        resolve_sound: Some(SoundId::FireballHit),
+        charge_fx: Some(AbilityChargeFx {
+            particle_shape: ParticleShape::Circle,
+        }),
+        target_reaction: AbilityVisualReaction::Dislike,
+        circle_center_target_effect: Some(FlipbookWithDuration::new(FlipbookId::Poof, 0.5)),
         ..AudioVisuals::default()
     },
     ..Ability::default()
@@ -2722,7 +2769,7 @@ pub const FIRE_BOLT: Ability = Ability {
         charge_fx: Some(AbilityChargeFx {
             particle_shape: ParticleShape::Circle,
         }),
-        circle_center_target_effect: Some((FlipbookId::Poof, 0.5)),
+        circle_center_target_effect: Some(FlipbookWithDuration::new(FlipbookId::Poof, 0.5)),
         ..AudioVisuals::default()
     },
     ..Ability::default()
@@ -2846,7 +2893,7 @@ pub const LIGHTNING_BOLT: Ability = Ability {
         charge_fx: Some(AbilityChargeFx {
             particle_shape: ParticleShape::Circle,
         }),
-        character_target_effect: Some((FlipbookId::Zap, 0.5)),
+        character_target_effect: Some(FlipbookWithDuration::new(FlipbookId::Zap, 0.5)),
         ..AudioVisuals::default()
     },
     ..Ability::default()
