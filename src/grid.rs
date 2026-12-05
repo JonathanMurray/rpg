@@ -78,6 +78,7 @@ use crate::{
         LiquidType, Sprite, SpriteHighlight, StatusId, TerrainId, TinyFontColor, WallOrientation,
         WaterOrientation, BIG_FONT, SIMPLE_FONT,
     },
+    shaders::SHADERS,
     sounds::{SoundId, SoundPlayer},
     util::{
         are_entities_within_melee, extend_to_range, line_visitor, oscillate, oscillate_loop,

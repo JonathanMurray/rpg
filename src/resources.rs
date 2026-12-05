@@ -970,16 +970,28 @@ pub fn draw_terrain(
 
     let cell_w = rect_w as f32 / 3.0;
 
-    draw_texture_ex(
-        texture,
-        (x - cell_w).floor(),
-        (y - cell_w).floor(),
-        WHITE,
-        params,
-    );
+    if terrain_id == TerrainId::FireSurfaceSingleCell {
+        SHADERS.draw_wobbling_texture(
+            texture,
+            ((x - cell_w).floor(), (y - cell_w).floor()),
+            params,
+        );
+    } else {
+        draw_texture_ex(
+            texture,
+            (x - cell_w).floor(),
+            (y - cell_w).floor(),
+            WHITE,
+            params,
+        );
+    }
 
+    // TODO: Shaders should be drawn after all the terrain, so that one tile doesn't  another tile's shader effect
     if terrain_id == TerrainId::Torch {
-        let center_pos = (screen_pos.0 + (rect_w as f32) / 6.0, screen_pos.1);
+        let center_pos = (x + (rect_w as f32) / 6.0, y);
+        SHADERS.draw_torchlight(center_pos, rect_w as f32);
+    } else if terrain_id == TerrainId::Lantern {
+        let center_pos = (x + (rect_w as f32) / 6.0, y + (rect_w as f32) / 6.0);
         SHADERS.draw_torchlight(center_pos, rect_w as f32);
     }
 }

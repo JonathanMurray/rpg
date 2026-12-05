@@ -14,6 +14,8 @@ use macroquad::{
 };
 
 use crate::core::{GameEvent, Position, PreparedAttackRoll};
+use crate::game_ui::draw_rectangle_lines2;
+use crate::shaders::SHADERS;
 
 use super::bot::bot_choose_action;
 use super::bot::{bot_choose_attack_reaction, bot_choose_hit_reaction};
@@ -371,6 +373,12 @@ impl _GameUserInterfaceConnection {
                 );
                 player_choice = Some(choice);
             }
+
+            // TODO
+            let pos = (600.0, 500.0);
+            let (w, h) = (300.0, 350.0);
+            SHADERS.draw_global_wobble(pos, (w, h));
+            draw_rectangle_lines2(pos.0, pos.1, w, h, 5.0, MAGENTA);
 
             if get_keys_pressed().contains(&KeyCode::D) {
                 DEBUG.fetch_not(Ordering::SeqCst);
