@@ -18,7 +18,15 @@
     "(13, 13)": "High",
     "(19, 16)": "Wall",
     "(19, 19)": "Wall",
-    "(19, 22)": "Wall"
+    "(19, 22)": "Wall",
+    "(28, 16)": "Wall",
+    "(31, 16)": "Wall",
+    "(34, 16)": "Wall",
+    "(37, 16)": "Wall",
+    "(37, 13)": "Wall",
+    "(34, 13)": "Wall",
+    "(31, 13)": "Wall",
+    "(28, 13)": "Wall"
   },
   "terrain_objects": {},
   "background": {
@@ -298,7 +306,9 @@
     "(43, 16)": "Floor9",
     "(40, 16)": "Floor9"
   },
-  "decorations": {},
+  "decorations": {
+    "(31, 16)": "Torch"
+  },
   "surfaces": {
     "(10, 28)": {
       "NewWater": [

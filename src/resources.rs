@@ -4,7 +4,7 @@ use macroquad::{
     color::{BLACK, MAGENTA, RED, WHITE},
     math::{Rect, Vec2},
     miniquad::StencilFaceState,
-    shapes::draw_circle,
+    shapes::{draw_circle, draw_rectangle},
     text::{load_ttf_font, Font},
     texture::{draw_texture_ex, load_texture, DrawTextureParams, FilterMode, Image, Texture2D},
     time::get_time,
@@ -17,6 +17,7 @@ use crate::{
     game_ui_connection::GameUserInterfaceConnection,
     init_fight_map::GameInitState,
     pathfind::{Elevation, Surface, SurfaceBrushSize, TerrainType, CELLS_PER_ENTITY},
+    shaders::SHADERS,
     sounds::SoundPlayer,
     util::{oscillate_loop, COL_GREEN_3, COL_RED, COL_RED_BRIGHT},
 };
@@ -976,6 +977,11 @@ pub fn draw_terrain(
         WHITE,
         params,
     );
+
+    if terrain_id == TerrainId::Torch {
+        let center_pos = (screen_pos.0 + (rect_w as f32) / 6.0, screen_pos.1);
+        SHADERS.draw_torchlight(center_pos, rect_w as f32);
+    }
 }
 
 pub fn terrain_atlas_area(terrain_id: TerrainId, screen_pos: (f32, f32)) -> (f32, Rect) {

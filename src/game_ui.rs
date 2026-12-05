@@ -10,10 +10,8 @@ use macroquad::{
     input::{
         is_key_down, is_key_pressed, is_mouse_button_pressed, mouse_position, KeyCode, MouseButton,
     },
-    math::Rect,
-    shapes::{draw_line, draw_rectangle},
-    text::Font,
-    texture::draw_texture,
+    math::{vec2, Rect},
+    texture::{draw_texture, draw_texture_ex, render_target, DrawTextureParams},
     window::{screen_height, screen_width},
 };
 
@@ -59,6 +57,7 @@ use crate::{
         FlipbookId, GameResources, StatusId, TerrainId, BIG_FONT, SIMPLE_FONT, UI_BG_TEXTURE,
     },
     settings::build_settings,
+    shaders::{Shaders, SHADERS},
     sounds::{
         SoundId::{self, React},
         SoundPlayer,

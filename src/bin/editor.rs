@@ -3,16 +3,20 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
 
-use macroquad::color::{Color, BLACK, LIGHTGRAY, RED, WHITE, YELLOW};
+use macroquad::color::{Color, BLACK, LIGHTGRAY, MAGENTA, RED, WHITE, YELLOW};
 use macroquad::input::{
     is_key_down, is_key_pressed, is_mouse_button_down, is_mouse_button_pressed, mouse_position,
     KeyCode, MouseButton,
 };
-use macroquad::math::Rect;
+use macroquad::math::{vec2, Rect};
 use macroquad::miniquad::window::screen_size;
+use macroquad::miniquad::{
+    BlendFactor, BlendState, BlendValue, Equation, PipelineParams, ShaderSource, UniformDesc,
+    UniformType,
+};
 use macroquad::shapes::draw_rectangle;
 use macroquad::text::{draw_text, draw_text_ex, measure_text, Font, TextParams};
-use macroquad::texture::{draw_texture_ex, DrawTextureParams, Texture2D};
+use macroquad::texture::{draw_texture_ex, render_target, DrawTextureParams, Texture2D};
 use macroquad::window::{next_frame, request_new_screen_size, screen_height, set_fullscreen};
 use macroquad::window::{screen_width, Conf};
 
@@ -35,6 +39,7 @@ use rpg::resources::{
     load_and_init_static_resources, terrain_atlas_area, LiquidType, Sprite, TerrainId,
     WaterOrientation,
 };
+use rpg::shaders::{Shaders, SHADERS};
 use rpg::sounds::SoundPlayer;
 
 use clap::Parser;

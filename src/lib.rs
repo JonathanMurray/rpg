@@ -24,6 +24,7 @@ pub mod pathfind;
 pub mod resources;
 pub mod rest_scene;
 mod settings;
+pub mod shaders;
 pub mod shop_scene;
 pub mod skill_tree;
 pub mod sounds;
