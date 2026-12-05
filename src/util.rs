@@ -17,6 +17,11 @@ pub fn screen_size() -> (f32, f32) {
     (screen_width(), screen_height())
 }
 
+// TODO: Change Position into a struct, and add helper functions for it?
+pub fn pos_add(a: Position, b: Position) -> Position {
+    (a.0 + b.0, a.1 + b.1)
+}
+
 pub fn adjacent_cells((x, y): Position) -> Vec<Position> {
     vec![
         (x, y - 1),

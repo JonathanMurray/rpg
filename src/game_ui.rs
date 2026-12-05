@@ -2339,7 +2339,7 @@ impl UserInterface {
         } else {
             if let Some(o) = &area_outcome {
                 let num_targets = o.targets.len();
-                let suffix = if num_targets > 1 { "s" } else { "" };
+                let suffix = if num_targets == 1 { "" } else { "s" };
                 line.push_str(&format!(" |<faded>({} target{})|", num_targets, suffix));
             }
             self.log.add(line, LogStyle::Regular);

@@ -8756,6 +8756,10 @@ impl Character {
     }
 
     pub fn can_use_opportunity_attack(&self, target: CharacterId) -> bool {
+        if self.is_channeling_ability() {
+            return false;
+        }
+
         if !self.has_passive(PassiveSkill::Vigilant) {
             if let Some(engaged_target) = self.engagement_target.get() {
                 if engaged_target != target {

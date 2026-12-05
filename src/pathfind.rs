@@ -1023,6 +1023,8 @@ impl PathfindGrid {
         let should_extend_to_range =
             matches!(kind, PointTargetKind::Line | PointTargetKind::Projectile);
 
+        let relative_target_pos = (target_pos.0 - from.0, target_pos.1 - from.1);
+
         let mut to = target_pos;
 
         if should_extend_to_range {
@@ -1087,7 +1089,7 @@ impl PathfindGrid {
         });
 
         TargetLine {
-            based_on_target_pos: target_pos,
+            based_on_relative_target_pos: relative_target_pos,
             line,
             destination: last_allowed.unwrap(),
             reached_full_range,
@@ -1107,9 +1109,9 @@ pub enum Collision {
 
 #[derive(Debug, Clone, PartialEq, Hash)]
 pub struct TargetLine {
-    // The position that was aimed at, when calculating the line. We record this, so that it can
+    // The position that was aimed at relative to the actor, when calculating the line. We record this, so that it can
     // be used to recalculate the line accurately, if needed.
-    pub based_on_target_pos: Position,
+    pub based_on_relative_target_pos: (i32, i32),
     // All the relevant positions; possibly including one obstructed cell beyond the destination
     pub line: Vec<Position>,
     // The last position in the line that wasn't obstructed

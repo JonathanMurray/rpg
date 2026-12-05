@@ -646,7 +646,7 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
         (2, 10),
     );
     test_fighter.set_weapon(HandType::MainHand, SWORD);
-    //test_fighter.set_shield(SMALL_SHIELD);
+    test_fighter.set_shield(SMALL_SHIELD);
     test_fighter.armor_piece.set(Some(LEATHER_ARMOR));
     // TODO: lunge attack, not working properly? Weird targetting and resulted in a
     // stackoverflow when trying to commit it

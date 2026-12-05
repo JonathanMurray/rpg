@@ -81,9 +81,9 @@ use crate::{
     sounds::{SoundId, SoundPlayer},
     util::{
         are_entities_within_melee, extend_to_range, line_visitor, oscillate, oscillate_loop,
-        oscillate_plateau, oscillate_square, plus_minus, pos_f32, rgb, COL_BLUE, COL_BRIGHT,
-        COL_ERROR, COL_GOLD, COL_GREEN_0, COL_GREEN_1, COL_GREEN_2, COL_GREEN_3, COL_LIGHT_BLUE,
-        COL_RED, COL_RED_BRIGHT, COL_RED_BRIGHTER, COL_TEXT_REGULAR,
+        oscillate_plateau, oscillate_square, plus_minus, pos_add, pos_f32, rgb, COL_BLUE,
+        COL_BRIGHT, COL_ERROR, COL_GOLD, COL_GREEN_0, COL_GREEN_1, COL_GREEN_2, COL_GREEN_3,
+        COL_LIGHT_BLUE, COL_RED, COL_RED_BRIGHT, COL_RED_BRIGHTER, COL_TEXT_REGULAR,
     },
 };
 use crate::{
@@ -4008,6 +4008,8 @@ impl GameGrid {
             MouseState::RequiresPointTarget { kind, range } => {
                 let can_use_mouse_pos = receptive_to_input;
 
+                let actor = &self.characters[&self.active_character_id];
+
                 match kind {
                     PointTargetKind::PositionCircle => {}
                     PointTargetKind::Line => {
@@ -4017,10 +4019,11 @@ impl GameGrid {
                                     "Recalculating target line; range changed from {:?} to {:?}",
                                     tl.based_on_range, range
                                 );
+
                                 tl = self.pathfind_grid.calculate_target_line(
                                     range,
-                                    &self.characters[&self.active_character_id],
-                                    tl.based_on_target_pos,
+                                    actor,
+                                    pos_add(actor.pos(), tl.based_on_relative_target_pos),
                                     kind,
                                 );
                                 ui_state.set_target(ActionTarget::Line(tl.clone()));
@@ -4032,7 +4035,7 @@ impl GameGrid {
                         } else if can_use_mouse_pos {
                             let tl = self.pathfind_grid.calculate_target_line(
                                 range,
-                                &self.characters[&self.active_character_id],
+                                actor,
                                 mouse_grid_pos,
                                 kind,
                             );
@@ -4050,8 +4053,8 @@ impl GameGrid {
                                 );
                                 tl = self.pathfind_grid.calculate_target_line(
                                     range,
-                                    &self.characters[&self.active_character_id],
-                                    tl.based_on_target_pos,
+                                    actor,
+                                    pos_add(actor.pos(), tl.based_on_relative_target_pos),
                                     PointTargetKind::Projectile,
                                 );
                                 ui_state.set_target(ActionTarget::Projectile(tl.clone()));
@@ -4063,7 +4066,7 @@ impl GameGrid {
                         } else if can_use_mouse_pos {
                             let tl = self.pathfind_grid.calculate_target_line(
                                 range,
-                                &self.characters[&self.active_character_id],
+                                actor,
                                 mouse_grid_pos,
                                 PointTargetKind::Projectile,
                             );
@@ -5009,7 +5012,7 @@ impl GameGrid {
                             *target_line = self.pathfind_grid.calculate_target_line(
                                 target_line.based_on_range,
                                 char,
-                                target_line.based_on_target_pos,
+                                pos_add(char.pos(), target_line.based_on_relative_target_pos),
                                 PointTargetKind::Projectile,
                             );
                         }
