@@ -692,17 +692,24 @@ impl CoreGame {
     }
 
     async fn perform_action(&mut self, action: Action) -> Result<ActionOutcome, DebugEvent> {
+        let actor = self.characters.get_rc(self.active_character_id);
+        assert!(
+            self.active_character().can_use_action(action.base_action()),
+            "{:?} cannot use {:?}",
+            actor,
+            action
+        );
+
         match action {
             Action::Attack {
                 hand,
                 enhancements,
                 target,
             } => {
-                let attacker = self.characters.get_rc(self.active_character_id);
                 let defender = self.characters.get_rc(target);
 
                 assert!(
-                    attacker
+                    actor
                         .reaches_with_attack(
                             hand,
                             defender.position.get(),
@@ -712,30 +719,29 @@ impl CoreGame {
                         != ActionReach::No
                 );
 
-                let mut action_point_cost = attacker.attack_action_point_cost(hand) as i32;
+                let mut action_point_cost = actor.attack_action_point_cost(hand) as i32;
 
                 for enhancement in &enhancements {
                     action_point_cost += enhancement.action_point_cost as i32;
                     action_point_cost -= enhancement.effect.action_point_discount as i32;
-                    attacker.spend_stamina(enhancement.stamina_cost);
-                    attacker.spend_mana(enhancement.mana_cost);
-                    attacker.on_mana_changed();
+                    actor.spend_stamina(enhancement.stamina_cost);
+                    actor.spend_mana(enhancement.mana_cost);
+                    actor.on_mana_changed();
                 }
 
-                self.perform_spend_ap(attacker, action_point_cost as u32)
-                    .await;
+                self.perform_spend_ap(actor, action_point_cost as u32).await;
 
-                let is_within_melee = within_melee(attacker.pos(), defender.pos());
+                let is_within_melee = within_melee(actor.pos(), defender.pos());
 
                 // Opportunity attack vs ranged attacker
                 if !is_within_melee {
                     for other_char in self.characters.iter() {
                         let unfriendly =
-                            other_char.player_controlled() != attacker.player_controlled();
+                            other_char.player_controlled() != actor.player_controlled();
                         if unfriendly
-                            && within_melee(attacker.pos(), other_char.pos())
+                            && within_melee(actor.pos(), other_char.pos())
                             && target != other_char.id()
-                            && other_char.can_use_opportunity_attack(attacker.id())
+                            && other_char.can_use_opportunity_attack(actor.id())
                         {
                             let reactor = other_char;
                             let chooses_to_use_opportunity_attack = self
@@ -743,7 +749,7 @@ impl CoreGame {
                                 .choose_opportunity_attack_against_other_attacker(
                                     self,
                                     reactor.id(),
-                                    attacker.id(),
+                                    actor.id(),
                                     target,
                                 )
                                 .await?;
@@ -752,19 +758,19 @@ impl CoreGame {
 
                             if chooses_to_use_opportunity_attack {
                                 // Opportunity attack vs ranged attacker
-                                self.perform_opportunity_attack(reactor, attacker).await;
+                                self.perform_opportunity_attack(reactor, actor).await;
                             }
                         }
                     }
                 }
 
-                if attacker.is_dead() {
+                if actor.is_dead() {
                     Ok(ActionOutcome::Default)
                 } else {
                     let enhancements: Vec<NamedAttackEffect> =
                         enhancements.iter().map(|e| e.named_effect()).collect();
 
-                    attacker.set_facing_toward(defender.pos());
+                    actor.set_facing_toward(defender.pos());
 
                     self.ui_handle_event(GameEvent::AttackWasInitiated {
                         actor: self.active_character_id,
@@ -773,7 +779,7 @@ impl CoreGame {
                     .await;
 
                     let prepared_roll = roll_for_attack(
-                        attacker,
+                        actor,
                         defender,
                         &enhancements,
                         0,
@@ -785,7 +791,7 @@ impl CoreGame {
 
                     let will_miss = predict_attack(
                         &self.characters,
-                        attacker,
+                        actor,
                         hand,
                         &enhancements,
                         defender,
@@ -852,11 +858,11 @@ impl CoreGame {
 
                         if let Some((reactor, reaction)) = reaction {
                             let reactor = self.characters.get(reactor);
-                            reactor.set_facing_toward(attacker.pos());
+                            reactor.set_facing_toward(actor.pos());
                             let with_shield = reaction.used_hand == Some(HandType::OffHand);
                             self.ui_handle_event(GameEvent::CharacterReactedToAttacked {
                                 reactor: reactor.id(),
-                                attacker_pos: attacker.pos(),
+                                attacker_pos: actor.pos(),
                                 with_shield,
                             })
                             .await;
@@ -870,7 +876,7 @@ impl CoreGame {
 
                     // Regular attack action
                     let event = Self::perform_attack(
-                        attacker,
+                        actor,
                         hand,
                         &enhancements,
                         defender,
@@ -884,7 +890,7 @@ impl CoreGame {
                     self.handle_ui_on_non_ability_attack(event.clone()).await;
 
                     if event.outcome.hit_type == HitType::Miss
-                        && attacker.has_equipped_melee_weapon()
+                        && actor.has_equipped_melee_weapon()
                         && defender.has_condition(&Condition::StanceWind)
                     {
                         let chooses_to_use_opportunity_attack = self
@@ -892,21 +898,21 @@ impl CoreGame {
                             .choose_opportunity_attack_against_other_attacker(
                                 self,
                                 defender.id(),
-                                attacker.id(),
+                                actor.id(),
                                 defender.id(),
                             )
                             .await?;
 
                         if chooses_to_use_opportunity_attack {
                             // Opportunity attack vs miss (Wind stance)
-                            self.perform_opportunity_attack(defender, attacker).await;
+                            self.perform_opportunity_attack(defender, actor).await;
                         }
                     }
 
-                    if attacker.has_condition(&Condition::StanceAcrobat) {
+                    if actor.has_condition(&Condition::StanceAcrobat) {
                         self.perform_apply_effect(
                             ApplyEffect::GainMovement(STANCE_ACROBAT_MOVE_AMOUNT),
-                            attacker,
+                            actor,
                             "Acrobat stance",
                         )
                         .await;
@@ -921,8 +927,6 @@ impl CoreGame {
             }
 
             Action::UseAbility(use_ability) => {
-                let actor = self.characters.get_rc(self.active_character_id);
-
                 let use_ability_now;
 
                 if use_ability.ability.channel_one_turn_before_cast {
@@ -1036,15 +1040,13 @@ impl CoreGame {
                 positions,
                 total_distance,
             } => {
-                let character = self.active_character();
+                self.perform_spend_ap(actor, extra_cost).await;
 
-                self.perform_spend_ap(character, extra_cost).await;
-
-                let paid_distance = extra_cost as f32 * character.move_distance_per_resource();
+                let paid_distance = extra_cost as f32 * actor.move_distance_per_resource();
                 if total_distance > paid_distance {
-                    character.spend_movement(total_distance - paid_distance);
+                    actor.spend_movement(total_distance - paid_distance);
                 } else if total_distance < paid_distance {
-                    character.gain_movement(paid_distance - total_distance);
+                    actor.gain_movement(paid_distance - total_distance);
                 }
 
                 self.ui_handle_event(GameEvent::MovementWasInitiated {
@@ -1059,13 +1061,12 @@ impl CoreGame {
             }
 
             Action::ChangeEquipment { from, to } => {
-                let character = self.active_character();
-                if character.enabled_quick_actions.get() {
-                    character.spend_stamina(1);
+                if actor.enabled_quick_actions.get() {
+                    actor.spend_stamina(1);
                 } else {
-                    self.perform_spend_ap(character, 1).await;
+                    self.perform_spend_ap(actor, 1).await;
                 }
-                character.swap_equipment_slots(from, to);
+                actor.swap_equipment_slots(from, to);
                 self.ui_handle_event(GameEvent::CharacterChangedEquipment)
                     .await;
                 Ok(ActionOutcome::Default)
@@ -7561,10 +7562,14 @@ pub struct Character {
     pub cheat_ignore_costs: Cell<bool>,
 }
 
-impl core::fmt::Debug for Character {
+impl fmt::Debug for Character {
     fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
         f.debug_struct("Character")
             .field("name", &self.name)
+            .field("ap", &self.action_points.current.get())
+            .field("sta", &self.stamina.current.get())
+            .field("mana", &self.mana.current.get())
+            .field("channeling", &self.channeled_ability.borrow().is_some())
             .finish()
     }
 }

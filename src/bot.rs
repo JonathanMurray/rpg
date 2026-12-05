@@ -356,6 +356,11 @@ pub fn bot_choose_action(game: &CoreGame) -> Option<Action> {
 
     dbg!("BOT CHOOSING ACTION ...");
 
+    if character.is_channeling_ability() {
+        println!("Bot is channeling ability and cannot do more this turn.");
+        return None;
+    }
+
     let result = match character.kind.unwrap_bot_behaviour() {
         BotBehaviour::Huldra(huldra) => huldra.run(game),
         BotBehaviour::Fighter(fighter) => pursue_goal(game, fighter.get_goal(game)),
