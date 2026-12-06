@@ -5,7 +5,7 @@ use indexmap::{IndexMap, IndexSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    bot::{BotBehaviour, FighterBehaviour},
+    bot::{BotAction, BotBehaviour, FighterBehaviour, MageBehaviour},
     core::{
         Ability, ArrowStack, Attributes, Bot, Character, CharacterId, CharacterKind, Condition,
         EquipmentEntry, EquipmentSlotRole::MainHand, HandType, Party, PassiveSkill, PlayerId,
@@ -16,16 +16,16 @@ use crate::{
         BAD_DAGGER, BAD_RAPIER, BAD_SMALL_SHIELD, BAD_SWORD, BAD_WAR_HAMMER, BATTLEMAGE_SIGIL,
         BOSS_AXE, BRACE, CHAIN_MAIL, CHANGE_STANCE, CHEAT_BOW, COLD_ARROW_CONSUMABLE, DASH,
         DASH_MOMENTUM, DRAUG_CLAW, DRAUG_HAUNT, DRAUG_NECKLACE, DRUID_COAT, ENEMY_BRACE,
-        ENEMY_BURNING_ARROW, ENEMY_ESCAPE, ENEMY_INSPIRE, ENEMY_TACKLE, ENERGY_POTION,
-        ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST, EXPLODING_ARROW_CONSUMABLE,
-        FIRE_ARROW_CONSUMABLE, FIRE_BOLT, HEALING_NOVA, HULDRA_BLOOD_MAGIC, HULDRA_INFECT,
-        HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL, KILL_SELF,
-        LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE, LUNGE_ATTACK, MANA_POTION,
-        NATURES_BLESSING, NECROTIC_BAND, OLD_FIREBALL, PENETRATING_ARROWS, RAPIER, RUBY, SAPHIRE,
-        SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD, SPEAR, SPIKE_SHIELD, SPIKE_TRAP,
-        STAFF, STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH,
-        TEST_CHANNEL_NO_TARGET, TEST_CHANNEL_WITH_TARGET, TEST_EARTHQUAKE, TOXIC_GRENADE, WAR_AXE,
-        WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
+        ENEMY_BURNING_ARROW, ENEMY_EARTHQUAKE, ENEMY_ESCAPE, ENEMY_INSPIRE, ENEMY_TACKLE,
+        ENERGY_POTION, ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST,
+        EXPLODING_ARROW_CONSUMABLE, FIRE_ARROW_CONSUMABLE, FIRE_BOLT, HEALING_NOVA,
+        HULDRA_BLOOD_MAGIC, HULDRA_INFECT, HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT,
+        INSPIRE_BLOODLUST, KILL, KILL_SELF, LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE,
+        LUNGE_ATTACK, MANA_POTION, NATURES_BLESSING, NECROTIC_BAND, OLD_FIREBALL,
+        PENETRATING_ARROWS, RAPIER, RUBY, SAPHIRE, SHACKLED_MIND_EXPOSE, SLASHING_RAPIER,
+        SMALL_SHIELD, SPEAR, SPIKE_SHIELD, SPIKE_TRAP, STAFF, STAFF_OF_PRESERVATION,
+        STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH, TEST_CHANNEL_NO_TARGET,
+        TEST_CHANNEL_WITH_TARGET, TOXIC_GRENADE, WAR_AXE, WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
     },
     grid::{ControlPoint, GameGrid},
     pathfind::{Elevation, Occupation, PathfindGrid, Surface},
@@ -439,7 +439,13 @@ pub fn create_character(
         }
         CharacterType::GhoulMage => {
             let ghoul = Character::new(
-                bot(BotBehaviour::Fighter(FighterBehaviour::new(false)), 14.0),
+                bot(
+                    BotBehaviour::Mage(MageBehaviour::new(vec![
+                        BotAction::Ability(&ENEMY_EARTHQUAKE),
+                        BotAction::Attack,
+                    ])),
+                    14.0,
+                ),
                 "Mage",
                 SoundId::Damage,
                 PortraitId::GhoulMage,
@@ -450,7 +456,7 @@ pub fn create_character(
             ghoul.health.change_max_value_to(12);
             ghoul.armor_piece.set(Some(SHIRT));
             ghoul.set_weapon(HandType::MainHand, STAFF);
-            ghoul.learn_ability(&TEST_CHANNEL_WITH_TARGET);
+            ghoul.learn_ability(&ENEMY_EARTHQUAKE);
             //ghoul.learn_ability(&ENEMY_INSPIRE);
             ghoul
         }
@@ -723,7 +729,7 @@ fn make_test_mage(party: &Rc<Party>) -> Character {
     clara.armor_piece.set(Some(SHIRT));
     clara.learn_passive(PassiveSkill::CriticalCharge);
     clara.learn_ability(&OLD_FIREBALL);
-    clara.learn_ability(&TEST_EARTHQUAKE);
+    clara.learn_ability(&ENEMY_EARTHQUAKE);
     clara.learn_ability_enhancement(&SHACKLED_MIND_EXPOSE);
     clara.learn_ability(&ICE_BOLT);
     clara.learn_ability_enhancement(&INFLICT_WOUNDS_NECROTIC_INFLUENCE);
@@ -731,6 +737,8 @@ fn make_test_mage(party: &Rc<Party>) -> Character {
     clara.learn_ability(&TEST_CHANNEL_WITH_TARGET);
     clara.trinket.set(Some(BATTLEMAGE_SIGIL));
     //clara.learn_ability(MIND_BLAST);
+
+    clara.mana.lose(10);
 
     // TODO
     clara.learn_ability(&HULDRA_BLOOD_MAGIC);

@@ -111,7 +111,7 @@ impl Keyword {
             }
             Keyword::Crit => {
                 formatcp!("|<value>+{bonus_perc}%| damage or effectiveness.\n\
-                The crit chance is |<value>{prob_perc}%| against an equally matched opponent.",
+                (Base crit chance against an equally matched opponent = |<value>{prob_perc}%|.)",
                     bonus_perc = CRIT_BONUS_PERCENTAGE,
                     prob_perc = base_crit_percentage()).into()
             },

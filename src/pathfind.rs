@@ -168,7 +168,7 @@ impl PathfindGrid {
     pub fn new(dimensions: (u32, u32)) -> Self {
         assert!(
             dimensions.0 % 3 == 0 && dimensions.1 % 3 == 0,
-            "Invalid grid dimensions: {:?}",
+            "Invalid grid dimensions: {:?}, not divisible by 3 (each rect should be made up of 3x3 cells)",
             dimensions
         );
         Self {

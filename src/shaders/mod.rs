@@ -148,9 +148,12 @@ impl Shaders {
         gl_use_default_material();
     }
 
-    pub fn draw_global_wobble(&self, pos: (f32, f32), size: (f32, f32)) {
-        let center_pos = (pos.0 + size.0 / 2.0, pos.1 + size.1 / 2.0);
-        self.draw_material(center_pos, size, &self.global_wobble_material);
+    pub fn wobble_circle(&self, pos: (f32, f32), radius: f32) {
+        self.draw_material(
+            pos,
+            (radius * 2.0, radius * 2.0),
+            &self.global_wobble_material,
+        );
     }
 }
 

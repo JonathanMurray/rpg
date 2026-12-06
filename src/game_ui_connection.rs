@@ -4,6 +4,7 @@ use std::{cell::RefCell, sync::atomic::Ordering};
 
 use macroquad::color::MAGENTA;
 use macroquad::input::is_key_pressed;
+use macroquad::shapes::draw_circle_lines;
 use macroquad::text::draw_text;
 use macroquad::time::{get_fps, get_time};
 use macroquad::{
@@ -373,12 +374,6 @@ impl _GameUserInterfaceConnection {
                 );
                 player_choice = Some(choice);
             }
-
-            // TODO
-            let pos = (600.0, 500.0);
-            let (w, h) = (300.0, 350.0);
-            SHADERS.draw_global_wobble(pos, (w, h));
-            draw_rectangle_lines2(pos.0, pos.1, w, h, 5.0, MAGENTA);
 
             if get_keys_pressed().contains(&KeyCode::D) {
                 DEBUG.fetch_not(Ordering::SeqCst);

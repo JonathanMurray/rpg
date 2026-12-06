@@ -2444,34 +2444,37 @@ pub const TEST_CHANNEL_WITH_TARGET: Ability = Ability {
     ..Ability::default()
 };
 
-pub const TEST_EARTHQUAKE: Ability = Ability {
+const EARTHQUAKE_DMG: DamageRange = DamageRange::new(2, 4);
+
+pub const ENEMY_EARTHQUAKE: Ability = Ability {
     id: AbilityId::Earthquake,
-    name: "EQ test",
-    description: formatc!("testing."),
-    icon: IconId::Undefined,
-    action_point_cost: 0,
-    mana_cost: 0,
+    name: "Earthquake",
+    description: formatc!(
+        "Deal |<value>{}| damage and inflict |<condition>{cond:?}| to all targets in an area.",
+        EARTHQUAKE_DMG,
+        cond = Condition::Dazed
+    ),
+    icon: IconId::Earthquake,
+    action_point_cost: 3,
+    mana_cost: 1,
     roll: Some(RollInstruction::spell()),
+    channel_one_turn_before_cast: true,
     target: AbilityTarget::PositionCircle {
-        range: Range::f32(12.5),
+        range: Range::f32(15.5),
         circle_effect: CircleEffect {
             radius: Range::f32(3.5),
             area_effect: AreaEffect {
                 acquisition: TargetAcquisition::Any,
                 target_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
                     defense_type: Some(DefenseType::Toughness),
-                    damage: Some(AbilityDamage::Dynamic(
-                        DamageRange::new(2, 3),
-                        DamageType::Regular,
-                    )),
-                    on_hit: &[],
+                    damage: Some(AbilityDamage::Dynamic(EARTHQUAKE_DMG, DamageType::Regular)),
+                    on_hit: &[apply_condition_rounds(Condition::Dazed, 1)],
                     environment_effect: None,
                 }),
                 create_surface: None,
             },
         },
     },
-    possible_enhancements: &[],
 
     audio_visuals: AudioVisuals {
         animation_color: BROWN,
@@ -2485,6 +2488,7 @@ pub const TEST_EARTHQUAKE: Ability = Ability {
         }),
         target_reaction: AbilityVisualReaction::Dislike,
         circle_center_target_effect: Some(FlipbookWithDuration::new(FlipbookId::Poof, 0.5)),
+        wobble_circle: true,
         ..AudioVisuals::default()
     },
     ..Ability::default()

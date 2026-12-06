@@ -52,7 +52,7 @@ pub const OPPORTUNITY_ATTACK_STAMINA_COST: u32 = 1;
 #[derive(Debug)]
 enum ActionOutcome {
     AttackHit { victim_id: CharacterId, damage: u32 },
-    AbilityHitEnemies { victim_ids: Vec<CharacterId> },
+    AbilityHitEnemies,
     Default,
 }
 
@@ -155,6 +155,10 @@ impl CoreGame {
             };
 
             let mut turn_ended = false;
+            let did_attack_or_use_ability = matches!(
+                action.as_deref(),
+                Some(Action::Attack { .. } | Action::UseAbility { .. })
+            );
 
             if let Some(action) = action {
                 //let mut killed_by_action: HashMap<CharacterId, Position> = HashMap::new();
@@ -339,6 +343,12 @@ impl CoreGame {
 
                 self.notify_ui_of_new_active_char().await;
                 turn_ended = true;
+            }
+
+            if !self.active_character().player_controlled() && did_attack_or_use_ability {
+                // Don't rush to the next thing, after a bot did something
+                self.ui_handle_event(GameEvent::DelayUi { duration: 0.8 })
+                    .await;
             }
 
             if turn_ended {
@@ -693,12 +703,13 @@ impl CoreGame {
 
     async fn perform_action(&mut self, action: Action) -> Result<ActionOutcome, DebugEvent> {
         let actor = self.characters.get_rc(self.active_character_id);
-        assert!(
-            self.active_character().can_use_action(action.base_action()),
-            "{:?} cannot use {:?}",
-            actor,
-            action
-        );
+        if !self
+            .active_character()
+            .can_use_base_action(action.base_action())
+        {
+            // Not ideal to warn. Can happen (correctly) for example by using an AP-discounted attack action, while not affording the base action
+            println!("WARN: {:?} cannot use base action {:?}", actor, action)
+        }
 
         match action {
             Action::Attack {
@@ -1027,9 +1038,7 @@ impl CoreGame {
                 let outcome = if enemies_hit.is_empty() {
                     ActionOutcome::Default
                 } else {
-                    ActionOutcome::AbilityHitEnemies {
-                        victim_ids: enemies_hit,
-                    }
+                    ActionOutcome::AbilityHitEnemies
                 };
 
                 Ok(outcome)
@@ -4792,6 +4801,9 @@ pub struct MovedEvent {
 
 #[derive(Debug, Clone)]
 pub enum GameEvent {
+    DelayUi {
+        duration: f32,
+    },
     NewRoundStarted(u32),
     LogLine(String),
     GameOver(GameOverType),
@@ -6438,6 +6450,7 @@ pub struct AudioVisuals {
     pub circle_center_target_effect: Option<FlipbookWithDuration>,
     pub target_magic_sparks: Option<Color>,
     pub target_reaction: AbilityVisualReaction,
+    pub wobble_circle: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -6472,6 +6485,7 @@ impl AudioVisuals {
             circle_center_target_effect: None,
             target_magic_sparks: None,
             target_reaction: AbilityVisualReaction::ReelBack,
+            wobble_circle: false,
         }
     }
 }
@@ -8188,11 +8202,7 @@ impl Character {
         })
     }
 
-    pub fn attack_range(
-        &self,
-        hand: HandType,
-        enhancements: impl Iterator<Item = AttackEnhancementEffect>,
-    ) -> Range {
+    pub fn attack_range(&self, hand: HandType, enhancements: &[AttackEnhancementEffect]) -> Range {
         let mut modifier = 0;
         for enhancement in enhancements {
             modifier += enhancement.range_bonus;
@@ -8505,7 +8515,7 @@ impl Character {
 
     pub fn usable_attack_action(&self) -> Option<AttackAction> {
         for action in self.known_actions.borrow().iter() {
-            if self.can_use_action(*action) {
+            if self.can_use_base_action(*action) {
                 if let BaseAction::Attack(attack_action) = action {
                     return Some(*attack_action);
                 }
@@ -8535,7 +8545,7 @@ impl Character {
             .borrow()
             .iter()
             .filter_map(|action| {
-                if self.can_use_action(*action) {
+                if self.can_use_base_action(*action) {
                     Some(*action)
                 } else {
                     None
@@ -8576,13 +8586,13 @@ impl Character {
         }
     }
 
-    pub fn can_use_action(&self, action: BaseAction) -> bool {
+    pub fn can_use_base_action(&self, base_action: BaseAction) -> bool {
         if self.is_channeling_ability() {
             return false;
         }
 
         let ap = self.action_points.current() as i32;
-        match action {
+        match base_action {
             BaseAction::Attack(attack) => {
                 matches!(self.weapon(attack.hand), Some(weapon) if ap >= weapon.action_point_cost as i32)
             }
@@ -8640,10 +8650,21 @@ impl Character {
             }
         }
 
-        let cost = self.ability_cost(ability);
-        self.action_points.current() >= cost.ap
-            && self.stamina.current() >= cost.stamina
-            && self.mana.current() >= ability.mana_cost
+        // If a character is just about to use a previously channeled ability (they still have this
+        // condition, but is no longer actively channeling) costs should be ignored, as they've
+        // already paid for the ability. Otherwise we could incorrectly assert that the ability
+        // cannot be used.
+        if !self.has_condition(&Condition::ChannelingAbility) {
+            let cost = self.ability_cost(ability);
+            if self.action_points.current() < cost.ap
+                || self.stamina.current() < cost.stamina
+                || self.mana.current() < ability.mana_cost
+            {
+                return false;
+            }
+        }
+
+        true
     }
 
     pub fn has_enough_ap_for_action(&self, action: BaseAction) -> bool {
@@ -8693,7 +8714,7 @@ impl Character {
             .known_actions
             .borrow()
             .iter()
-            .filter(|a| self.can_use_action(**a))
+            .filter(|a| self.can_use_base_action(**a))
             .filter_map(|action| match action {
                 BaseAction::UseAbility(ability) => Some(*ability),
                 _ => None,
@@ -8706,7 +8727,7 @@ impl Character {
             .known_actions
             .borrow()
             .iter()
-            .filter(|a| self.can_use_action(**a))
+            .filter(|a| self.can_use_base_action(**a))
             .filter_map(|action| match action {
                 BaseAction::UseAbility(ability) if ability.targets_single_enemy() => Some(*ability),
                 _ => None,

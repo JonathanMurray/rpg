@@ -659,7 +659,6 @@ impl GameGrid {
 
     /// Should only be called from editor; not from in-game!
     pub fn editor_add_decoration(&mut self, pos: Position, terrain_id: TerrainId) -> bool {
-        println!("Editor add decoration: {:?}", terrain_id);
         if !self.decorations.contains_key(&pos) {
             self.decorations.insert(pos, terrain_id);
             self.refresh_tiles_and_pathfind_grid();
@@ -2223,6 +2222,20 @@ impl GameGrid {
                     id,
                 );
             }
+
+            if ability.audio_visuals.wobble_circle {
+                let duration = 1.0;
+                self.add_effect(EffectData {
+                    start_time,
+                    end_time: start_time + duration,
+                    kind: EffectKind::Graphics(
+                        EffectPosition::At(pos_f32(circle.center)),
+                        EffectGraphics::Wobble {
+                            radius_cell_w: circle.radius.into(),
+                        },
+                    ),
+                });
+            }
         }
 
         let area_duration = 1.5;
@@ -2605,6 +2618,32 @@ impl GameGrid {
 
     pub fn exclamation_pause(&mut self, duration: f32) {
         self.exclamation_pause_countdown = Some(duration);
+    }
+
+    pub fn add_debug_text(
+        &mut self,
+        character: CharacterId,
+        text: impl Into<String>,
+        duration: f32,
+    ) {
+        let char = &self.characters[&character];
+        self.add_effect(EffectData {
+            start_time: 0.0,
+            end_time: duration,
+            kind: EffectKind::Graphics(
+                EffectPosition::At(char.pos_f32()),
+                EffectGraphics::Text(TextGraphics {
+                    status_texture: None,
+                    text: text.into(),
+                    font: SIMPLE_FONT.get().unwrap().clone(),
+                    font_size: 32,
+                    color: MAGENTA,
+                    start_offset: (0.0, 0.0),
+                    movement: None,
+                    background: true,
+                }),
+            ),
+        });
     }
 
     pub fn add_text_effect(
@@ -5940,7 +5979,7 @@ impl GameGrid {
                 match base_action {
                     BaseAction::Attack(attack) => {
                         if character.weapon(attack.hand).is_some() {
-                            let range = character.attack_range(attack.hand, iter::empty());
+                            let range = character.attack_range(attack.hand, &[]);
                             indicator = Some((
                                 char_id,
                                 range,
@@ -7608,6 +7647,9 @@ impl GameGrid {
                 // The particle emitter itself is not drawn.
                 // Rather, it emites particles in the game update() phase, and the particles are drawn.
             }
+            EffectGraphics::Wobble { radius_cell_w } => {
+                SHADERS.wobble_circle((x, y), *radius_cell_w * cell_w);
+            }
         }
     }
 }
@@ -7871,6 +7913,9 @@ pub enum EffectGraphics {
     },
     Text(TextGraphics),
     ParticleEmitter(ParticleEmitter),
+    Wobble {
+        radius_cell_w: f32,
+    },
 }
 
 #[derive(Debug)]

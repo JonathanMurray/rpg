@@ -28,6 +28,7 @@ pub enum BotBehaviour {
     Huldra(HuldraBehaviour),
     Draug(DraugBehaviour),
     Fighter(FighterBehaviour),
+    Mage(MageBehaviour),
     LootGoblin(LootgoblinBehaviour),
 }
 
@@ -82,6 +83,52 @@ impl DraugBehaviour {
                 BotAction::Attack => (action, Some(target.clone())),
                 BotAction::Ability(..) => (action, Some(target.clone())),
                 BotAction::MoveTo(..) => (action, None),
+            };
+            actions.push(action);
+        }
+
+        BotGoal { actions }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct MageBehaviour {
+    target_selection: EnemyTargetSelection,
+    preferred: Vec<BotAction>,
+}
+
+impl MageBehaviour {
+    pub fn new(preferred: Vec<BotAction>) -> Self {
+        Self {
+            target_selection: Default::default(),
+            preferred,
+        }
+    }
+
+    fn get_goal(&self, game: &CoreGame) -> BotGoal {
+        let bot = game.characters.get_rc(game.active_character_id);
+
+        let mut actions = vec![];
+
+        for action in &self.preferred {
+            if let BotAction::Ability(ability) = *action {
+                if !bot.can_use_ability(ability) {
+                    continue;
+                }
+            }
+
+            let range = match action {
+                BotAction::Attack => bot.attack_range(HandType::MainHand, &[]),
+                BotAction::Ability(ability) => ability.target.range(&[]).unwrap_or(Range::Melee),
+                BotAction::MoveTo(_) => Range::Melee,
+            };
+
+            let target = self.target_selection.run(game, range);
+
+            let action = match action {
+                BotAction::Attack => (*action, Some(target.clone())),
+                BotAction::Ability(..) => (*action, Some(target.clone())),
+                BotAction::MoveTo(..) => (*action, None),
             };
             actions.push(action);
         }
@@ -366,6 +413,7 @@ pub fn bot_choose_action(game: &CoreGame) -> Option<Action> {
         BotBehaviour::Fighter(fighter) => pursue_goal(game, fighter.get_goal(game)),
         BotBehaviour::Draug(draug) => pursue_goal(game, draug.get_goal(game)),
         BotBehaviour::LootGoblin(goblin) => pursue_goal(game, goblin.get_goal(game)),
+        BotBehaviour::Mage(mage) => pursue_goal(game, mage.get_goal(game)),
     };
     println!("Bot chose: {:?}", result);
 
@@ -451,13 +499,19 @@ fn pursue_goal(game: &CoreGame, goal: BotGoal) -> Option<Action> {
                         return Some(a);
                     }
                 }
-                AbilityTarget::Projectile { .. } => {
+                AbilityTarget::Projectile { range, .. }
+                | AbilityTarget::PositionCircle { range, .. } => {
                     if let Some(a) =
                         maybe_ability_action(bot, ability, goal_target.as_deref(), game)
                     {
                         return Some(a);
                     }
+                    let goal_target = goal_target.as_ref().unwrap();
+                    if let Some(path) = find_path(game, bot, &goal_target, *range) {
+                        return convert_path_to_move_action(bot, path);
+                    }
                 }
+
                 unhandled => todo!("Bot ability target: {unhandled:?}"),
             },
 
@@ -556,7 +610,7 @@ fn maybe_ability_action(
         if let Some(target) = target {
             match &ability.target {
                 AbilityTarget::Projectile { range, .. } => {
-                    if may_use(bot, ability, None) && bot.can_use_ability(ability) {
+                    if may_use(bot, ability, None) {
                         let target_line = game.pathfind_grid.calculate_target_line(
                             *range,
                             bot,
@@ -566,6 +620,16 @@ fn maybe_ability_action(
                         return Some(ability_action(
                             ability,
                             ActionTarget::Projectile(target_line),
+                        ));
+                    }
+                }
+                AbilityTarget::PositionCircle { .. } => {
+                    if may_use(bot, ability, None)
+                        && bot.reaches_with_ability(ability, &[], TargetPoint::Char(target))
+                    {
+                        return Some(ability_action(
+                            ability,
+                            ActionTarget::Position(target.pos()),
                         ));
                     }
                 }
@@ -586,12 +650,8 @@ fn maybe_ability_action(
 fn candidate_ability_actions(bot: &Character) -> Vec<BotAction> {
     let mut candidates = vec![];
 
-    dbg!(&bot.name);
-    //for a in bot.usable_abilities() {
     for a in bot.known_abilities() {
-        dbg!(a.name);
         candidates.push(BotAction::Ability(a));
-        //}
     }
 
     CustomShuffle::shuffle(&mut candidates);
@@ -627,7 +687,7 @@ fn find_path(
 }
 
 #[derive(Copy, Clone, PartialEq)]
-enum BotAction {
+pub enum BotAction {
     Attack,
     Ability(&'static Ability),
     MoveTo(Position),

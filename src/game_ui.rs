@@ -1288,7 +1288,7 @@ impl UserInterface {
 
             if allowed {
                 btn.enabled
-                    .set(self.active_character().can_use_action(base_action));
+                    .set(self.active_character().can_use_base_action(base_action));
             } else {
                 btn.enabled.set(false);
             }
@@ -1655,6 +1655,11 @@ impl UserInterface {
                     format!("=== ROUND {} ===", round_index + 1),
                     LogStyle::RoundStart,
                 );
+            }
+            GameEvent::DelayUi { duration } => {
+                self.animation_stopwatch.set_to_at_least(duration);
+                //self.game_grid
+                //    .add_debug_text(self.active_character_id, "waiting", duration);
             }
             GameEvent::LogLine(line) => {
                 self.log.add(line, LogStyle::Regular);
@@ -2786,7 +2791,7 @@ impl UserInterface {
                 UiState::ChoosingAction | UiState::ConfiguringAction(..)
             );
 
-            if may_choose_action && self.active_character().can_use_action(base_action) {
+            if may_choose_action && self.active_character().can_use_base_action(base_action) {
                 if let Some(s) = ConfiguredAction::from_base_action(base_action) {
                     let already_configuring_it = match &*self.state.borrow() {
                         UiState::ConfiguringAction(configured_action) => configured_action == &s,

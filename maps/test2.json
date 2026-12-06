@@ -340,19 +340,8 @@
     {
       "type_": "GhoulMage",
       "pos": [
-        19,
-        28
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Bob",
-      "pos": [
-        31,
-        22
+        1,
+        25
       ],
       "health": null,
       "main_hand": null,

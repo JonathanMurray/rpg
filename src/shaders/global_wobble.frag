@@ -19,7 +19,13 @@ void main() {
     float x = (gl_FragCoord.x - canvasPos.x) / canvasSize.x; // [0, 1]
     float y = (tex_size.y - gl_FragCoord.y - canvasPos.y) / canvasSize.y; // [0, 1]
 
-    x += sin((y + time) * 3.14 * 8) / 64.0;
+    float dist = distance(vec2(x, y), vec2(0.5, 0.5));
+
+    if (dist > 0.5) discard;
+
+    float intensity = 1 / 30.0;
+
+    x += sin((y + time) * 3.14 * 8) * intensity;
     
 
     x = (canvasPos.x / tex_size.x) + x * (canvasSize.x / tex_size.x);

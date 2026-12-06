@@ -291,6 +291,7 @@ pub enum IconId {
     Brace,
     Move,
     Dash,
+    Earthquake,
 
     Scream,
     Mindblast,
@@ -970,21 +971,13 @@ pub fn draw_terrain(
 
     let cell_w = rect_w as f32 / 3.0;
 
-    if terrain_id == TerrainId::FireSurfaceSingleCell {
-        SHADERS.draw_wobbling_texture(
-            texture,
-            ((x - cell_w).floor(), (y - cell_w).floor()),
-            params,
-        );
-    } else {
-        draw_texture_ex(
-            texture,
-            (x - cell_w).floor(),
-            (y - cell_w).floor(),
-            WHITE,
-            params,
-        );
-    }
+    draw_texture_ex(
+        texture,
+        (x - cell_w).floor(),
+        (y - cell_w).floor(),
+        WHITE,
+        params,
+    );
 
     // TODO: Shaders should be drawn after all the terrain, so that one tile doesn't  another tile's shader effect
     if terrain_id == TerrainId::Torch {
@@ -1583,6 +1576,7 @@ fn icon_cell(icon: IconId) -> (i32, i32) {
         IconId::QuickStrike => (3, 8),
         IconId::SweepAttack => (4, 8),
         IconId::LungeAttack => (5, 8),
+        IconId::Earthquake => (4, 4),
 
         IconId::Slashing => (0, 8),
         IconId::Stabbing => (1, 8),
