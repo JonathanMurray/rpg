@@ -2870,16 +2870,15 @@ impl UserInterface {
         // HOVERING ACTION
         else if let Some(hovered_btn) = &self.hovered_button {
             if hovered_btn.context != Some(ButtonContext::CharacterSheet) {
-                let hovered_ap = self
+                let hovered_btn_cost = self
                     .selected_character()
-                    .button_action_cost(&hovered_btn.action)
-                    .ap as i32;
+                    .button_action_cost(&hovered_btn.action);
 
                 let character_ui = self.character_uis.get_mut(&selected_char_id).unwrap();
 
                 character_ui.action_points_row.reserved_and_hovered_ap = (
                     self.activity_popup.reserved_and_hovered_action_points().0,
-                    hovered_ap,
+                    hovered_btn_cost.ap as i32,
                 );
                 character_ui
                     .resource_bars
@@ -2887,13 +2886,11 @@ impl UserInterface {
                     .borrow_mut()
                     .set_hovered_amount(hovered_btn.action.mana_cost());
 
-                let hovered_sta = hovered_btn.action.stamina_cost();
-
                 character_ui
                     .resource_bars
                     .stamina_bar
                     .borrow_mut()
-                    .set_hovered_amount(hovered_sta);
+                    .set_hovered_amount(hovered_btn_cost.stamina);
             }
         }
         // CONFIGURING ACTION ETC

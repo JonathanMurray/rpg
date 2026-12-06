@@ -555,7 +555,7 @@ impl ActivityPopup {
         let mut reserved_from_choices: i32 = 0;
 
         for action in self.selected_choices() {
-            reserved_from_choices += action.action_point_cost() as i32;
+            reserved_from_choices += self.btn_action_cost(action).ap as i32;
             reserved_from_choices -= action.action_point_discount() as i32;
         }
         let mut additional_hovered_from_choices = 0;
@@ -609,13 +609,21 @@ impl ActivityPopup {
             _ => None,
         };
 
-        let mut reserved_sta = base_action
-            .as_ref()
-            .map(|action| action.stamina_cost())
-            .unwrap_or(0);
+        let character = self.characters.get(self.relevant_character_id);
 
+        let reserved_from_action = base_action
+            .as_ref()
+            .map(|action| match action {
+                ConfiguredAction::UseAbility { ability, .. } => {
+                    character.ability_cost(ability).stamina
+                }
+                _ => action.stamina_cost(),
+            })
+            .unwrap_or(0) as u32;
+
+        let mut reserved_from_choices = 0;
         for action in self.selected_choices() {
-            reserved_sta += self.btn_action_cost(action).stamina;
+            reserved_from_choices += self.btn_action_cost(action).stamina;
         }
         let mut hovered_sta = 0;
         if let Some(id) = self.hovered_choice_button_id {
@@ -624,6 +632,7 @@ impl ActivityPopup {
                 hovered_sta += self.btn_action_cost(hovered_btn_action).stamina;
             }
         }
+        let reserved_sta = reserved_from_action + reserved_from_choices;
         (reserved_sta, reserved_sta + hovered_sta)
     }
 

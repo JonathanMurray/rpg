@@ -349,10 +349,10 @@
       "name": null
     },
     {
-      "type_": "Clara",
+      "type_": "BrownMage",
       "pos": [
-        31,
-        31
+        25,
+        22
       ],
       "health": null,
       "main_hand": null,
@@ -360,10 +360,10 @@
       "name": null
     },
     {
-      "type_": "BrownMage",
+      "type_": "Bob",
       "pos": [
         25,
-        22
+        28
       ],
       "health": null,
       "main_hand": null,

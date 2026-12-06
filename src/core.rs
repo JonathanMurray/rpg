@@ -5743,7 +5743,7 @@ impl Condition {
             NearDeath => "|<value>-2| |<ap>| AP per turn.",
             Dead => "This character is dead.",
             ReaperApCooldown => "Can not gain more resources from |<keyword>Reaper| this turn.",
-            OneQuickDash => "Your next |<keyword>Dash| costs |<value>0| |<ap>| AP.",
+            OneQuickDash => "Your next |<keyword>Dash| costs |<value>0| |<ap>|, |<value>1| |<stamina>|.",
             OneFreeBlock => "Your next |<reaction>| |<keyword>Block| is free.",
             BloodRage => "|<value>+25%| damage (passive skill).",
             CriticalCharge => "|<value>+3| |<blue_dice>| |<stat>Spell| (passive skill).",
@@ -5769,7 +5769,7 @@ impl Condition {
             StanceFury => formatc!("When you take attack damage, gain |<value>1| |<stamina>| stamina and |<value>1| |<condition>{:?}|.", Condition::EmpoweredAttack),
             StanceBulwark => formatcp!("|<reaction>| |<keyword>Block| is free once per turn, and has unlimited uses.",),
             StanceAggressive => formatcp!(
-                "|<enhancement>| |<keyword>Quick strike| is unlocked.\n|<keyword>Dash| costs |<value>0| |<ap>| AP once per turn.", 
+                "|<enhancement>| |<keyword>Quick strike| is unlocked.\n|<keyword>Dash| costs less once per turn.", 
             ),
             StanceContemplation => formatcp!("Upon exiting this stance, gain |<value>{}| |<ap>| AP.", STANCE_CONTEMPLATION_AP_AMOUNT),
             StanceBerserk => formatcp!("When a character dies next to you, gain |<value>{}| |<ap>| AP.", STANCE_BERSERK_AP_AMOUNT),
@@ -8693,19 +8693,16 @@ impl Character {
     }
 
     pub fn ability_cost(&self, ability: &Ability) -> Cost {
-        let ap = if self.can_dash_for_free() && ability.id == AbilityId::Dash {
-            0
+        let (ap, stamina) = if self.has_discounted_dash() && ability.id == AbilityId::Dash {
+            (0, 1)
         } else {
-            ability.action_point_cost
+            (ability.action_point_cost, ability.stamina_cost)
         };
 
-        Cost {
-            ap,
-            stamina: ability.stamina_cost,
-        }
+        Cost { ap, stamina }
     }
 
-    fn can_dash_for_free(&self) -> bool {
+    fn has_discounted_dash(&self) -> bool {
         self.has_condition(&Condition::OneQuickDash)
     }
 
