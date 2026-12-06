@@ -179,10 +179,10 @@
     "(16, 37)": "Wall",
     "(19, 37)": "Wall",
     "(22, 37)": "Wall",
-    "(25, 37)": "Wall",
-    "(28, 37)": "Wall",
-    "(31, 37)": "Wall",
-    "(34, 37)": "Wall",
+    "(10, 31)": "Wall",
+    "(4, 28)": "Wall",
+    "(4, 31)": "Wall",
+    "(52, 25)": "Wall",
     "(37, 37)": "Wall",
     "(40, 37)": "Wall",
     "(43, 37)": "Wall",
@@ -193,59 +193,54 @@
     "(55, 34)": "Wall",
     "(52, 34)": "Wall",
     "(49, 34)": "Wall",
-    "(46, 34)": "Wall",
-    "(43, 34)": "Wall",
-    "(40, 34)": "Wall",
-    "(37, 34)": "Wall",
     "(34, 34)": "Wall",
     "(31, 34)": "Wall",
-    "(28, 34)": "Wall",
-    "(25, 34)": "Wall",
-    "(22, 34)": "Wall",
-    "(19, 34)": "Wall",
-    "(16, 34)": "Wall",
-    "(13, 34)": "Wall",
-    "(10, 34)": "Wall",
-    "(55, 22)": "Wall",
-    "(19, 28)": "Wall",
-    "(16, 28)": "Wall",
-    "(4, 34)": "Wall",
-    "(7, 34)": "Wall",
-    "(13, 31)": "Wall",
-    "(16, 31)": "Wall",
-    "(19, 31)": "Wall",
-    "(22, 31)": "Wall",
-    "(13, 28)": "Wall",
-    "(46, 28)": "Wall",
-    "(43, 28)": "Wall",
-    "(40, 28)": "Wall",
-    "(37, 31)": "Wall",
-    "(40, 31)": "Wall",
-    "(43, 31)": "Wall",
-    "(46, 31)": "Wall",
-    "(52, 25)": "Wall",
-    "(10, 31)": "Wall",
-    "(7, 31)": "Wall",
-    "(4, 31)": "Wall",
-    "(4, 28)": "Wall",
+    "(40, 34)": "Wall",
+    "(37, 34)": "Wall",
+    "(52, 28)": "Wall",
     "(7, 28)": "Wall",
     "(10, 28)": "Wall",
-    "(49, 31)": "Wall",
-    "(49, 28)": "Wall",
-    "(52, 28)": "Wall",
-    "(55, 28)": "Wall",
-    "(55, 31)": "Wall",
+    "(7, 31)": "Wall",
+    "(22, 34)": "Wall",
+    "(19, 34)": "Wall",
+    "(25, 34)": "Wall",
+    "(28, 34)": "Wall",
+    "(10, 34)": "Wall",
+    "(55, 22)": "Wall",
+    "(4, 22)": "Wall",
+    "(7, 25)": "Wall",
+    "(4, 34)": "Wall",
+    "(7, 34)": "Wall",
     "(52, 31)": "Wall",
     "(4, 25)": "Wall",
+    "(25, 31)": "Wall",
+    "(40, 28)": "Wall",
     "(55, 25)": "Wall",
-    "(7, 25)": "Wall",
-    "(4, 22)": "Wall"
+    "(49, 28)": "Wall",
+    "(49, 31)": "Wall",
+    "(55, 31)": "Wall",
+    "(37, 31)": "Wall",
+    "(40, 31)": "Wall",
+    "(55, 28)": "Wall",
+    "(25, 37)": "Wall",
+    "(28, 37)": "Wall",
+    "(31, 37)": "Wall",
+    "(34, 37)": "Wall",
+    "(37, 28)": "Wall",
+    "(28, 31)": "Wall",
+    "(34, 31)": "Wall",
+    "(31, 31)": "Wall",
+    "(22, 31)": "Wall",
+    "(22, 28)": "Wall",
+    "(19, 28)": "Wall",
+    "(19, 31)": "Wall"
   },
   "terrain_objects": {
     "(25, 10)": "FenceHor",
     "(34, 10)": "FenceHor",
-    "(35, 6)": "BarrelsObstacle2",
-    "(25, 9)": "BoxesObstacle"
+    "(45, 5)": "SackObstacle",
+    "(25, 9)": "BoxesObstacle",
+    "(35, 8)": "BarrelsObstacle2"
   },
   "background": {
     "(10, 7)": "Floor2",
@@ -258,7 +253,7 @@
     "(-11, 4)": "Floor2",
     "(-11, 7)": "Floor2",
     "(-8, 7)": "Floor2",
-    "(7, 4)": "Floor7",
+    "(7, 4)": "Dirt",
     "(1, 1)": "Floor2",
     "(-2, 1)": "Floor2",
     "(-8, 1)": "Floor2",
@@ -287,8 +282,8 @@
     "(16, -2)": "Floor2",
     "(19, -2)": "Floor2",
     "(22, -2)": "Floor2",
-    "(28, 1)": "Floor2",
-    "(31, 1)": "Floor2",
+    "(28, 1)": "Floor10",
+    "(31, 1)": "Floor10",
     "(34, 1)": "Floor2",
     "(37, 1)": "Floor2",
     "(40, 1)": "Floor2",
@@ -309,7 +304,7 @@
     "(31, 28)": "Floor2",
     "(31, 31)": "Floor7",
     "(31, 34)": "Floor2",
-    "(31, 37)": "Floor2",
+    "(31, 37)": "Floor7",
     "(31, 40)": "Floor2",
     "(31, 43)": "Floor2",
     "(34, 43)": "Floor2",
@@ -394,7 +389,7 @@
     "(10, 34)": "Floor2",
     "(7, 34)": "Floor2",
     "(16, 34)": "Floor2",
-    "(28, 37)": "Floor2",
+    "(28, 37)": "Floor7",
     "(28, 34)": "Floor2",
     "(25, 34)": "Floor2",
     "(19, 34)": "Floor2",
@@ -549,7 +544,7 @@
     "(43, -5)": "Floor2",
     "(43, -2)": "Floor2",
     "(46, -2)": "Floor2",
-    "(49, 4)": "Floor2",
+    "(49, 4)": "Dirt",
     "(49, 7)": "Floor2",
     "(52, 7)": "Floor2",
     "(52, 10)": "Floor2",
@@ -598,8 +593,8 @@
     "(61, 1)": "Floor2",
     "(43, 4)": "Floor2",
     "(46, 4)": "Floor2",
-    "(52, 4)": "Floor7",
-    "(55, 4)": "Floor2",
+    "(52, 4)": "Dirt",
+    "(55, 4)": "Dirt",
     "(58, 4)": "Floor2",
     "(61, 4)": "Floor2",
     "(61, 7)": "Floor2",
@@ -716,15 +711,45 @@
     "(26, 1)": "Torch",
     "(33, 1)": "Torch",
     "(50, 1)": "Torch",
-    "(54, 1)": "Torch"
+    "(54, 1)": "Torch",
+    "(10, 30)": "WallOpeningWest",
+    "(49, 30)": "WallOpeningEast",
+    "(16, 4)": "WallFlag",
+    "(19, 4)": "WallFlag",
+    "(40, 4)": "WallFlag",
+    "(43, 4)": "WallFlag",
+    "(13, 13)": "Barrel",
+    "(17, 3)": "Barrel",
+    "(10, 7)": "GroundBorderNorth",
+    "(7, 7)": "GroundBorderNorth",
+    "(4, 7)": "GroundBorderNorth",
+    "(49, 7)": "GroundBorderNorth",
+    "(52, 7)": "GroundBorderNorth",
+    "(55, 7)": "GroundBorderNorth"
   },
   "surfaces": {
     "(55, 3)": "FireSurfaceSingleCell",
-    "(34, 3)": "FireSurfaceSingleCell",
-    "(25, 3)": "FireSurfaceSingleCell",
+    "(7, 4)": {
+      "NewWater": [
+        "NorthEast",
+        "Water"
+      ]
+    },
+    "(10, 4)": {
+      "NewWater": [
+        "NorthEast",
+        "Water"
+      ]
+    },
     "(4, 3)": "FireSurfaceSingleCell",
     "(10, 3)": "FireSurfaceSingleCell",
-    "(49, 3)": "FireSurfaceSingleCell"
+    "(49, 3)": "FireSurfaceSingleCell",
+    "(4, 4)": {
+      "NewWater": [
+        "NorthEast",
+        "Water"
+      ]
+    }
   },
   "control_points": {},
   "characters": [
@@ -740,43 +765,10 @@
       "name": null
     },
     {
-      "type_": "GhoulMage",
+      "type_": "BlueMage",
       "pos": [
         18,
-        10
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "GhoulMage",
-      "pos": [
-        38,
         11
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Pyromaniac",
-      "pos": [
-        21,
-        11
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "GhoulMelee",
-      "pos": [
-        27,
-        17
       ],
       "health": null,
       "main_hand": null,
@@ -791,7 +783,7 @@
       ],
       "health": null,
       "main_hand": null,
-      "shield": null,
+      "shield": "BadSmallShield",
       "name": null
     },
     {
@@ -808,8 +800,8 @@
     {
       "type_": "Clara",
       "pos": [
-        26,
-        27
+        27,
+        28
       ],
       "health": null,
       "main_hand": null,
@@ -821,6 +813,83 @@
       "pos": [
         31,
         24
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "BrownMage",
+      "pos": [
+        39,
+        11
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "GhoulMelee",
+      "pos": [
+        7,
+        13
+      ],
+      "health": null,
+      "main_hand": "BadDagger",
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "GhoulMelee",
+      "pos": [
+        52,
+        5
+      ],
+      "health": null,
+      "main_hand": "BadDagger",
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "GhoulMelee",
+      "pos": [
+        45,
+        29
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Scoundrel",
+      "pos": [
+        14,
+        32
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Scoundrel",
+      "pos": [
+        27,
+        16
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Scoundrel",
+      "pos": [
+        45,
+        21
       ],
       "health": null,
       "main_hand": null,

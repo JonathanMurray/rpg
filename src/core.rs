@@ -1018,7 +1018,10 @@ impl CoreGame {
                     }
                     None => {
                         // TODO: should character automatically end their turn?
-                        // TODO: show the channeling with crosshair/preview on the grid.
+                        self.ui_handle_event(GameEvent::AbilityStartedChanneling {
+                            actor: self.active_character_id,
+                        })
+                        .await;
                         ability_resolved_events = vec![];
                     }
                 }
@@ -4231,8 +4234,6 @@ fn calculate_crit_miss_chance(
         * 100.0)
         .round() as u32;
 
-    dbg!((crit_threshold, advantage, crit_perc));
-
     push(format!("  Crit chance: |<value>{}%|", crit_perc as u32));
     push(format!("  Miss chance: |<value>{}%|", miss_perc as u32));
 
@@ -4848,6 +4849,9 @@ pub enum GameEvent {
     },
     Attacked(AttackedEvent),
     AfterOpportunityAttack,
+    AbilityStartedChanneling {
+        actor: CharacterId,
+    },
     AbilityWasInitiated {
         actor: CharacterId,
         ability: &'static Ability,
@@ -5650,7 +5654,7 @@ pub enum Condition {
 }
 
 impl Condition {
-    pub const fn name(&self) -> &'static str {
+    pub fn name(&self) -> &'static str {
         use Condition::*;
         match self {
             NaturesBlessing => "Nature's blessing",
@@ -5760,7 +5764,7 @@ impl Condition {
 
             PreparedBurningArrow => formatc!("Your next attack will deal {PREPARED_BURNING_ARROW_DMG_AMOUNT} |<fire>||<faded>fire dmg| in an area and set the ground on fire."),
 
-            ChannelingAbility => "Is channeling an ability. It will cast at the start of the caster's next turn.",
+            ChannelingAbility => "An ability will activate at the start of their next turn.",
 
             StanceFury => formatc!("When you take attack damage, gain |<value>1| |<stamina>| stamina and |<value>1| |<condition>{:?}|.", Condition::EmpoweredAttack),
             StanceBulwark => formatcp!("|<reaction>| |<keyword>Block| is free once per turn, and has unlimited uses.",),
@@ -6079,7 +6083,7 @@ const NEAR_DEATH_AP_PENALTY: u32 = 2;
 const FROSTY_AP_PENALTY: u32 = 1;
 const HASTENED_AP_BONUS: u32 = 1;
 const NATURES_BLESSING_ATK_DMG_BONUS: u32 = 2;
-const AGONY_DMG: u32 = 1;
+const AGONY_DMG: u32 = 2;
 
 const PREPARED_BURNING_ARROW_DMG_AMOUNT: u32 = 1;
 const SHIELD_BEARER_BLOCK_AMOUNT: u32 = 2;

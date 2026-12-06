@@ -20,6 +20,7 @@ pub fn init_fight_map(player_characters: Vec<Rc<Character>>, fight_id: FightId) 
     let filename = match fight_id {
         FightId::Easy => "easy_map.json",
         FightId::Medium => "medium_map.json",
+        FightId::Mage => "mage.json",
         FightId::Huldra => "huldra.json",
         FightId::Draug => "draug2.json",
         FightId::Ogre => "ogre_room.json",
@@ -113,8 +114,9 @@ pub struct GameInitState {
 
 #[derive(Debug, Copy, Clone, PartialEq, ValueEnum)]
 pub enum FightId {
-    Medium,
     Easy,
+    Medium,
+    Mage,
     Huldra,
     Draug,
     Test,

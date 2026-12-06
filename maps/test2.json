@@ -338,10 +338,10 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "GhoulMage",
+      "type_": "BlueMage",
       "pos": [
-        1,
-        25
+        19,
+        28
       ],
       "health": null,
       "main_hand": null,
@@ -353,6 +353,17 @@
       "pos": [
         31,
         31
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "BrownMage",
+      "pos": [
+        25,
+        22
       ],
       "health": null,
       "main_hand": null,

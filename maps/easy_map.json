@@ -464,8 +464,7 @@
       ],
       "health": 12,
       "main_hand": null,
-      "shield": null,
-      "name": "Scoundrel"
+      "shield": null
     },
     {
       "type_": "GhoulMelee",
@@ -475,8 +474,7 @@
       ],
       "health": 8,
       "main_hand": "BadDagger",
-      "shield": null,
-      "name": "Wretch"
+      "shield": null
     },
     {
       "type_": "Alice",
@@ -497,8 +495,7 @@
       ],
       "health": 8,
       "main_hand": null,
-      "shield": null,
-      "name": "Troublemaker"
+      "shield": null
     },
     {
       "type_": "Lootgoblin",

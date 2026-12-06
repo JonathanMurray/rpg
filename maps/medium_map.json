@@ -397,19 +397,17 @@
       ],
       "health": 28,
       "main_hand": null,
-      "shield": null,
-      "name": "Guardian"
+      "shield": null
     },
     {
-      "type_": "Pyromaniac",
+      "type_": "GhoulMelee",
       "pos": [
         5,
         6
       ],
       "health": 9,
       "main_hand": null,
-      "shield": null,
-      "name": "Wretch"
+      "shield": null
     },
     {
       "type_": "Scoundrel",
@@ -419,19 +417,17 @@
       ],
       "health": null,
       "main_hand": null,
-      "shield": null,
-      "name": "Scoundrel"
+      "shield": null
     },
     {
-      "type_": "GhoulMelee",
+      "type_": "Pyromaniac",
       "pos": [
         24,
         18
       ],
       "health": null,
       "main_hand": null,
-      "shield": null,
-      "name": "Troublemaker"
+      "shield": null
     },
     {
       "type_": "GhoulMelee",
@@ -441,8 +437,7 @@
       ],
       "health": null,
       "main_hand": null,
-      "shield": null,
-      "name": null
+      "shield": null
     }
   ]
 }

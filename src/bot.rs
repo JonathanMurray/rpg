@@ -500,7 +500,8 @@ fn pursue_goal(game: &CoreGame, goal: BotGoal) -> Option<Action> {
                     }
                 }
                 AbilityTarget::Projectile { range, .. }
-                | AbilityTarget::PositionCircle { range, .. } => {
+                | AbilityTarget::PositionCircle { range, .. }
+                | AbilityTarget::Line { range, .. } => {
                     if let Some(a) =
                         maybe_ability_action(bot, ability, goal_target.as_deref(), game)
                     {
@@ -571,7 +572,7 @@ fn pursue_goal(game: &CoreGame, goal: BotGoal) -> Option<Action> {
                         }
                     }
                 },
-                AbilityTarget::Projectile { .. } => {
+                AbilityTarget::Projectile { .. } | AbilityTarget::Line { .. } => {
                     for player_char in &player_chars {
                         if let Some(a) = maybe_ability_action(bot, ability, Some(player_char), game)
                         {
@@ -610,28 +611,33 @@ fn maybe_ability_action(
         if let Some(target) = target {
             match &ability.target {
                 AbilityTarget::Projectile { range, .. } => {
-                    if may_use(bot, ability, None) {
-                        let target_line = game.pathfind_grid.calculate_target_line(
-                            *range,
-                            bot,
-                            target.pos(),
-                            PointTargetKind::Projectile,
-                        );
-                        return Some(ability_action(
-                            ability,
-                            ActionTarget::Projectile(target_line),
-                        ));
-                    }
+                    let target_line = game.pathfind_grid.calculate_target_line(
+                        *range,
+                        bot,
+                        target.pos(),
+                        PointTargetKind::Projectile,
+                    );
+                    return Some(ability_action(
+                        ability,
+                        ActionTarget::Projectile(target_line),
+                    ));
                 }
                 AbilityTarget::PositionCircle { .. } => {
-                    if may_use(bot, ability, None)
-                        && bot.reaches_with_ability(ability, &[], TargetPoint::Char(target))
-                    {
+                    if bot.reaches_with_ability(ability, &[], TargetPoint::Pos(target.pos())) {
                         return Some(ability_action(
                             ability,
                             ActionTarget::Position(target.pos()),
                         ));
                     }
+                }
+                AbilityTarget::Line { range, .. } => {
+                    let target_line = game.pathfind_grid.calculate_target_line(
+                        *range,
+                        bot,
+                        target.pos(),
+                        PointTargetKind::Line,
+                    );
+                    return Some(ability_action(ability, ActionTarget::Line(target_line)));
                 }
                 AbilityTarget::Character { .. } => {
                     if ability_reaches(bot, target, ability, &game.pathfind_grid) {

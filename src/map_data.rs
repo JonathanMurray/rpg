@@ -16,8 +16,8 @@ use crate::{
         BAD_DAGGER, BAD_RAPIER, BAD_SMALL_SHIELD, BAD_SWORD, BAD_WAR_HAMMER, BATTLEMAGE_SIGIL,
         BOSS_AXE, BRACE, CHAIN_MAIL, CHANGE_STANCE, CHEAT_BOW, COLD_ARROW_CONSUMABLE, DASH,
         DASH_MOMENTUM, DRAUG_CLAW, DRAUG_HAUNT, DRAUG_NECKLACE, DRUID_COAT, ENEMY_BRACE,
-        ENEMY_BURNING_ARROW, ENEMY_EARTHQUAKE, ENEMY_ESCAPE, ENEMY_INSPIRE, ENEMY_TACKLE,
-        ENERGY_POTION, ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST,
+        ENEMY_BURNING_ARROW, ENEMY_EARTHQUAKE, ENEMY_ESCAPE, ENEMY_FROST_BEAM, ENEMY_INSPIRE,
+        ENEMY_TACKLE, ENERGY_POTION, ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST,
         EXPLODING_ARROW_CONSUMABLE, FIRE_ARROW_CONSUMABLE, FIRE_BOLT, HEALING_NOVA,
         HULDRA_BLOOD_MAGIC, HULDRA_INFECT, HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT,
         INSPIRE_BLOODLUST, KILL, KILL_SELF, LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE,
@@ -214,7 +214,8 @@ pub enum CharacterType {
     Enslaved,
     Pyromaniac,
     GhoulMelee,
-    GhoulMage,
+    BlueMage,
+    BrownMage,
     Scoundrel,
 }
 
@@ -234,7 +235,8 @@ impl CharacterType {
             CharacterType::Enslaved => CharacterSpriteId::Enslaved,
             CharacterType::Pyromaniac => CharacterSpriteId::Pyromaniac,
             CharacterType::GhoulMelee => CharacterSpriteId::Ghoul,
-            CharacterType::GhoulMage => CharacterSpriteId::GhoulMage,
+            CharacterType::BlueMage => CharacterSpriteId::BlueMage,
+            CharacterType::BrownMage => CharacterSpriteId::BrownMage,
             CharacterType::Scoundrel => CharacterSpriteId::Scoundrel,
         }
     }
@@ -322,7 +324,7 @@ pub fn create_character(
         CharacterType::Skeleton => {
             let skeleton = Character::new(
                 bot(BotBehaviour::Fighter(FighterBehaviour::new(true)), 14.0),
-                "Skeleton",
+                "Guardian",
                 SoundId::Damage,
                 PortraitId::Skeleton,
                 char_data.type_.sprite_id(),
@@ -425,38 +427,62 @@ pub fn create_character(
         CharacterType::GhoulMelee => {
             let ghoul = Character::new(
                 bot(BotBehaviour::Fighter(FighterBehaviour::new(true)), 14.0),
-                "Ghoul",
+                "Wretch",
                 SoundId::Damage,
                 PortraitId::Ghoul,
                 char_data.type_.sprite_id(),
                 Attributes::new(2, 1, 1, 1),
                 pos,
             );
-            ghoul.health.change_max_value_to(12);
-            ghoul.armor_piece.set(Some(SHIRT));
+            ghoul.health.change_max_value_to(11);
             ghoul.set_weapon(HandType::MainHand, BAD_SWORD);
             ghoul
         }
-        CharacterType::GhoulMage => {
+        CharacterType::BlueMage => {
+            let ability = &ENEMY_FROST_BEAM;
             let ghoul = Character::new(
                 bot(
                     BotBehaviour::Mage(MageBehaviour::new(vec![
-                        BotAction::Ability(&ENEMY_EARTHQUAKE),
+                        BotAction::Ability(ability),
                         BotAction::Attack,
                     ])),
                     14.0,
                 ),
-                "Mage",
+                "Cryomancer",
                 SoundId::Damage,
-                PortraitId::GhoulMage,
+                PortraitId::BlueMage,
                 char_data.type_.sprite_id(),
-                Attributes::new(2, 1, 1, 3),
+                Attributes::new(2, 1, 1, 4),
                 pos,
             );
-            ghoul.health.change_max_value_to(12);
+            ghoul.health.change_max_value_to(35);
             ghoul.armor_piece.set(Some(SHIRT));
             ghoul.set_weapon(HandType::MainHand, STAFF);
-            ghoul.learn_ability(&ENEMY_EARTHQUAKE);
+            ghoul.learn_ability(ability);
+            //ghoul.learn_ability(&ENEMY_INSPIRE);
+            ghoul
+        }
+        CharacterType::BrownMage => {
+            let ability = &ENEMY_EARTHQUAKE;
+            let ghoul = Character::new(
+                bot(
+                    BotBehaviour::Mage(MageBehaviour::new(vec![
+                        BotAction::Ability(ability),
+                        BotAction::Attack,
+                    ])),
+                    14.0,
+                ),
+                "Rock flinger",
+                SoundId::Damage,
+                PortraitId::BrownMage,
+                char_data.type_.sprite_id(),
+                Attributes::new(2, 1, 1, 4),
+                pos,
+            );
+            ghoul.health.change_max_value_to(41);
+            ghoul.armor_piece.set(Some(LEATHER_ARMOR));
+            ghoul.set_weapon(HandType::MainHand, STAFF);
+            ghoul.learn_ability(ability);
             //ghoul.learn_ability(&ENEMY_INSPIRE);
             ghoul
         }
@@ -470,7 +496,7 @@ pub fn create_character(
                 Attributes::new(2, 1, 1, 1),
                 pos,
             );
-            scoundrel.health.change_max_value_to(12);
+            scoundrel.health.change_max_value_to(13);
             scoundrel.armor_piece.set(Some(SHIRT));
             scoundrel.set_weapon(HandType::MainHand, BAD_SWORD);
             scoundrel
@@ -633,10 +659,7 @@ pub fn make_medium_clara(party: &Rc<Party>) -> Character {
     clara.learn_ability(&DASH);
     clara.learn_ability(&FIRE_BOLT);
     clara.learn_ability_enhancement(&REACH);
-    clara.learn_ability(&LIGHTNING_BOLT);
-    clara.learn_ability_enhancement(&LIGHTNING_BOLT_REACH);
     clara.learn_ability(&SHACKLED_MIND);
-    clara.learn_ability_enhancement(&SHACKLED_MIND_EXPOSE);
 
     clara
 }
@@ -728,17 +751,10 @@ fn make_test_mage(party: &Rc<Party>) -> Character {
     // TODO:
     clara.armor_piece.set(Some(SHIRT));
     clara.learn_passive(PassiveSkill::CriticalCharge);
-    clara.learn_ability(&OLD_FIREBALL);
-    clara.learn_ability(&ENEMY_EARTHQUAKE);
-    clara.learn_ability_enhancement(&SHACKLED_MIND_EXPOSE);
-    clara.learn_ability(&ICE_BOLT);
-    clara.learn_ability_enhancement(&INFLICT_WOUNDS_NECROTIC_INFLUENCE);
     clara.learn_ability(&TEST_CHANNEL_NO_TARGET);
-    clara.learn_ability(&TEST_CHANNEL_WITH_TARGET);
+    clara.learn_ability(&ENEMY_FROST_BEAM);
     clara.trinket.set(Some(BATTLEMAGE_SIGIL));
     //clara.learn_ability(MIND_BLAST);
-
-    clara.mana.lose(10);
 
     // TODO
     clara.learn_ability(&HULDRA_BLOOD_MAGIC);

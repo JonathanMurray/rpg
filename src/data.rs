@@ -2444,13 +2444,14 @@ pub const TEST_CHANNEL_WITH_TARGET: Ability = Ability {
     ..Ability::default()
 };
 
-const EARTHQUAKE_DMG: DamageRange = DamageRange::new(2, 4);
+const EARTHQUAKE_DMG: DamageRange = DamageRange::new(3, 4);
 
 pub const ENEMY_EARTHQUAKE: Ability = Ability {
     id: AbilityId::Earthquake,
     name: "Earthquake",
     description: formatc!(
-        "Deal |<value>{}| damage and inflict |<condition>{cond:?}| to all targets in an area.",
+        "|<keyword>Channel| for one turn. Then deal |<value>{}| damage \
+        and inflict |<condition>{cond:?}| to all targets in an area.",
         EARTHQUAKE_DMG,
         cond = Condition::Dazed
     ),
@@ -2460,9 +2461,9 @@ pub const ENEMY_EARTHQUAKE: Ability = Ability {
     roll: Some(RollInstruction::spell()),
     channel_one_turn_before_cast: true,
     target: AbilityTarget::PositionCircle {
-        range: Range::f32(15.5),
+        range: Range::f32(20.5),
         circle_effect: CircleEffect {
-            radius: Range::f32(3.5),
+            radius: Range::f32(7.5),
             area_effect: AreaEffect {
                 acquisition: TargetAcquisition::Any,
                 target_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
@@ -2774,6 +2775,52 @@ pub const FIRE_BOLT: Ability = Ability {
             particle_shape: ParticleShape::Circle,
         }),
         circle_center_target_effect: Some(FlipbookWithDuration::new(FlipbookId::Poof, 0.5)),
+        ..AudioVisuals::default()
+    },
+    ..Ability::default()
+};
+
+const FROST_BEAM_DMG: DamageRange = DamageRange::new(4, 5);
+
+pub const ENEMY_FROST_BEAM: Ability = Ability {
+    id: AbilityId::IceBolt,
+    name: "Frost beam",
+    description: formatc!(
+        "Deal |<value>{}| damage and inflict |<condition>{cond:?}| to all targets in a line.",
+        FROST_BEAM_DMG,
+        cond = Condition::Frosty
+    ),
+    icon: IconId::Icebolt,
+    action_point_cost: 3,
+    mana_cost: 1,
+    roll: Some(RollInstruction::spell()),
+    target: AbilityTarget::Line {
+        range: Range::f32(20.5),
+        area_effect: AreaEffect {
+            acquisition: TargetAcquisition::Any,
+            target_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
+                defense_type: Some(DefenseType::Evasion),
+                damage: Some(AbilityDamage::Dynamic(
+                    FROST_BEAM_DMG,
+                    // TODO frost damage type
+                    DamageType::Regular,
+                )),
+                on_hit: &[apply_condition_rounds(Condition::Frosty, 1)],
+                environment_effect: None,
+            }),
+            create_surface: None,
+        },
+    },
+    audio_visuals: AudioVisuals {
+        animation_color: SKYBLUE,
+        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::StraightProjectile {
+            trailing_particles: Some(FlipbookId::IceGlitter),
+        }),
+        initiate_sound: Some(SoundId::ShootSpell),
+        resolve_sound: Some(SoundId::NoisyCrash),
+        charge_fx: Some(AbilityChargeFx {
+            particle_shape: ParticleShape::Circle,
+        }),
         ..AudioVisuals::default()
     },
     ..Ability::default()

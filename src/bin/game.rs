@@ -17,9 +17,10 @@ use rpg::core::{ArrowStack, BaseAction, Character, EquipmentEntry, Party, Player
 
 use rpg::data::{
     quick_attack, ARCANE_BOW, ARCANE_POTION, BATTLEMAGE_SIGIL, CHANGE_STANCE, CRIPPLING_SHOT,
-    EXPLODING_ARROW_CONSUMABLE, HUNGERING_BLADE, INSPIRE_BLOODLUST, LEATHER_ARMOR, LIQUID_FIRE,
-    MANA_POTION, MASSIVE_RADIUS, NATURES_BLESSING, NATURES_BLESSING_ENERGIZE, NECROTIC_BAND,
-    PIERCING_SHOT, STAFF_OF_PRESERVATION, SWEEP_ATTACK, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
+    DRAUG_NECKLACE, EXPLODING_ARROW_CONSUMABLE, HUNGERING_BLADE, INSPIRE_BLOODLUST, LEATHER_ARMOR,
+    LIGHTNING_BOLT, LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS, NATURES_BLESSING,
+    NATURES_BLESSING_ENERGIZE, NECROTIC_BAND, PIERCING_SHOT, STAFF_OF_PRESERVATION, SWEEP_ATTACK,
+    SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
 };
 use rpg::drawing::{draw_loading_text, draw_loading_text_progress};
 use rpg::game_over_scene::run_game_over_scene;
@@ -162,7 +163,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                                 ButtonAction::Action(BaseAction::UseAbility(*CHANGE_STANCE)),
                                 ButtonAction::AttackEnhancement(*quick_attack()),
                             ],
-                            vec![EquipmentEntry::Armor(LEATHER_ARMOR)],
+                            vec![],
                         ),
                     ),
                     (
@@ -184,7 +185,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                         PlayerId::Bob,
                         CharacterGrowth::of(
                             vec![ButtonAction::Action(BaseAction::UseAbility(&SWEEP_ATTACK))],
-                            vec![EquipmentEntry::Trinket(NECROTIC_BAND)],
+                            vec![],
                         ),
                     ),
                     (
@@ -192,10 +193,40 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                         CharacterGrowth::of(
                             vec![ButtonAction::AbilityEnhancement(&INSPIRE_BLOODLUST)],
                             vec![EquipmentEntry::Weapon(ARCANE_BOW)],
-                            //vec![EquipmentEntry::Arrows(ArrowStack::new(EXPLODING_ARROWS, 3))],
                         ),
                     ),
                     (PlayerId::Clara, CharacterGrowth::new_joiner()),
+                ],
+            ),
+            (
+                FightId::Mage,
+                vec![
+                    (
+                        PlayerId::Bob,
+                        CharacterGrowth::of(
+                            vec![],
+                            vec![
+                                EquipmentEntry::Armor(LEATHER_ARMOR),
+                                EquipmentEntry::Trinket(NECROTIC_BAND),
+                            ],
+                        ),
+                    ),
+                    (
+                        PlayerId::Alice,
+                        CharacterGrowth::of(
+                            vec![ButtonAction::Action(BaseAction::UseAbility(&PIERCING_SHOT))],
+                            vec![],
+                        ),
+                    ),
+                    (
+                        PlayerId::Clara,
+                        CharacterGrowth::of(
+                            vec![ButtonAction::Action(BaseAction::UseAbility(
+                                &LIGHTNING_BOLT,
+                            ))],
+                            vec![],
+                        ),
+                    ),
                 ],
             ),
             (
@@ -214,10 +245,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                     (
                         PlayerId::Alice,
                         CharacterGrowth::of(
-                            vec![
-                                ButtonAction::Action(BaseAction::UseAbility(&PIERCING_SHOT)),
-                                //ButtonAction::Action(BaseAction::UseAbility(&SPIKE_TRAP)),
-                            ],
+                            vec![ButtonAction::AbilityEnhancement(&NATURES_BLESSING_ENERGIZE)],
                             vec![],
                         ),
                     ),
@@ -235,11 +263,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                 vec![
                     (
                         PlayerId::Alice,
-                        CharacterGrowth::of(
-                            vec![ButtonAction::AbilityEnhancement(&NATURES_BLESSING_ENERGIZE)],
-                            // TODO: penetrating arrow
-                            vec![],
-                        ),
+                        CharacterGrowth::of(vec![], vec![EquipmentEntry::Trinket(DRAUG_NECKLACE)]),
                     ),
                     (
                         PlayerId::Clara,

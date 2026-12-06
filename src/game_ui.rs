@@ -1713,6 +1713,10 @@ impl UserInterface {
                 // There should be a small pause after an opportunity attack and the action that it interrupted
                 self.animation_stopwatch.set_to_at_least(0.5);
             }
+            GameEvent::AbilityStartedChanneling { actor } => {
+                self.game_grid
+                    .animate_character_speaking(actor, 0.0, 1.0, "...");
+            }
             GameEvent::AbilityWasInitiated {
                 actor,
                 ability,

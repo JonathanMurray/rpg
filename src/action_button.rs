@@ -5,6 +5,7 @@ use std::{
     rc::Rc,
 };
 
+use const_format::formatc;
 use macroquad::{
     color::{
         Color, BLACK, DARKGRAY, GOLD, GRAY, GREEN, LIGHTGRAY, MAGENTA, ORANGE, RED, WHITE, YELLOW,
@@ -562,6 +563,16 @@ pub fn ability_tooltip(ability: &Ability, character: Option<&Character>) -> Tool
     let mut t = Tooltip::new(ability.name);
     t.description = Some(Cow::Borrowed(ability.description));
     t.icon = Some(ability.icon);
+
+    if ability.channel_one_turn_before_cast {
+        t.technical_description.push(format!(
+            "After |<condition>{:?}|: ",
+            Condition::ChannelingAbility
+        ));
+        t.technical_description.push("".into());
+        t.keywords
+            .push(Keyword::Cond(Condition::ChannelingAbility, None));
+    }
 
     if let Some(ability_roll) = ability.roll {
         let s = match ability_roll {

@@ -813,7 +813,7 @@
       "health": 8,
       "main_hand": null,
       "shield": null,
-      "name": "Troublemaker"
+      "name": null
     },
     {
       "type_": "GhoulMelee",
@@ -824,7 +824,7 @@
       "health": 10,
       "main_hand": null,
       "shield": null,
-      "name": "Troublemaker"
+      "name": null
     },
     {
       "type_": "Alice",
