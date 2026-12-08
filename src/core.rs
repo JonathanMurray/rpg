@@ -1600,6 +1600,10 @@ impl CoreGame {
         let (applied, log_line) = self.do_apply_effect(effect, giver, area_center, receiver);
         if let Some(applied) = applied {
             applied_effects.push(applied);
+        } else {
+            if !applied_effects.contains(&AppliedEffect::Resisted) {
+                applied_effects.push(AppliedEffect::Resisted);
+            }
         }
 
         if let Some(name) = name {
@@ -5449,6 +5453,7 @@ pub enum AppliedEffect {
     WasPushed(u32),
     Escaped,
     Dodged,
+    Resisted,
 }
 
 impl AppliedEffect {
@@ -5469,6 +5474,7 @@ impl AppliedEffect {
             AppliedEffect::WasPushed(_) => false,
             AppliedEffect::Escaped => true,
             AppliedEffect::Dodged => true,
+            AppliedEffect::Resisted => true,
         }
     }
 

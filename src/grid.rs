@@ -379,7 +379,7 @@ enum TextEffectStyle {
     NegativeEffect,
     RegularHit,
     CriticalHitLabel,
-    Miss,
+    MissOrResist,
     Heal,
     ReactionExclamation,
 }
@@ -2721,7 +2721,11 @@ impl GameGrid {
                     }
                     AppliedEffect::Dodged => {
                         f.push_str("Miss!");
-                        TextEffectStyle::Miss
+                        TextEffectStyle::MissOrResist
+                    }
+                    AppliedEffect::Resisted => {
+                        f.push_str("Resist!");
+                        TextEffectStyle::MissOrResist
                     }
                 };
 
@@ -2800,7 +2804,7 @@ impl GameGrid {
                 //Color::new(1.0, 0.8, 0.8, 1.0)
             }
             TextEffectStyle::Heal => GREEN,
-            TextEffectStyle::Miss => {
+            TextEffectStyle::MissOrResist => {
                 font_size = 24;
                 rise_indefinitely = false;
                 WHITE

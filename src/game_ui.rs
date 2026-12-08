@@ -2197,6 +2197,7 @@ impl UserInterface {
                 format!("lost {}", condition.name_with_icon())
             }
             AppliedEffect::Dodged => "dodged".to_string(),
+            AppliedEffect::Resisted => "resisted".to_string(),
             AppliedEffect::WasPushed(_) => "was pushed".to_string(),
             AppliedEffect::Escaped => todo!(),
         };
@@ -2300,7 +2301,7 @@ impl UserInterface {
         extra_logs: Vec<String>,
     ) {
         // TODO
-        //dbg!(&target_outcome, &area_outcome);
+        dbg!(&target_outcome, &area_outcome);
 
         if let Some(sound_id) = ability.audio_visuals.initiate_sound {
             self.sound_player.stop(sound_id);
@@ -2593,7 +2594,7 @@ impl UserInterface {
                     }
                 }
             }
-            AppliedEffect::Dodged => {
+            AppliedEffect::Dodged | AppliedEffect::Resisted => {
                 self.sound_player.schedule(SoundId::AttackMiss, start_time);
                 self.game_grid
                     .animate_character_shaking(ch_id, start_time, 0.3);

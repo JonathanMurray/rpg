@@ -338,17 +338,6 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "BlueMage",
-      "pos": [
-        19,
-        28
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
       "type_": "BrownMage",
       "pos": [
         25,
@@ -362,8 +351,8 @@
     {
       "type_": "Clara",
       "pos": [
-        22,
-        31
+        25,
+        25
       ],
       "health": null,
       "main_hand": null,
