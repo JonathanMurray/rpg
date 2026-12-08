@@ -112,7 +112,7 @@ impl MageBehaviour {
 
         for action in &self.preferred {
             if let BotAction::Ability(ability) = *action {
-                if !bot.can_use_ability(ability) {
+                if !bot.can_use_ability(ability, &[]).is_ok() {
                     continue;
                 }
             }
@@ -476,7 +476,7 @@ fn pursue_goal(game: &CoreGame, goal: BotGoal) -> Option<Action> {
         match action {
             BotAction::Attack => {
                 let goal_target = goal_target.as_ref().unwrap();
-                if bot.can_attack(bot.attack_action().unwrap(), &[])
+                if bot.can_attack(bot.attack_action().unwrap(), &[]).is_ok()
                     && attack_reaches(bot, goal_target, &game.pathfind_grid)
                 {
                     return Some(attack_action(bot, goal_target));
@@ -546,7 +546,7 @@ fn pursue_goal(game: &CoreGame, goal: BotGoal) -> Option<Action> {
     for (action, _target) in &goal.actions {
         match action {
             BotAction::Attack => {
-                if bot.can_attack(bot.attack_action().unwrap(), &[]) {
+                if bot.can_attack(bot.attack_action().unwrap(), &[]).is_ok() {
                     for player_char in &player_chars {
                         if attack_reaches(bot, player_char, &game.pathfind_grid) {
                             println!("bot attacks someone before moving to target");
@@ -611,7 +611,7 @@ fn maybe_ability_action(
     target: Option<&Character>,
     game: &CoreGame,
 ) -> Option<Action> {
-    if bot.can_use_ability(ability) && may_use(bot, ability, target) {
+    if bot.can_use_ability(ability, &[]).is_ok() && may_use(bot, ability, target) {
         if let Some(target) = target {
             match &ability.target {
                 AbilityTarget::Projectile { range, .. } => {

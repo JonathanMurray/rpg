@@ -44,10 +44,7 @@ pub struct ActivityPopup {
 
     next_button_id: Cell<u32>,
     choice_buttons: IndexMap<u32, ActionButton>,
-    proceed_button: ActionButton,
-    usability_msg: Option<UsabilityMessage>,
 
-    proceed_button_events: Rc<RefCell<Vec<InternalUiEvent>>>,
     choice_button_events: Rc<RefCell<Vec<InternalUiEvent>>>,
     selected_choice_button_ids: Vec<u32>,
     hovered_choice_button_id: Option<u32>,
@@ -57,11 +54,6 @@ pub struct ActivityPopup {
     pathfind_grid: Rc<PathfindGrid>,
 
     current_movement_cost: u32,
-}
-
-struct UsabilityMessage {
-    text: String,
-    is_warning: bool,
 }
 
 impl ActivityPopup {
@@ -74,16 +66,7 @@ impl ActivityPopup {
         sound_player: SoundPlayer,
         pathfind_grid: Rc<PathfindGrid>,
     ) -> Self {
-        let proceed_button_events = Rc::new(RefCell::new(vec![]));
-
         let mut next_button_id = 0;
-        let mut proceed_button = ActionButton::new(
-            ButtonAction::Proceed,
-            Some(Rc::clone(&proceed_button_events)),
-            next_button_id,
-            None,
-        );
-        proceed_button.set_parent_bg_color(BG_COLOR);
         next_button_id += 1;
 
         Self {
@@ -96,10 +79,7 @@ impl ActivityPopup {
             additional_line: None,
             selected_choice_button_ids: Default::default(),
             choice_buttons: Default::default(),
-            proceed_button,
-            usability_msg: None,
             next_button_id: Cell::new(next_button_id),
-            proceed_button_events,
             choice_button_events: Rc::new(RefCell::new(vec![])),
             hovered_choice_button_id: None,
             last_drawn_rectangle: Default::default(),
@@ -495,14 +475,6 @@ impl ActivityPopup {
             };
         }
 
-        self.refresh_enabled_state();
-
-        for event in self.proceed_button_events.borrow_mut().drain(..) {
-            if matches!(event, InternalUiEvent::ButtonClicked { .. }) {
-                return Some(ActivityPopupOutcome::ClickedProceed);
-            }
-        }
-
         if changed_reaction {
             return Some(ActivityPopupOutcome::ChangedReaction);
         }
@@ -588,15 +560,15 @@ impl ActivityPopup {
 
         let mut reserved_mana = base_action
             .as_ref()
-            .map(|action| action.mana_cost())
+            .map(|action| action.base_action().cost().mana)
             .unwrap_or(0);
         for action in self.selected_choices() {
-            reserved_mana += action.mana_cost();
+            reserved_mana += action.cost().mana;
         }
         let mut hovered_mana = 0;
         if let Some(id) = self.hovered_choice_button_id {
             if !self.selected_choice_button_ids.contains(&id) {
-                hovered_mana += self.choice_buttons[&id].action_tooltip.action.mana_cost()
+                hovered_mana += self.choice_buttons[&id].action_tooltip.action.cost().mana;
             }
         }
         (reserved_mana, reserved_mana + hovered_mana)
@@ -617,7 +589,7 @@ impl ActivityPopup {
                 ConfiguredAction::UseAbility { ability, .. } => {
                     character.ability_cost(ability).stamina
                 }
-                _ => action.stamina_cost(),
+                _ => action.base_action().cost().stamina,
             })
             .unwrap_or(0) as u32;
 
@@ -736,7 +708,7 @@ impl ActivityPopup {
                                 Rc::clone(&character),
                             );
 
-                            let can_use = character.can_use_ability(sub_ability);
+                            let can_use = character.can_use_ability(sub_ability, &[]).is_ok();
                             if !can_use {
                                 // HACK: This error message assumes that the sub ability is a stance (which all sub abilities are, as of yet)
                                 btn.action_tooltip.set_error_on_tooltip("Already active");
@@ -851,67 +823,10 @@ impl ActivityPopup {
 
         self.base_lines = lines;
         self.choice_buttons = choice_buttons;
-
-        // We must have assigned choice_buttons before calling this, since we may have selected enhancements that we assume
-        // correspond to choice buttons
-        self.refresh_enabled_state();
-    }
-
-    fn refresh_enabled_state(&mut self) {
-        let char = self.characters.get(self.relevant_character_id);
-        let enough_ap =
-            char.action_points.current() as i32 >= self.reserved_and_hovered_action_points().0;
-        let enough_mana = char.mana.current() >= self.reserved_and_hovered_mana().0;
-        let enough_stamina = char.stamina.current() >= self.reserved_and_hovered_stamina().0;
-
-        let usability_problem = self.ui_state.borrow().action_usability_problem(
-            self.characters.get(self.relevant_character_id),
-            &self.characters,
-            &self.pathfind_grid,
-        );
-
-        let mut enabled = false;
-        let mut usability_msg = None;
-        let mut is_usability_warning = true;
-
-        if !enough_ap {
-            usability_msg = Some("Not enough AP".to_string());
-        } else if !enough_mana {
-            usability_msg = Some("Not enough mana".to_string());
-        } else if !enough_stamina {
-            usability_msg = Some("Not enough stamina".to_string());
-        } else if let Some(e) = usability_problem {
-            if !matches!(e, UsabilityProblem::SelectDestination) {
-                is_usability_warning = matches!(
-                    e,
-                    UsabilityProblem::OutOfReach
-                        | UsabilityProblem::NoLineOfSight
-                        | UsabilityProblem::NotEnoughAp
-                );
-                usability_msg = Some(e.message().to_string());
-            }
-        } else {
-            enabled = true;
-        }
-
-        self.usability_msg = usability_msg.map(|e| {
-            let text = if is_usability_warning {
-                format!("|<warning>| {e}")
-            } else {
-                e.to_string()
-            };
-            UsabilityMessage {
-                text,
-                is_warning: is_usability_warning,
-            }
-        });
-
-        self.proceed_button.enabled.set(enabled);
     }
 }
 
 pub enum ActivityPopupOutcome {
-    ClickedProceed,
     ChangedAbilityChoices,
     ChangedAttackEnhancements,
     ChangedReaction,

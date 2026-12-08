@@ -18,14 +18,14 @@ use crate::{
         DASH_MOMENTUM, DRAUG_CLAW, DRAUG_HAUNT, DRAUG_NECKLACE, DRUID_COAT, ENEMY_BRACE,
         ENEMY_BURNING_ARROW, ENEMY_EARTHQUAKE, ENEMY_ESCAPE, ENEMY_FROST_BEAM, ENEMY_INSPIRE,
         ENEMY_TACKLE, ENERGY_POTION, ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST,
-        EXPLODING_ARROW_CONSUMABLE, FIRE_ARROW_CONSUMABLE, FIRE_BOLT, HEALING_NOVA,
-        HULDRA_BLOOD_MAGIC, HULDRA_INFECT, HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT,
-        INSPIRE_BLOODLUST, KILL, KILL_SELF, LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE,
-        LUNGE_ATTACK, MANA_POTION, NATURES_BLESSING, NECROTIC_BAND, OLD_FIREBALL,
-        PENETRATING_ARROWS, RAPIER, RUBY, SAPHIRE, SHACKLED_MIND_EXPOSE, SLASHING_RAPIER,
-        SMALL_SHIELD, SPEAR, SPIKE_SHIELD, SPIKE_TRAP, STAFF, STAFF_OF_PRESERVATION,
-        STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH, TEST_CHANNEL_NO_TARGET,
-        TEST_CHANNEL_WITH_TARGET, TOXIC_GRENADE, WAR_AXE, WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
+        EXPLODING_ARROW_CONSUMABLE, FIRE_ARROW_CONSUMABLE, FIRE_BOLT, HULDRA_BLOOD_MAGIC,
+        HULDRA_INFECT, HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL,
+        KILL_SELF, LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE, LUNGE_ATTACK, MANA_POTION,
+        NATURES_BLESSING, NECROTIC_BAND, OLD_FIREBALL, PENETRATING_ARROWS, RAPIER, RUBY, SAPHIRE,
+        SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD, SPEAR, SPIKE_SHIELD, SPIKE_TRAP,
+        STAFF, STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH,
+        TEST_CHANNEL_NO_TARGET, TEST_CHANNEL_WITH_TARGET, TOXIC_GRENADE, WAR_AXE, WAR_HAMMER,
+        ZERO_BOW, ZERO_SWORD,
     },
     grid::{ControlPoint, GameGrid},
     pathfind::{Elevation, Occupation, PathfindGrid, Surface},
@@ -677,6 +677,9 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
     test_fighter.set_weapon(HandType::MainHand, SWORD);
     test_fighter.set_shield(SMALL_SHIELD);
     test_fighter.armor_piece.set(Some(LEATHER_ARMOR));
+
+    test_fighter.stamina.lose(4);
+
     // TODO: lunge attack, not working properly? Weird targetting and resulted in a
     // stackoverflow when trying to commit it
     test_fighter.learn_ability(shield_bash());
@@ -751,13 +754,14 @@ fn make_test_mage(party: &Rc<Party>) -> Character {
     // TODO:
     clara.armor_piece.set(Some(SHIRT));
     clara.learn_passive(PassiveSkill::CriticalCharge);
-    clara.learn_ability(&SHACKLED_MIND);
+    clara.learn_ability(&FIRE_BOLT);
     clara.learn_ability_enhancement(&REACH);
+    clara.learn_ability_enhancement(&MASSIVE_RADIUS);
+    clara.mana.lose(9);
     clara.trinket.set(Some(BATTLEMAGE_SIGIL));
     //clara.learn_ability(MIND_BLAST);
 
     // TODO
-    clara.learn_ability(&HULDRA_BLOOD_MAGIC);
 
     clara.try_gain_equipment(EquipmentEntry::Consumable(MANA_POTION));
     clara.try_gain_equipment(EquipmentEntry::Consumable(ARCANE_POTION));

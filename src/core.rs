@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Display};
-use std::mem;
+use std::mem::{self, discriminant};
 use std::rc::{Rc, Weak};
 use std::sync::mpsc::channel;
 use std::sync::OnceLock;
@@ -24,6 +24,7 @@ use crate::core::AppliedEffect::GainedActionPoints;
 use crate::d20::{self, probability_of_d20_reaching, roll_d20_with_advantage, DiceRollBonus};
 
 use crate::data::{quick_attack, FIRE_BOLT, UNDEFINED_ABILITY};
+use crate::game_ui::UsabilityProblem;
 use crate::game_ui_connection::{ActionOrSwitchTo, DebugEvent, GameUserInterfaceConnection};
 use crate::grid::{ControlPoint, ParticleShape};
 use crate::init_fight_map::GameInitState;
@@ -46,8 +47,11 @@ pub const MOVE_DISTANCE_PER_RESOURCE: u32 = 5;
 
 pub const MOVE_COST_FACTOR_IN_LIQUID: f32 = 2.0;
 
-pub const OPPORTUNITY_ATTACK_AP_COST: u32 = 1;
-pub const OPPORTUNITY_ATTACK_STAMINA_COST: u32 = 1;
+pub const OPPORTUNITY_ATTACK_COST: Cost = Cost {
+    ap: 1,
+    stamina: 1,
+    mana: 0,
+};
 
 #[derive(Debug)]
 enum ActionOutcome {
@@ -757,10 +761,10 @@ impl CoreGame {
                 let mut action_point_cost = actor.attack_action_point_cost(hand) as i32;
 
                 for enhancement in &enhancements {
-                    action_point_cost += enhancement.action_point_cost as i32;
+                    action_point_cost += enhancement.cost.ap as i32;
                     action_point_cost -= enhancement.effect.action_point_discount as i32;
-                    actor.spend_stamina(enhancement.stamina_cost);
-                    actor.spend_mana(enhancement.mana_cost);
+                    actor.spend_stamina(enhancement.cost.stamina);
+                    actor.spend_mana(enhancement.cost.mana);
                     actor.on_mana_changed();
                 }
 
@@ -1342,10 +1346,10 @@ impl CoreGame {
         })
         .await;
 
-        self.perform_spend_ap(reactor, OPPORTUNITY_ATTACK_AP_COST)
+        self.perform_spend_ap(reactor, OPPORTUNITY_ATTACK_COST.ap)
             .await;
         if reactor.player_controlled() {
-            reactor.spend_stamina(reactor.opportunity_attack_stamina_cost());
+            reactor.spend_stamina(OPPORTUNITY_ATTACK_COST.stamina);
         }
 
         self.ui_handle_event(GameEvent::AttackWasInitiated {
@@ -1873,15 +1877,15 @@ impl CoreGame {
         let cost = actor.ability_cost(ability);
         let mut ap_cost = cost.ap;
 
-        actor.spend_mana(ability.mana_cost);
+        actor.spend_mana(ability.cost.mana);
         actor.spend_stamina(cost.stamina);
         for enhancement in enhancements {
-            ap_cost += enhancement.action_point_cost;
-            if enhancement.mana_cost > 0 {
-                actor.spend_mana(enhancement.mana_cost);
+            ap_cost += enhancement.cost.ap;
+            if enhancement.cost.mana > 0 {
+                actor.spend_mana(enhancement.cost.mana);
                 spent_mana_on_enhancements = true;
             }
-            actor.spend_stamina(enhancement.stamina_cost);
+            actor.spend_stamina(enhancement.cost.stamina);
         }
 
         self.perform_spend_ap(actor, ap_cost).await;
@@ -3591,9 +3595,8 @@ impl CoreGame {
 
     async fn perform_on_hit_reaction(&mut self, reactor_id: CharacterId, reaction: OnHitReaction) {
         let reactor = self.characters.get(reactor_id);
-        self.perform_spend_ap(reactor, reaction.action_point_cost)
-            .await;
-        reactor.spend_stamina(reaction.stamina_cost);
+        self.perform_spend_ap(reactor, reaction.cost.ap).await;
+        reactor.spend_stamina(reaction.cost.stamina);
         let reactor_name_tag = reactor.name_tag();
 
         match reaction.effect {
@@ -5573,8 +5576,7 @@ pub struct OnAttackedReaction {
     pub granted_from: Option<&'static str>,
     pub description: &'static str,
     pub icon: IconId,
-    pub action_point_cost: u32,
-    pub stamina_cost: u32,
+    pub cost: Cost,
     pub effect: OnAttackedReactionEffect,
     pub required_attack_type: Option<WeaponType>,
     pub used_hand: Option<HandType>,
@@ -5606,8 +5608,7 @@ pub struct OnHitReaction {
     pub name: &'static str,
     pub description: &'static str,
     pub icon: IconId,
-    pub action_point_cost: u32,
-    pub stamina_cost: u32,
+    pub cost: Cost,
     pub effect: OnHitReactionEffect,
     pub required_attack_type: Option<WeaponType>,
 }
@@ -6402,34 +6403,28 @@ pub struct AttackAction {
     pub action_point_cost: u32,
 }
 
+impl AttackAction {
+    pub fn cost(&self) -> Cost {
+        Cost {
+            ap: self.action_point_cost,
+            stamina: 0,
+            mana: 0,
+        }
+    }
+}
+
 impl BaseAction {
-    pub fn action_point_cost(&self) -> u32 {
+    pub fn cost(&self) -> Cost {
         match self {
-            BaseAction::Attack(attack) => attack.action_point_cost,
-            BaseAction::UseAbility(ability) => ability.action_point_cost,
-            BaseAction::Move => 0,
-            BaseAction::ChangeEquipment => 1,
-            BaseAction::UseConsumable => 0,
-        }
-    }
-
-    pub fn mana_cost(&self) -> u32 {
-        match self {
-            BaseAction::Attack { .. } => 0,
-            BaseAction::UseAbility(ability) => ability.mana_cost,
-            BaseAction::Move => 0,
-            BaseAction::ChangeEquipment => 0,
-            BaseAction::UseConsumable => 0,
-        }
-    }
-
-    pub fn stamina_cost(&self) -> u32 {
-        match self {
-            BaseAction::Attack { .. } => 0,
-            BaseAction::UseAbility(ability) => ability.stamina_cost,
-            BaseAction::Move => 0,
-            BaseAction::ChangeEquipment => 0,
-            BaseAction::UseConsumable => 0,
+            BaseAction::Attack(attack_action) => attack_action.cost(),
+            BaseAction::UseAbility(ability) => ability.cost,
+            BaseAction::Move => Cost::default(),
+            BaseAction::ChangeEquipment => Cost {
+                ap: 1,
+                stamina: 0,
+                mana: 0,
+            },
+            BaseAction::UseConsumable => Cost::default(),
         }
     }
 }
@@ -6544,9 +6539,7 @@ pub struct Ability {
     pub name: &'static str,
     pub description: &'static str,
     pub icon: IconId,
-    pub action_point_cost: u32,
-    pub mana_cost: u32,
-    pub stamina_cost: u32,
+    pub cost: Cost,
     pub once_per_turn: bool,
     pub requirement: Option<EquipmentRequirement>,
     pub forbidden_condition: Option<Condition>,
@@ -6684,9 +6677,7 @@ impl Ability {
             name: "",
             description: "",
             icon: IconId::Undefined,
-            action_point_cost: 0,
-            mana_cost: 0,
-            stamina_cost: 0,
+            cost: Cost::default(),
             once_per_turn: false,
             requirement: None,
             forbidden_condition: None,
@@ -7126,9 +7117,7 @@ pub struct AttackEnhancement {
     pub name: &'static str,
     pub description: &'static str,
     pub icon: IconId,
-    pub action_point_cost: u32,
-    pub mana_cost: u32,
-    pub stamina_cost: u32,
+    pub cost: Cost,
     pub weapon_requirement: Option<WeaponType>,
     pub condition_requirement: Option<Condition>,
     pub effect: AttackEnhancementEffect,
@@ -7141,9 +7130,7 @@ impl AttackEnhancement {
             name: "<placeholder>",
             description: "",
             icon: IconId::Equip,
-            action_point_cost: 0,
-            stamina_cost: 0,
-            mana_cost: 0,
+            cost: Cost::default(),
             weapon_requirement: None,
             condition_requirement: None,
             effect: AttackEnhancementEffect::default(),
@@ -7163,9 +7150,7 @@ pub struct AbilityEnhancement {
     pub name: &'static str,
     pub description: &'static str,
     pub icon: IconId,
-    pub action_point_cost: u32,
-    pub mana_cost: u32,
-    pub stamina_cost: u32,
+    pub cost: Cost,
 
     pub spell_effect: Option<SpellEnhancementEffect>,
     pub attack_effect: Option<AttackEnhancementEffect>,
@@ -7189,9 +7174,7 @@ impl AbilityEnhancement {
             name: "<placeholder>",
             description: "",
             icon: IconId::Equip,
-            action_point_cost: 0,
-            mana_cost: 0,
-            stamina_cost: 0,
+            cost: Cost::default(),
             spell_effect: None,
             attack_effect: None,
             apply_on_self: &[],
@@ -8608,19 +8591,30 @@ impl Character {
             .collect()
     }
 
-    pub fn can_attack(&self, attack: AttackAction, enhancements: &[AttackEnhancement]) -> bool {
+    pub fn can_attack(
+        &self,
+        attack: AttackAction,
+        enhancements: &[AttackEnhancement],
+    ) -> Result<(), UsabilityProblem> {
         let weapon = match self.weapon(attack.hand) {
             Some(w) => w,
-            None => return false,
+            None => return Err(UsabilityProblem::NoWeapon),
         };
 
-        let mut cost = weapon.action_point_cost as i32;
-        for enhancement in enhancements {
-            cost += enhancement.action_point_cost as i32;
-            cost -= enhancement.effect.action_point_discount as i32;
-        }
+        let mut cost = Cost {
+            ap: weapon.action_point_cost,
+            mana: 0,
+            stamina: 0,
+        };
 
-        self.action_points.current() as i32 >= cost
+        let mut ap_discount = 0;
+        for enhancement in enhancements {
+            cost.add(&enhancement.cost);
+            ap_discount += enhancement.effect.action_point_discount;
+        }
+        cost.ap = cost.ap.saturating_sub(ap_discount);
+
+        self.can_afford_cost(cost)
     }
 
     pub fn healing_on_kill(&self) -> Option<(u32, String)> {
@@ -8650,21 +8644,22 @@ impl Character {
             BaseAction::Attack(attack) => {
                 matches!(self.weapon(attack.hand), Some(weapon) if ap >= weapon.action_point_cost as i32)
             }
-            BaseAction::UseAbility(ability) => self.can_use_ability(ability),
+            BaseAction::UseAbility(ability) => self.can_use_ability(ability, &[]).is_ok(),
             BaseAction::Move => self.remaining_movement.get() > 1.0 || (ap > 0),
             BaseAction::ChangeEquipment => self.can_change_equipment(),
             BaseAction::UseConsumable => {
                 self.has_any_consumable_in_inventory()
-                    && ap >= BaseAction::UseConsumable.action_point_cost() as i32
+                    && self
+                        .can_afford_cost(BaseAction::UseConsumable.cost())
+                        .is_ok()
             }
         }
     }
 
     pub fn can_change_equipment(&self) -> bool {
         //let sta = self.stamina.current() as i32;
-        let ap = self.action_points.current() as i32;
-        let cost = BaseAction::ChangeEquipment.action_point_cost() as i32;
-        ap >= cost
+        self.can_afford_cost(BaseAction::ChangeEquipment.cost())
+            .is_ok()
     }
 
     pub fn fullfils_consumable_requirement(&self, consumable: &Consumable) -> bool {
@@ -8683,24 +8678,28 @@ impl Character {
         }
     }
 
-    pub fn can_use_ability(&self, ability: &Ability) -> bool {
+    pub fn can_use_ability(
+        &self,
+        ability: &Ability,
+        enhancements: &[&AbilityEnhancement],
+    ) -> Result<(), UsabilityProblem> {
         if self.is_channeling_ability() {
-            return false;
+            return Err(UsabilityProblem::Unable);
         }
 
         if self.abilities_on_cooldown.borrow().contains(&ability.id) {
-            return false;
+            return Err(UsabilityProblem::Unable);
         }
 
         if let Some(forbidden_condition) = ability.forbidden_condition {
             if self.has_condition(&forbidden_condition) {
-                return false;
+                return Err(UsabilityProblem::Unable);
             }
         }
 
         if let Some(requirement) = ability.requirement {
             if !self.fulfills_equipment_requirement(requirement) {
-                return false;
+                return Err(UsabilityProblem::Unable);
             }
         }
 
@@ -8709,16 +8708,26 @@ impl Character {
         // already paid for the ability. Otherwise we could incorrectly assert that the ability
         // cannot be used.
         if !self.has_condition(&Condition::ChannelingAbility) {
-            let cost = self.ability_cost(ability);
-            if self.action_points.current() < cost.ap
-                || self.stamina.current() < cost.stamina
-                || self.mana.current() < ability.mana_cost
-            {
-                return false;
+            let mut cost = self.ability_cost(ability);
+
+            for enhancement in enhancements {
+                cost.add(&enhancement.cost);
+            }
+
+            if self.action_points.current() < cost.ap {
+                return Err(UsabilityProblem::NotEnoughAp);
+            }
+
+            if self.stamina.current() < cost.stamina {
+                return Err(UsabilityProblem::NotEnoughStamina);
+            }
+
+            if self.mana.current() < cost.mana {
+                return Err(UsabilityProblem::NotEnoughMana);
             }
         }
 
-        true
+        Ok(())
     }
 
     pub fn has_enough_ap_for_action(&self, action: BaseAction) -> bool {
@@ -8729,8 +8738,8 @@ impl Character {
             }
             BaseAction::UseAbility(ability) => ap >= self.ability_cost(ability).ap,
             BaseAction::Move => true,
-            BaseAction::ChangeEquipment => ap >= BaseAction::ChangeEquipment.action_point_cost(),
-            BaseAction::UseConsumable => ap >= BaseAction::UseConsumable.action_point_cost(),
+            BaseAction::ChangeEquipment => ap >= BaseAction::ChangeEquipment.cost().ap,
+            BaseAction::UseConsumable => ap >= BaseAction::UseConsumable.cost().ap,
         }
     }
 
@@ -8743,13 +8752,15 @@ impl Character {
     }
 
     pub fn ability_cost(&self, ability: &Ability) -> Cost {
-        let (ap, stamina) = if self.has_discounted_dash() && ability.id == AbilityId::Dash {
-            (0, 1)
+        if self.has_discounted_dash() && ability.id == AbilityId::Dash {
+            Cost {
+                ap: 0,
+                stamina: 1,
+                mana: 0,
+            }
         } else {
-            (ability.action_point_cost, ability.stamina_cost)
-        };
-
-        Cost { ap, stamina }
+            ability.cost
+        }
     }
 
     fn has_discounted_dash(&self) -> bool {
@@ -8860,19 +8871,13 @@ impl Character {
         }
 
         if let Some(weapon) = self.weapon(HandType::MainHand) {
-            weapon.is_melee()
-                && self.action_points.current() >= OPPORTUNITY_ATTACK_AP_COST
-                && self.stamina.current() > self.opportunity_attack_stamina_cost()
+            let mut cost = OPPORTUNITY_ATTACK_COST;
+            if !self.player_controlled() {
+                cost.stamina = 0;
+            }
+            weapon.is_melee() && self.can_afford_cost(cost).is_ok()
         } else {
             false
-        }
-    }
-
-    fn opportunity_attack_stamina_cost(&self) -> u32 {
-        if self.player_controlled() {
-            OPPORTUNITY_ATTACK_STAMINA_COST
-        } else {
-            0
         }
     }
 
@@ -8895,12 +8900,14 @@ impl Character {
             }
         }
 
-        let ap_cost = weapon.action_point_cost + enhancement.action_point_cost
-            - enhancement.effect.action_point_discount;
-
-        self.action_points.current() >= ap_cost
-            && self.stamina.current() >= enhancement.stamina_cost
-            && self.mana.current() >= enhancement.mana_cost
+        let mut cost = Cost {
+            ap: weapon.action_point_cost,
+            stamina: 0,
+            mana: 0,
+        };
+        cost.add(&enhancement.cost);
+        cost.ap -= enhancement.effect.action_point_discount;
+        self.can_afford_cost(cost).is_ok()
     }
 
     pub fn inherently_known_on_attacked_reactions(&self) -> Vec<OnAttackedReaction> {
@@ -8982,10 +8989,7 @@ impl Character {
         if reaction.id == OnAttackedReactionId::Block && self.can_block_for_free() {
             Cost::default()
         } else {
-            Cost {
-                ap: reaction.action_point_cost,
-                stamina: reaction.stamina_cost,
-            }
+            reaction.cost
         }
     }
 
@@ -9040,10 +9044,7 @@ impl Character {
             Some(WeaponType::Melee) => is_within_melee,
             Some(WeaponType::Ranged) => !is_within_melee,
         };
-        let ap = self.action_points.current();
-        ap >= reaction.action_point_cost
-            && self.stamina.current() >= reaction.stamina_cost
-            && allowed
+        allowed && self.can_afford_cost(reaction.cost).is_ok()
     }
 
     pub fn knows_ability(&self, id: AbilityId) -> bool {
@@ -9086,10 +9087,22 @@ impl Character {
         ability: &Ability,
         enhancement: &AbilityEnhancement,
     ) -> bool {
-        let cost = self.ability_cost(ability);
-        self.action_points.current() >= cost.ap + enhancement.action_point_cost
-            && self.stamina.current() >= cost.stamina + enhancement.stamina_cost
-            && self.mana.current() >= ability.mana_cost + enhancement.mana_cost
+        let mut cost = self.ability_cost(ability);
+        cost.add(&enhancement.cost);
+        self.can_afford_cost(cost).is_ok()
+    }
+
+    fn can_afford_cost(&self, cost: Cost) -> Result<(), UsabilityProblem> {
+        if self.action_points.current() < cost.ap {
+            Err(UsabilityProblem::NotEnoughAp)
+        } else if self.stamina.current() < cost.stamina {
+            Err(UsabilityProblem::NotEnoughStamina)
+        } else if self.mana.current() < cost.mana {
+            // TODO
+            Err(UsabilityProblem::NotEnoughStamina)
+        } else {
+            Ok(())
+        }
     }
 
     fn strength(&self) -> u32 {
@@ -9417,10 +9430,35 @@ impl Character {
     }
 }
 
-#[derive(Copy, Clone, Debug, Default)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct Cost {
     pub ap: u32,
     pub stamina: u32,
+    pub mana: u32,
+}
+
+impl Cost {
+    pub const fn of_ap(ap: u32) -> Self {
+        Self {
+            ap,
+            stamina: 0,
+            mana: 0,
+        }
+    }
+
+    pub const fn default() -> Self {
+        Cost {
+            ap: 0,
+            stamina: 0,
+            mana: 0,
+        }
+    }
+
+    pub fn add(&mut self, other: &Cost) {
+        self.ap += other.ap;
+        self.stamina += other.stamina;
+        self.mana += other.mana;
+    }
 }
 
 #[derive(Debug, Copy, Clone, PartialEq)]

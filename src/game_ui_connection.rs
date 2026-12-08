@@ -361,7 +361,9 @@ impl _GameUserInterfaceConnection {
                 return Err(DebugEvent::Win);
             }
 
-            let mut player_choice = user_interface.update(game, elapsed);
+            user_interface.update(game, elapsed);
+
+            let mut player_choice = None;
 
             clear_background(BLACK);
 

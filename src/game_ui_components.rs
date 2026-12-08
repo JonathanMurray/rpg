@@ -1450,6 +1450,11 @@ impl Drawable for ResourceBar {
                                 Color::new(1.0, 1.0, 1.0, 0.5),
                             );
                         }
+                    } else {
+                        if i < self.reserved_amount {
+                            // Over-reserved!
+                            draw_rectangle(x0, y0, cell_size.0, cell_size.1, COL_RED);
+                        }
                     }
 
                     x0 += cell_size.0;

@@ -36,7 +36,7 @@ use crate::{
         EnvironmentEffect, EquipEffect, EquippedInHands, HandType, OnAttackedReaction,
         OnHitReaction, OnHitReactionEffect, PassiveSkill, Range, RollInstruction, Shield,
         TargetAcquisition, Weapon, WeaponRange, WeaponType, MOVE_DISTANCE_PER_RESOURCE,
-        OPPORTUNITY_ATTACK_STAMINA_COST,
+        OPPORTUNITY_ATTACK_COST,
     },
     drawing::{draw_dashed_rectangle_lines, draw_rounded_rectangle_lines},
     game_ui::draw_rectangle_lines2,
@@ -1080,10 +1080,10 @@ impl ActionButton {
         id: u32,
         character: Option<Rc<Character>>,
     ) -> Self {
-        let mana = action.mana_cost();
-        let stamina = action.stamina_cost();
+        let mana = action.cost().mana;
+        let stamina = action.cost().stamina;
         let once_per_turn = action.once_per_turn();
-        let ap = action.action_point_cost() as u32;
+        let ap = action.cost().ap;
         let icon: IconId = action.icon(character.as_deref());
 
         let size = match action {
@@ -1653,28 +1653,6 @@ impl ButtonAction {
         }
     }
 
-    pub fn cost(&self) -> Cost {
-        Cost {
-            ap: self.action_point_cost(),
-            stamina: self.stamina_cost(),
-        }
-    }
-
-    pub fn action_point_cost(&self) -> u32 {
-        match self {
-            ButtonAction::Action(base_action) => base_action.action_point_cost(),
-            ButtonAction::OnAttackedReaction(reaction) => reaction.action_point_cost,
-            ButtonAction::OnHitReaction(reaction) => reaction.action_point_cost,
-            ButtonAction::AttackEnhancement(enhancement) => enhancement.action_point_cost,
-            ButtonAction::AbilityEnhancement(enhancement) => enhancement.action_point_cost,
-            // The sub ability cost shouldn't show up on buttons in the UI. The main ability presents the cost instead.
-            ButtonAction::SubAbility(..) => 0,
-            ButtonAction::Proceed => 0,
-            ButtonAction::OpportunityAttack => 1,
-            ButtonAction::Passive(..) => 0,
-        }
-    }
-
     pub fn once_per_turn(&self) -> bool {
         match self {
             ButtonAction::Action(BaseAction::UseAbility(a)) => a.once_per_turn,
@@ -1701,33 +1679,18 @@ impl ButtonAction {
         }
     }
 
-    pub fn mana_cost(&self) -> u32 {
+    pub fn cost(&self) -> Cost {
         match self {
-            ButtonAction::Action(base_action) => base_action.mana_cost(),
-            ButtonAction::OnAttackedReaction(..) => 0,
-            ButtonAction::OnHitReaction(..) => 0,
-            ButtonAction::AttackEnhancement(enhancement) => enhancement.mana_cost,
-            ButtonAction::AbilityEnhancement(enhancement) => enhancement.mana_cost,
+            ButtonAction::Action(base_action) => base_action.cost(),
+            ButtonAction::OnAttackedReaction(reaction) => reaction.cost,
+            ButtonAction::OnHitReaction(reaction) => reaction.cost,
+            ButtonAction::AttackEnhancement(enhancement) => enhancement.cost,
+            ButtonAction::AbilityEnhancement(enhancement) => enhancement.cost,
             // The sub ability cost shouldn't show up on buttons in the UI. The main ability presents the cost instead.
-            ButtonAction::SubAbility(..) => 0,
-            ButtonAction::Proceed => 0,
-            ButtonAction::OpportunityAttack => 0,
-            ButtonAction::Passive(..) => 0,
-        }
-    }
-
-    pub fn stamina_cost(&self) -> u32 {
-        match self {
-            ButtonAction::Action(base_action) => base_action.stamina_cost(),
-            ButtonAction::OnAttackedReaction(reaction) => reaction.stamina_cost,
-            ButtonAction::OnHitReaction(reaction) => reaction.stamina_cost,
-            ButtonAction::AttackEnhancement(enhancement) => enhancement.stamina_cost,
-            ButtonAction::AbilityEnhancement(enhancement) => enhancement.stamina_cost,
-            // The sub ability cost shouldn't show up on buttons in the UI. The main ability presents the cost instead.
-            ButtonAction::SubAbility(..) => 0,
-            ButtonAction::Proceed => 0,
-            ButtonAction::OpportunityAttack => OPPORTUNITY_ATTACK_STAMINA_COST,
-            ButtonAction::Passive(..) => 0,
+            ButtonAction::SubAbility(..) => Cost::default(),
+            ButtonAction::OpportunityAttack => OPPORTUNITY_ATTACK_COST,
+            ButtonAction::Proceed => Cost::default(),
+            ButtonAction::Passive(..) => Cost::default(),
         }
     }
 

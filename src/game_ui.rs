@@ -121,9 +121,9 @@ impl UiState {
         pathfind_grid: &PathfindGrid,
     ) -> Option<UsabilityProblem> {
         match self {
-            UiState::ConfiguringAction(configured_action) => {
-                configured_action.usability_problem(relevant_character, characters, pathfind_grid)
-            }
+            UiState::ConfiguringAction(configured_action) => configured_action
+                .can_use(relevant_character, characters, pathfind_grid)
+                .err(),
 
             _ => None,
         }
@@ -194,6 +194,8 @@ pub enum UsabilityProblem {
     OutOfReach,
     NoLineOfSight,
     NotEnoughAp,
+    NotEnoughStamina,
+    NotEnoughMana,
     SelectMovement,
     SelectEnemy,
     SelectAlly,
@@ -202,14 +204,20 @@ pub enum UsabilityProblem {
     DragItem,
     SelectConsumable,
     SelectSubAbility,
+    NoWeapon,
+    Unable,
 }
 
 impl UsabilityProblem {
     pub fn message(&self) -> &str {
         match self {
-            UsabilityProblem::OutOfReach => "Out of reach",
+            UsabilityProblem::OutOfReach => "Out of reach |<range>|",
             UsabilityProblem::NoLineOfSight => "No line of sight",
-            UsabilityProblem::NotEnoughAp => "Not enough AP",
+            UsabilityProblem::NotEnoughAp => "Not enough |<ap>| AP",
+            UsabilityProblem::NotEnoughStamina => "Not enough |<stamina>| stamina",
+            UsabilityProblem::NotEnoughMana => "Not enough |<mana>| mana",
+            // Shouldn't really be shown
+            UsabilityProblem::Unable => "...",
             UsabilityProblem::SelectMovement => "Select movement",
             UsabilityProblem::SelectEnemy => "Select an enemy",
             UsabilityProblem::SelectAlly => "Select an ally",
@@ -218,11 +226,12 @@ impl UsabilityProblem {
             UsabilityProblem::DragItem => "Drag an item",
             UsabilityProblem::SelectConsumable => "Select a consumable",
             UsabilityProblem::SelectSubAbility => "Select ability",
+            UsabilityProblem::NoWeapon => "No weapon equipped",
         }
     }
 }
 
-fn ability_usability_problem(
+fn can_use_ability(
     relevant_character: &Character,
     characters: &Characters,
     pathfind_grid: &PathfindGrid,
@@ -230,45 +239,29 @@ fn ability_usability_problem(
     target: &ActionTarget,
     selected_enhancements: &[&AbilityEnhancement],
     selected_sub_ability: &Option<&'static Ability>,
-) -> Option<UsabilityProblem> {
-    if !relevant_character.can_use_ability(ability) {
-        // TODO There could be other explanations!
-        /*
-        println!(
-            "{} cannot use ability {}",
-            relevant_character.name, ability.name
-        );
-         */
-        return Some(UsabilityProblem::NotEnoughAp);
-    }
+) -> Result<(), UsabilityProblem> {
+    relevant_character.can_use_ability(ability, selected_enhancements)?;
 
     if !ability.sub_abilities.is_empty() {
         match selected_sub_ability {
             Some(sub_ability) => {
-                if !relevant_character.can_use_ability(sub_ability) {
-                    // TODO There could be other explanations!
-                    println!(
-                        "{} cannot use sub ability {}",
-                        relevant_character.name, sub_ability.name
-                    );
-                    return Some(UsabilityProblem::NotEnoughAp);
-                }
+                relevant_character.can_use_ability(sub_ability, selected_enhancements)?;
             }
             None => {
-                return Some(UsabilityProblem::SelectSubAbility);
+                return Err(UsabilityProblem::SelectSubAbility);
             }
         }
     }
 
-    let usability_check_reach_and_line_of_sight = |point: TargetPoint| -> Option<UsabilityProblem> {
+    let check_reach_and_line_of_sight = |point: TargetPoint| -> Result<(), UsabilityProblem> {
         if relevant_character.reaches_with_ability(ability, selected_enhancements, point) {
             if pathfind_grid.obstructed_line_of_sight(relevant_character.pos(), point.pos()) {
-                Some(UsabilityProblem::NoLineOfSight)
+                Err(UsabilityProblem::NoLineOfSight)
             } else {
-                None
+                Ok(())
             }
         } else {
-            Some(UsabilityProblem::OutOfReach)
+            Err(UsabilityProblem::OutOfReach)
         }
     };
 
@@ -276,11 +269,11 @@ fn ability_usability_problem(
         ActionTarget::Character(target_id, movement) => {
             if let Some(positions) = movement {
                 if positions.is_empty() {
-                    return Some(UsabilityProblem::SelectMovement);
+                    return Err(UsabilityProblem::SelectMovement);
                 }
             }
             let target_char = characters.get(*target_id);
-            usability_check_reach_and_line_of_sight(TargetPoint::Char(target_char))
+            check_reach_and_line_of_sight(TargetPoint::Char(target_char))
         }
 
         ActionTarget::Position(target_pos) => {
@@ -288,30 +281,30 @@ fn ability_usability_problem(
                 ability.target,
                 AbilityTarget::PositionCircle { .. } | AbilityTarget::Movement { .. }
             ));
-            usability_check_reach_and_line_of_sight(TargetPoint::Pos(*target_pos))
+            check_reach_and_line_of_sight(TargetPoint::Pos(*target_pos))
         }
 
         ActionTarget::Projectile(tl) => {
             assert!(matches!(ability.target, AbilityTarget::Projectile { .. }));
-            usability_check_reach_and_line_of_sight(TargetPoint::Pos(*&tl.destination))
+            check_reach_and_line_of_sight(TargetPoint::Pos(*&tl.destination))
         }
         ActionTarget::Line(tl) => {
             assert!(matches!(ability.target, AbilityTarget::Line { .. }));
-            usability_check_reach_and_line_of_sight(TargetPoint::Pos(*&tl.destination))
+            check_reach_and_line_of_sight(TargetPoint::Pos(*&tl.destination))
         }
 
         // There is a usability problem; we will not be able to call predict_ability for example,
         // but we don't want the usability problem to be shown as a warning text above the activity popup
         ActionTarget::None => match ability.target {
-            AbilityTarget::None { .. } => None,
+            AbilityTarget::None { .. } => Ok(()),
             AbilityTarget::Character { acquisition, .. } => match acquisition {
-                TargetAcquisition::Enemies => Some(UsabilityProblem::SelectEnemy),
-                _ => Some(UsabilityProblem::SelectAlly),
+                TargetAcquisition::Enemies => Err(UsabilityProblem::SelectEnemy),
+                _ => Err(UsabilityProblem::SelectAlly),
             },
             AbilityTarget::PositionCircle { .. }
             | AbilityTarget::Line { .. }
-            | AbilityTarget::Projectile { .. } => Some(UsabilityProblem::SelectArea),
-            AbilityTarget::Movement { .. } => Some(UsabilityProblem::SelectDestination),
+            | AbilityTarget::Projectile { .. } => Err(UsabilityProblem::SelectArea),
+            AbilityTarget::Movement { .. } => Err(UsabilityProblem::SelectDestination),
         },
     }
 }
@@ -327,12 +320,12 @@ impl ConfiguredAction {
         }
     }
 
-    fn usability_problem(
+    fn can_use(
         &self,
         relevant_character: &Character,
         characters: &Characters,
         pathfind_grid: &PathfindGrid,
-    ) -> Option<UsabilityProblem> {
+    ) -> Result<(), UsabilityProblem> {
         match self {
             ConfiguredAction::Attack {
                 target,
@@ -342,7 +335,11 @@ impl ConfiguredAction {
             } => match target {
                 Some(target_id) => {
                     let target_char = characters.get(*target_id);
-                    if relevant_character.can_attack(*attack, selected_enhancements) {
+                    if let Err(problem) =
+                        relevant_character.can_attack(*attack, selected_enhancements)
+                    {
+                        Err(problem)
+                    } else {
                         let (_range, reach) = relevant_character.reaches_with_attack(
                             attack.hand,
                             target_char.pos(),
@@ -356,18 +353,16 @@ impl ConfiguredAction {
                                 relevant_character.pos(),
                                 target_char.pos(),
                             ) {
-                                Some(UsabilityProblem::NoLineOfSight)
+                                Err(UsabilityProblem::NoLineOfSight)
                             } else {
-                                None
+                                Ok(())
                             }
                         } else {
-                            Some(UsabilityProblem::OutOfReach)
+                            Err(UsabilityProblem::OutOfReach)
                         }
-                    } else {
-                        Some(UsabilityProblem::NotEnoughAp)
                     }
                 }
-                None => Some(UsabilityProblem::SelectEnemy),
+                None => Err(UsabilityProblem::SelectEnemy),
             },
 
             ConfiguredAction::UseAbility {
@@ -376,7 +371,7 @@ impl ConfiguredAction {
                 selected_enhancements,
                 selected_sub_ability,
                 ..
-            } => ability_usability_problem(
+            } => can_use_ability(
                 relevant_character,
                 characters,
                 pathfind_grid,
@@ -385,16 +380,7 @@ impl ConfiguredAction {
                 selected_enhancements,
                 selected_sub_ability,
             ),
-            ConfiguredAction::Move { .. } => {
-                None
-                /*
-                if selected_movement_path.is_empty() {
-                    Some("Select movement")
-                } else {
-                    None
-                }
-                 */
-            }
+            ConfiguredAction::Move { .. } => Ok(()),
 
             ConfiguredAction::ChangeEquipment { drag } => {
                 if matches!(
@@ -405,18 +391,18 @@ impl ConfiguredAction {
                     })
                 ) {
                     if relevant_character.can_change_equipment() {
-                        None
+                        Ok(())
                     } else {
-                        Some(UsabilityProblem::NotEnoughAp)
+                        Err(UsabilityProblem::NotEnoughAp)
                     }
                 } else {
-                    Some(UsabilityProblem::DragItem)
+                    Err(UsabilityProblem::DragItem)
                 }
             }
 
             ConfiguredAction::SelectConsumableFromInventory { .. } => {
                 // As soon as the player chooses a consumable, the UI switches to ConfiguredAction::UseAbility
-                Some(UsabilityProblem::SelectConsumable)
+                Err(UsabilityProblem::SelectConsumable)
             }
         }
     }
@@ -476,48 +462,9 @@ impl ConfiguredAction {
                 ability,
                 equipment_idx_to_consume: Some(..),
                 ..
-            } => ability.action_point_cost,
-            _ => self.base_action().action_point_cost(),
+            } => ability.cost.ap,
+            _ => self.base_action().cost().ap,
         }
-    }
-
-    pub fn enhanced_action_point_cost(&self) -> u32 {
-        match self {
-            ConfiguredAction::Attack {
-                attack,
-                selected_enhancements,
-                ..
-            } => {
-                let mut ap = attack.action_point_cost;
-                for enhancement in selected_enhancements {
-                    ap += enhancement.action_point_cost;
-                    ap -= enhancement.effect.action_point_discount;
-                }
-                ap
-            }
-            ConfiguredAction::UseAbility {
-                ability,
-                selected_enhancements,
-                ..
-            } => {
-                let mut ap = ability.action_point_cost;
-                for enhancement in selected_enhancements {
-                    ap += enhancement.action_point_cost;
-                }
-                ap
-            }
-            ConfiguredAction::Move { cost: ap_cost, .. } => *ap_cost,
-            ConfiguredAction::ChangeEquipment { .. } => 1,
-            ConfiguredAction::SelectConsumableFromInventory { .. } => 0,
-        }
-    }
-
-    pub fn mana_cost(&self) -> u32 {
-        self.base_action().mana_cost()
-    }
-
-    pub fn stamina_cost(&self) -> u32 {
-        self.base_action().stamina_cost()
     }
 }
 
@@ -1242,11 +1189,13 @@ impl UserInterface {
 
         self.game_grid.clear_target_effect_previews();
 
-        let usability_problem = configured_action.usability_problem(
-            self.active_character(),
-            &self.characters,
-            &self.game_grid.pathfind_grid,
-        );
+        let usability_problem = configured_action
+            .can_use(
+                self.active_character(),
+                &self.characters,
+                &self.game_grid.pathfind_grid,
+            )
+            .err();
 
         if matches!(usability_problem, None | Some(UsabilityProblem::OutOfReach)) {
             let prediction = predict_ability(
@@ -1321,12 +1270,12 @@ impl UserInterface {
     fn refresh_selected_action_button(&mut self) {
         if let UiState::ConfiguringAction(configured_action) = &*self.state.borrow() {
             let fully_selected = configured_action
-                .usability_problem(
+                .can_use(
                     self.active_character(),
                     &self.characters,
                     &self.game_grid.pathfind_grid,
                 )
-                .is_none();
+                .is_ok();
             self.set_selected_action(Some((
                 ButtonAction::Action(configured_action.base_action()),
                 fully_selected,
@@ -2644,7 +2593,7 @@ impl UserInterface {
         self.hovered_button = None;
     }
 
-    pub fn update(&mut self, game: &CoreGame, elapsed: f32) -> Option<PlayerChose> {
+    pub fn update(&mut self, game: &CoreGame, elapsed: f32) {
         let game_speed = if self.slow_motion.get() { 0.1 } else { 1.0 };
         let elapsed = elapsed * game_speed;
 
@@ -2695,12 +2644,8 @@ impl UserInterface {
 
         let popup_outcome = self.activity_popup.update();
 
-        let mut player_choice = None;
         if let Some(outcome) = popup_outcome {
             match outcome {
-                ActivityPopupOutcome::ClickedProceed => {
-                    player_choice = Some(self.commit_player_action());
-                }
                 ActivityPopupOutcome::ChangedAbilityChoices => {
                     // TODO update hit chance?
                     self.refresh_use_ability_state();
@@ -2885,7 +2830,7 @@ impl UserInterface {
                     .resource_bars
                     .mana_bar
                     .borrow_mut()
-                    .set_hovered_amount(hovered_btn.action.mana_cost());
+                    .set_hovered_amount(hovered_btn_cost.mana);
 
                 character_ui
                     .resource_bars
@@ -2901,8 +2846,6 @@ impl UserInterface {
         };
 
         self.animation_stopwatch.update(elapsed);
-
-        player_choice
     }
 
     fn on_invalid_action_clicked(&mut self) {

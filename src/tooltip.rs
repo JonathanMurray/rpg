@@ -18,8 +18,8 @@ use crate::{
     base_ui::{draw_text_with_font_tags, measure_text_with_font_tags},
     core::{
         base_crit_percentage, cond_description_with_populated_stacks, AttackEnhancement, Condition,
-        ConditionInfo, Goodness, OnAttackedReaction, CRIT_BONUS_PERCENTAGE,
-        OPPORTUNITY_ATTACK_AP_COST, OPPORTUNITY_ATTACK_STAMINA_COST,
+        ConditionInfo, Cost, Goodness, OnAttackedReaction, CRIT_BONUS_PERCENTAGE,
+        OPPORTUNITY_ATTACK_COST,
     },
     drawing::draw_rounded_rectangle_lines,
     resources::{draw_icon, draw_status_icon, IconId, StatusId, BIG_FONT, SIMPLE_FONT},
@@ -45,29 +45,15 @@ impl Keyword {
     fn name(&self) -> Cow<'static, str> {
         match self {
             Keyword::Cond(condition, _amount) => condition.name().into(),
-            Keyword::AttackEnhancement(enhancement) => format!(
-                "{}{}",
-                enhancement.name,
-                keyword_cost_str(
-                    enhancement.action_point_cost,
-                    enhancement.stamina_cost,
-                    enhancement.mana_cost
-                )
-            )
-            .into(),
-            Keyword::OnAttackedReaction(reaction) => format!(
-                "{}{}",
-                reaction.name,
-                keyword_cost_str(reaction.action_point_cost, reaction.stamina_cost, 0)
-            )
-            .into(),
+            Keyword::AttackEnhancement(enhancement) => {
+                format!("{}{}", enhancement.name, keyword_cost_str(enhancement.cost)).into()
+            }
+            Keyword::OnAttackedReaction(reaction) => {
+                format!("{}{}", reaction.name, keyword_cost_str(reaction.cost)).into()
+            }
             Keyword::OpportunityAttack { .. } => format!(
                 "Opportunity attack{}",
-                keyword_cost_str(
-                    OPPORTUNITY_ATTACK_AP_COST,
-                    OPPORTUNITY_ATTACK_STAMINA_COST,
-                    0
-                )
+                keyword_cost_str(OPPORTUNITY_ATTACK_COST)
             )
             .into(),
             Keyword::Advantage => "Advantage / Disadvantage".into(),
@@ -155,23 +141,23 @@ impl Keyword {
     }
 }
 
-pub fn keyword_cost_str(action_points: u32, stamina: u32, mana: u32) -> String {
+pub fn keyword_cost_str(cost: Cost) -> String {
     let mut s = String::new();
 
-    if action_points > 0 {
-        s.push_str(&format!("|<faded>{action_points}||<ap>|"));
+    if cost.ap > 0 {
+        s.push_str(&format!("|<faded>{}||<ap>|", cost.ap));
     }
-    if stamina > 0 {
+    if cost.stamina > 0 {
         if !s.is_empty() {
             s.push_str(" ");
         }
-        s.push_str(&format!("|<faded>{stamina}||<stamina>|"));
+        s.push_str(&format!("|<faded>{}||<stamina>|", cost.stamina));
     }
-    if mana > 0 {
+    if cost.mana > 0 {
         if !s.is_empty() {
             s.push_str(" ");
         }
-        s.push_str(&format!("|<faded>{mana}||<mana>|"));
+        s.push_str(&format!("|<faded>{}||<mana>|", cost.mana));
     }
 
     if !s.is_empty() {

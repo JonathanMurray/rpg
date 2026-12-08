@@ -30,8 +30,8 @@ use crate::{
     character_sheet::MoneyText,
     core::{
         ApplyEffect, AreaShape, ArmorPiece, ArrowStack, AttackHitEffect, Character, Circumstance,
-        Condition, Consumable, EquipEffect, EquipmentEntry, EquipmentSlotRole, HandType, Shield,
-        Trinket, Weapon, WeaponGrip, WeaponRange,
+        Condition, Consumable, Cost, EquipEffect, EquipmentEntry, EquipmentSlotRole, HandType,
+        Shield, Trinket, Weapon, WeaponGrip, WeaponRange,
     },
     drawing::{draw_dashed_line, draw_dashed_rectangle_lines},
     game_ui::draw_rectangle_lines2,
@@ -105,7 +105,7 @@ fn consumable_tooltip(consumable: &Consumable, character: Option<&Character>) ->
     tooltip.description = Some(
         format!(
             "|<right_click>| |<trigger>Right-click| to use{} :\n{}",
-            consumable_cost_str(a.action_point_cost, a.stamina_cost, a.mana_cost,),
+            consumable_cost_str(a.cost),
             consumable.ability.description
         )
         .into(),
@@ -113,11 +113,13 @@ fn consumable_tooltip(consumable: &Consumable, character: Option<&Character>) ->
     tooltip
 }
 
-pub fn consumable_cost_str(action_points: u32, stamina: u32, mana: u32) -> String {
+pub fn consumable_cost_str(cost: Cost) -> String {
     let mut s = String::new();
 
-    if action_points > 0 {
-        s.push_str(&format!("|<faded>{action_points}| |<ap>|"));
+    let Cost { ap, stamina, mana } = cost;
+
+    if ap > 0 {
+        s.push_str(&format!("|<faded>{ap}| |<ap>|"));
     }
     if stamina > 0 {
         if !s.is_empty() {

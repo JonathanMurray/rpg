@@ -338,9 +338,31 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "Clara",
+      "type_": "BlueMage",
       "pos": [
-        32,
+        22,
+        28
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Bob",
+      "pos": [
+        28,
+        28
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Draug",
+      "pos": [
+        28,
         25
       ],
       "health": null,
@@ -349,10 +371,21 @@
       "name": null
     },
     {
-      "type_": "BlueMage",
+      "type_": "Draug",
       "pos": [
-        10,
-        25
+        31,
+        28
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Clara",
+      "pos": [
+        22,
+        34
       ],
       "health": null,
       "main_hand": null,

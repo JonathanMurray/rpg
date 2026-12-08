@@ -28,8 +28,8 @@ use crate::{
         Character, OnAttackedReaction, OnHitReaction, Party, PassiveSkill, WeaponType,
     },
     data::{
-        quick_attack, BRACE, CRIPPLING_SHOT, HEALING_NOVA, LUNGE_ATTACK, MIND_BLAST, OLD_FIREBALL,
-        OVERWHELMING, SCREAM, SHACKLED_MIND, SMITE, SWEEP_ATTACK,
+        quick_attack, BRACE, CRIPPLING_SHOT, LUNGE_ATTACK, MIND_BLAST, OLD_FIREBALL, OVERWHELMING,
+        SCREAM, SHACKLED_MIND, SMITE, SWEEP_ATTACK,
     },
     non_combat_ui::{NonCombatCharacterUi, PortraitRow},
     resources::{EquipmentIconId, PortraitId},
@@ -426,7 +426,6 @@ pub async fn run_victory_loop(
             &SCREAM,
             &SHACKLED_MIND,
             &MIND_BLAST,
-            &HEALING_NOVA,
         ] {
             candidate_rewards.push((ButtonAction::Action(BaseAction::UseAbility(ability)), None));
         }

@@ -19,7 +19,7 @@ use crate::{
         AbilityReach, AbilityTarget, AbilityTargetEffect, AbilityVisualReaction,
         ActorRollAttribute, ApplyCondition, ApplyEffect, AreaEffect, AreaShape, ArmorPiece, Arrow,
         AttackAttribute, AttackEnhancement, AttackEnhancementEffect, AttackEnhancementOnHitEffect,
-        AttackHitEffect, AudioVisuals, CircleEffect, Circumstance, Condition, Consumable,
+        AttackHitEffect, AudioVisuals, CircleEffect, Circumstance, Condition, Consumable, Cost,
         DamageRange, DamageSource, DamageType, DefenseType, EnvironmentEffect, EquipEffect,
         EquipmentRequirement, FlipbookWithDuration, Fraction, HandType, OnAttackedReaction,
         OnAttackedReactionEffect, OnAttackedReactionId, OnAttackedReactionTarget, OnHitReaction,
@@ -151,7 +151,11 @@ pub const SLASHING: AttackEnhancement = AttackEnhancement {
         cond = Condition::Bleeding
     ),
     icon: IconId::Slashing,
-    stamina_cost: 2,
+    cost: Cost {
+        ap: 0,
+        stamina: 2,
+        mana: 0,
+    },
     effect: AttackEnhancementEffect {
         on_damage_effect: Some(AttackEnhancementOnHitEffect::Target(
             None,
@@ -294,7 +298,11 @@ pub const HUNGERING_BLADE: Weapon = Weapon {
         description:
             "Spend your |<keyword>Captured souls| for |<value>2| additional damage per stack",
         icon: IconId::Banshee,
-        stamina_cost: 1,
+        cost: Cost {
+            ap: 0,
+            stamina: 1,
+            mana: 0,
+        },
         weapon_requirement: Some(WeaponType::Melee),
         effect: AttackEnhancementEffect {
             bonus_damage_per_self_condition: Some((Condition::HungeringBladeSouls, 2)),
@@ -425,7 +433,11 @@ const BONK: AttackEnhancement = AttackEnhancement {
     name: "Bonk",
     description: "Target loses |<value>1| |<ap>| AP.",
     icon: IconId::Bonk,
-    stamina_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 1,
+        mana: 0,
+    },
     effect: AttackEnhancementEffect {
         on_damage_effect: Some(AttackEnhancementOnHitEffect::Target(
             None,
@@ -711,7 +723,11 @@ const fn arrow_ability(
         name,
         description,
         icon: IconId::RangedAttack,
-        action_point_cost: 3,
+        cost: Cost {
+            ap: 3,
+            stamina: 0,
+            mana: 0,
+        },
         requirement: Some(EquipmentRequirement::Weapon(WeaponType::Ranged)),
         roll: Some(roll),
         target: target,
@@ -898,7 +914,11 @@ const fn grenade_ability(
         icon: IconId::UseConsumable,
         // Extremely low AP cost to incentivize usage
         // The real gameplay cost is the consumable itself
-        action_point_cost: 1,
+        cost: Cost {
+            ap: 1,
+            stamina: 0,
+            mana: 0,
+        },
         roll: Some(RollInstruction::spell()),
         target: target,
         audio_visuals: AudioVisuals {
@@ -936,7 +956,11 @@ pub static CHANGE_STANCE: LazyLock<&'static Ability> = LazyLock::new(|| {
         description: "Enter a new stance. Can be performed once per turn.",
         icon: IconId::Stances,
         once_per_turn: true,
-        action_point_cost: 1,
+        cost: Cost {
+            ap: 1,
+            stamina: 0,
+            mana: 0,
+        },
         sub_abilities: &[
             //&STANCE_FURY,
             &STANCE_BULWARK,
@@ -1068,7 +1092,7 @@ const fn stance_ability(
         description,
         icon,
         once_per_turn: true,
-        action_point_cost: 1,
+        cost: Cost::of_ap(1),
         // Cannot enter stance that you're already in
         forbidden_condition: Some(stance.condition()),
         target: self_buff_target(self_effects, self_circle),
@@ -1108,7 +1132,11 @@ pub const SHIELD_BASH_KNOCKBACK: AbilityEnhancement = AbilityEnhancement {
     name: "Knockback",
     description: "Attempt to |<keyword>Push| the target.",
     icon: IconId::Knockback,
-    stamina_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 1,
+        mana: 0,
+    },
     spell_effect: Some(SpellEnhancementEffect {
         target_on_hit: &[ApplyEffect::Pushed(3)],
         ..SpellEnhancementEffect::default()
@@ -1131,8 +1159,11 @@ pub fn shield_bash() -> &'static Ability {
         )
         .leak(),
         icon: IconId::ShieldBash,
-        action_point_cost: 2,
-        stamina_cost: 1,
+        cost: Cost {
+            ap: 2,
+            stamina: 1,
+            mana: 0,
+        },
         requirement: Some(EquipmentRequirement::Shield),
         possible_enhancements: &[&SHIELD_BASH_KNOCKBACK],
         roll: Some(RollInstruction::attack_ability()),
@@ -1163,7 +1194,7 @@ pub const ENEMY_TACKLE: Ability = Ability {
     id: AbilityId::Tackle,
     name: "Tackle",
     icon: IconId::Tackle,
-    action_point_cost: 3,
+    cost: Cost::of_ap(3),
     roll: Some(RollInstruction::attack_ability()),
     target: AbilityTarget::Character {
         acquisition: TargetAcquisition::Enemies,
@@ -1198,7 +1229,7 @@ pub const ENEMY_SLASHING_ATTACK: Ability = Ability {
     id: AbilityId::EnemySlashingAttack,
     name: "Slashing attack",
     icon: IconId::Slashing,
-    action_point_cost: 3,
+    cost: Cost::of_ap(3),
     requirement: Some(EquipmentRequirement::Weapon(WeaponType::Melee)),
     roll: Some(RollInstruction::RollDuringAttack { advantage: 0 }),
     target: AbilityTarget::Character {
@@ -1269,7 +1300,11 @@ pub fn quick_attack() -> &'static AttackEnhancement {
         )
         .leak(),
         icon: IconId::QuickStrike,
-        stamina_cost: 1,
+        cost: Cost {
+            ap: 0,
+            stamina: 1,
+            mana: 0,
+        },
         weapon_requirement: Some(WeaponType::Melee),
         condition_requirement: Some(required_cond),
         effect: AttackEnhancementEffect {
@@ -1284,7 +1319,11 @@ pub const SMITE: AttackEnhancement = AttackEnhancement {
     name: "Smite",
     description: "", //"Enhance your strike with magic",
     icon: IconId::Smite,
-    mana_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 0,
+        mana: 1,
+    },
     effect: AttackEnhancementEffect {
         bonus_damage: 3,
         armor_penetration: 1,
@@ -1297,7 +1336,11 @@ pub const OVERWHELMING: AttackEnhancement = AttackEnhancement {
     name: "Overwhelm",
     description: "", //"Overwhelm the target",
     icon: IconId::CrushingStrike,
-    stamina_cost: 2,
+    cost: Cost {
+        ap: 0,
+        stamina: 2,
+        mana: 0,
+    },
     weapon_requirement: Some(WeaponType::Melee),
     effect: AttackEnhancementEffect {
         on_damage_effect: Some(AttackEnhancementOnHitEffect::Target(
@@ -1313,7 +1356,11 @@ pub const CAREFUL_AIM: AttackEnhancement = AttackEnhancement {
     name: "Careful aim",
     description: "Roll with |<keyword>Advantage| and bypass |<value>3| enemy |<shield>| armor.",
     icon: IconId::CarefulAim,
-    action_point_cost: 1,
+    cost: Cost {
+        ap: 1,
+        stamina: 0,
+        mana: 0,
+    },
     effect: AttackEnhancementEffect {
         roll_advantage: 1,
         armor_penetration: 3,
@@ -1338,7 +1385,11 @@ pub const LONGER_REACH: AttackEnhancement = AttackEnhancement {
 pub const EMPOWER: AttackEnhancement = AttackEnhancement {
     name: "Empower",
     icon: IconId::TrueStrike,
-    stamina_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 1,
+        mana: 0,
+    },
     effect: AttackEnhancementEffect {
         bonus_damage: 1,
         //armor_penetration: 2,
@@ -1351,7 +1402,11 @@ pub const CRIPPLING_SHOT: AttackEnhancement = AttackEnhancement {
     name: "Crippling shot",
     description: "Attempt to |<keyword>Hinder| the target for |<value>1| round.",
     icon: IconId::CripplingShot,
-    stamina_cost: 2,
+    cost: Cost {
+        ap: 0,
+        stamina: 2,
+        mana: 0,
+    },
     effect: AttackEnhancementEffect {
         on_damage_effect: Some(AttackEnhancementOnHitEffect::Target(
             Some(DefenseType::Toughness),
@@ -1369,8 +1424,11 @@ pub const PARRY_2: OnAttackedReaction = OnAttackedReaction {
     granted_from: None,
     description: "Protect yourself |<faded>(1 melee attack per round)|.",
     icon: IconId::Parry,
-    action_point_cost: 0,
-    stamina_cost: 2,
+    cost: Cost {
+        ap: 0,
+        stamina: 2,
+        mana: 0,
+    },
     effect: OnAttackedReactionEffect {
         bonus_armor: 0,
         damage_prevention: 2,
@@ -1387,8 +1445,7 @@ pub const BLOCK: OnAttackedReaction = OnAttackedReaction {
     granted_from: None,
     description: "Protect yourself or adjacent ally, preventing |<value>2| attack damage |<faded>(once per round)|.",
     icon: IconId::Block,
-    action_point_cost: 0,
-    stamina_cost: 2,
+    cost: Cost { ap: 0, stamina: 2, mana: 0 },
     effect: OnAttackedReactionEffect {
         bonus_armor: 0,
         damage_prevention: 2,
@@ -1405,8 +1462,7 @@ pub const BLOCK_2_WITH_THORNS: OnAttackedReaction = OnAttackedReaction {
     granted_from: None,
     description: "Protect yourself, preventing |<value>2| damage and dealing |<value>3| damage back to the attacker |<faded>(once per round)|.",
     icon: IconId::Block,
-    action_point_cost: 0,
-    stamina_cost: 2,
+    cost: Cost { ap: 0, stamina: 2, mana: 0 },
     effect: OnAttackedReactionEffect {
         bonus_armor: 0,
         damage_prevention: 2,
@@ -1421,7 +1477,11 @@ pub const SWEEP_ATTACK_PRECISE: AbilityEnhancement = AbilityEnhancement {
     name: "Precise",
     description: "Increase your precision",
     icon: IconId::Precision,
-    stamina_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 1,
+        mana: 0,
+    },
     attack_effect: Some(AttackEnhancementEffect {
         roll_modifier: 3,
         ..AttackEnhancementEffect::default()
@@ -1432,7 +1492,11 @@ pub const SWEEP_ATTACK_PUSH: AbilityEnhancement = AbilityEnhancement {
     name: "Push",
     description: "|<keyword>Push| targets away from you.",
     icon: IconId::Knockback,
-    stamina_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 1,
+        mana: 0,
+    },
     attack_effect: Some(AttackEnhancementEffect {
         on_damage_effect: Some(AttackEnhancementOnHitEffect::Target(
             None,
@@ -1449,9 +1513,11 @@ pub const SWEEP_ATTACK: Ability = Ability {
 
     description: "Attack all surrounding enemies. Deals your |<sword>| weapon damage |<value>-1|.",
     icon: IconId::SweepAttack,
-    action_point_cost: 3,
-    mana_cost: 0,
-    stamina_cost: 2,
+    cost: Cost {
+        ap: 3,
+        stamina: 2,
+        mana: 0,
+    },
     requirement: Some(EquipmentRequirement::Weapon(WeaponType::Melee)),
 
     roll: Some(RollInstruction::RollDuringAttack { advantage: 0 }),
@@ -1486,7 +1552,11 @@ pub const LUNGE_ATTACK_HEAVY_IMPACT: AbilityEnhancement = AbilityEnhancement {
     name: "Heavy impact",
     description: "",
     icon: IconId::CrushingStrike,
-    stamina_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 1,
+        mana: 0,
+    },
     attack_effect: Some(AttackEnhancementEffect {
         on_damage_effect: Some(AttackEnhancementOnHitEffect::Target(
             Some(DefenseType::Toughness),
@@ -1500,7 +1570,11 @@ pub const LUNGE_ATTACK_REACH: AbilityEnhancement = AbilityEnhancement {
     name: "Reach",
     description: "",
     icon: IconId::Extend,
-    stamina_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 1,
+        mana: 0,
+    },
     // TODO surely we don't need to increase the range both with SpellEnhancementEffect and AttackEnhancementEffect
     // One of them should be the correct way.
     spell_effect: Some(SpellEnhancementEffect {
@@ -1519,9 +1593,11 @@ pub const LUNGE_ATTACK: Ability = Ability {
 
     description: "Move to target in an unobstructed path, before attacking.",
     icon: IconId::LungeAttack,
-    action_point_cost: 3,
-    mana_cost: 0,
-    stamina_cost: 1,
+    cost: Cost {
+        ap: 3,
+        stamina: 1,
+        mana: 0,
+    },
     requirement: Some(EquipmentRequirement::Weapon(WeaponType::Melee)),
 
     roll: Some(RollInstruction::RollDuringAttack { advantage: 0 }),
@@ -1550,7 +1626,11 @@ pub const EXECUTE_BLOODLUST: AbilityEnhancement = AbilityEnhancement {
     name: "Bloodlust",
     description: "Also gain |<keyword>Ferocity| if it kills.",
     icon: IconId::Rage,
-    stamina_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 1,
+        mana: 0,
+    },
     attack_effect: Some(AttackEnhancementEffect {
         on_kill_apply_self: Some(apply_condition_stacks(Condition::Ferocity, 1)),
         ..AttackEnhancementEffect::default()
@@ -1564,9 +1644,11 @@ pub const EXECUTE: Ability = Ability {
 
     description: "Attack with advantage, and regain |<value>2| AP if it kills.",
     icon: IconId::Execute,
-    action_point_cost: 3,
-    mana_cost: 0,
-    stamina_cost: 2,
+    cost: Cost {
+        ap: 3,
+        stamina: 2,
+        mana: 0,
+    },
     requirement: Some(EquipmentRequirement::Weapon(WeaponType::Melee)),
     roll: Some(RollInstruction::RollDuringAttack { advantage: 1 }),
     possible_enhancements: &[&EXECUTE_BLOODLUST],
@@ -1599,9 +1681,8 @@ pub const ENEMY_BRACE: Ability = Ability {
 
     description: "Take reduced damage from one attack.",
     icon: IconId::Block,
-    action_point_cost: 2,
-    mana_cost: 0,
-    stamina_cost: 0,
+    cost: Cost::of_ap(2),
+
     requirement: Some(EquipmentRequirement::Shield),
     roll: None,
     possible_enhancements: &[],
@@ -1637,10 +1718,7 @@ pub const BRACE: Ability = Ability {
 
     description: "",
     icon: IconId::Brace,
-    // TODO:
-    action_point_cost: 0,
-    mana_cost: 0,
-    stamina_cost: 0,
+    cost: Cost::default(),
     requirement: Some(EquipmentRequirement::Shield),
     roll: None,
     possible_enhancements: &[],
@@ -1674,8 +1752,11 @@ pub const SCREAM_SHRIEK: AbilityEnhancement = AbilityEnhancement {
     name: "Shriek",
     description: "Increased range",
     icon: IconId::Banshee,
-    mana_cost: 1,
-    attack_effect: None,
+    cost: Cost {
+        ap: 0,
+        stamina: 0,
+        mana: 1,
+    },
     spell_effect: Some(SpellEnhancementEffect {
         increased_radius_tenths: 45,
         ..SpellEnhancementEffect::default()
@@ -1688,10 +1769,11 @@ pub const SCREAM: Ability = Ability {
 
     description: "Daze nearby enemies.",
     icon: IconId::Scream,
-    action_point_cost: 2,
-    mana_cost: 1,
-    stamina_cost: 0,
-    requirement: None,
+    cost: Cost {
+        ap: 2,
+        stamina: 0,
+        mana: 1,
+    },
 
     roll: Some(RollInstruction::spell()),
     target: AbilityTarget::None {
@@ -1733,9 +1815,11 @@ pub const SHACKLED_MIND: Ability = Ability {
         cond2 = Condition::Agony
     ),
     icon: IconId::ShackledMind,
-    action_point_cost: 3,
-    mana_cost: 2,
-    stamina_cost: 0,
+    cost: Cost {
+        ap: 2,
+        stamina: 0,
+        mana: 2,
+    },
     requirement: None,
 
     roll: Some(RollInstruction::spell()),
@@ -1800,7 +1884,11 @@ pub const SHACKLED_MIND_EXPOSE: AbilityEnhancement = AbilityEnhancement {
     name: "Expose",
     description: "Also |<keyword>Expose| the target.",
     icon: IconId::ShackledMindExposed,
-    mana_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 0,
+        mana: 1,
+    },
     attack_effect: None,
     spell_effect: Some(SpellEnhancementEffect {
         target_on_hit: &[apply_condition_rounds(Condition::Exposed, 2)],
@@ -1815,9 +1903,11 @@ pub const MIND_BLAST: Ability = Ability {
 
     description: "Damage an enemy and make them lose AP.",
     icon: IconId::Mindblast,
-    action_point_cost: 3,
-    mana_cost: 1,
-    stamina_cost: 0,
+    cost: Cost {
+        ap: 3,
+        stamina: 0,
+        mana: 1,
+    },
     requirement: None,
 
     roll: Some(RollInstruction::spell()),
@@ -1868,7 +1958,11 @@ pub const INFLICT_WOUNDS_NECROTIC_INFLUENCE: AbilityEnhancement = AbilityEnhance
     name: "Necrotic influence",
     description: "Heal and grow stronger for each affected target.",
     icon: IconId::NecroticInfluence,
-    mana_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 0,
+        mana: 1,
+    },
     spell_effect: Some(SpellEnhancementEffect::default()),
     apply_on_self_per_area_target_hit: &[
         ApplyEffect::GainHealth(1),
@@ -1882,9 +1976,7 @@ pub const INFLICT_WOUNDS: Ability = Ability {
 
     description: "Deal damage and cause |<keyword>Bleeding| in an area.",
     icon: IconId::NecroticInfluence,
-    action_point_cost: 3,
-    mana_cost: 0, // TODO: 1,
-    stamina_cost: 0,
+    cost: Cost::of_ap(3),
     requirement: None,
 
     roll: Some(RollInstruction::spell()),
@@ -1926,9 +2018,7 @@ pub const DRAUG_HAUNT: Ability = Ability {
 
     description: formatc!("Deal |<value>{HAUNT_DMG}| damage in a small area."),
     icon: IconId::DraugHaunt,
-    action_point_cost: 3,
-    mana_cost: 0,
-    stamina_cost: 0,
+    cost: Cost::of_ap(3),
     requirement: None,
 
     roll: Some(RollInstruction::spell()),
@@ -1973,10 +2063,7 @@ pub const DRAUG_CLAW: Ability = Ability {
         cond = Condition::Blinded
     ),
     icon: IconId::DraugClaw,
-    action_point_cost: 3,
-    mana_cost: 0,
-    stamina_cost: 0,
-    requirement: None,
+    cost: Cost::of_ap(3),
 
     roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
@@ -2009,12 +2096,7 @@ pub const ENEMY_ESCAPE: Ability = Ability {
 
     description: "",
     icon: IconId::Escape,
-    action_point_cost: 4,
-    mana_cost: 0,
-    stamina_cost: 0,
-    requirement: None,
-
-    roll: None,
+    cost: Cost::of_ap(4),
     possible_enhancements: &[],
     target: AbilityTarget::None {
         self_circle: None,
@@ -2044,11 +2126,7 @@ pub const HULDRA_INFECT: Ability = Ability {
 
     description: "",
     icon: IconId::NecroticInfluence,
-    action_point_cost: 3,
-    mana_cost: 0,
-    stamina_cost: 0,
-    requirement: None,
-
+    cost: Cost::of_ap(3),
     roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
     target: AbilityTarget::Character {
@@ -2085,11 +2163,7 @@ pub const HULDRA_INFLICT_HORRORS: Ability = Ability {
 
     description: "",
     icon: IconId::Mindblast,
-    action_point_cost: 2,
-    mana_cost: 0,
-    stamina_cost: 0,
-    requirement: None,
-
+    cost: Cost::of_ap(2),
     roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
     target: AbilityTarget::Character {
@@ -2121,10 +2195,7 @@ pub static HULDRA_BLOOD_MAGIC: Ability = Ability {
 
     description: "",
     icon: IconId::BloodMagic,
-    action_point_cost: 3,
-    mana_cost: 0,
-    stamina_cost: 0,
-    requirement: None,
+    cost: Cost::of_ap(3),
 
     roll: Some(RollInstruction::spell()),
     target: ally_spell_target(
@@ -2166,7 +2237,11 @@ pub const NATURES_BLESSING_ENERGIZE: AbilityEnhancement = AbilityEnhancement {
     name: "Energize",
     description: "Also restore |<value>4| |<stamina>| stamina.",
     icon: IconId::Energize,
-    mana_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 0,
+        mana: 1,
+    },
     spell_effect: Some(SpellEnhancementEffect {
         target_on_hit: &[ApplyEffect::GainStamina(4)],
         ..SpellEnhancementEffect::default()
@@ -2182,11 +2257,11 @@ pub const NATURES_BLESSING: Ability = Ability {
         Condition::NaturesBlessing,
     ),
     icon: IconId::NaturesBlessing,
-    action_point_cost: 1,
-    mana_cost: 1,
-    stamina_cost: 0,
-    requirement: None,
-
+    cost: Cost {
+        ap: 1,
+        stamina: 0,
+        mana: 1,
+    },
     roll: Some(RollInstruction::spell()),
     target: ally_spell_target(
         Range::f32(9.5),
@@ -2221,7 +2296,11 @@ pub const BLESS_REACH: AbilityEnhancement = AbilityEnhancement {
     name: "Reach",
     description: "",
     icon: IconId::Extend,
-    mana_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 0,
+        mana: 1,
+    },
     spell_effect: Some(SpellEnhancementEffect {
         increased_range_tenths: 60,
         ..SpellEnhancementEffect::default()
@@ -2235,11 +2314,11 @@ pub const HASTE: Ability = Ability {
 
     description: "Grant an ally bonus AP and movement.",
     icon: IconId::Haste,
-    action_point_cost: 2,
-    mana_cost: 2,
-    stamina_cost: 0,
-    requirement: None,
-
+    cost: Cost {
+        ap: 2,
+        stamina: 0,
+        mana: 2,
+    },
     roll: Some(RollInstruction::spell()),
     target: ally_spell_target(
         Range::f32(9.5),
@@ -2264,7 +2343,7 @@ pub const INSPIRE_BLOODLUST: AbilityEnhancement = AbilityEnhancement {
     name: "Bloodlust",
     description: "Also increase targets' |<keyword>Critical hit| chance |<critical_hit>|, for |<value>2| rounds.",
     icon: IconId::Bloodlust,
-    mana_cost: 1,
+    cost: Cost { ap: 0, stamina: 0, mana: 1 },
     spell_effect: Some(SpellEnhancementEffect {
         area_on_hit: &[apply_condition_rounds(Condition::Bloodlust, 2)],
         ..SpellEnhancementEffect::default()
@@ -2289,11 +2368,11 @@ pub fn inspire() -> &'static Ability {
         )
         .leak(),
         icon: IconId::Inspire,
-        action_point_cost: 2,
-        mana_cost: 2,
-        stamina_cost: 0,
-        requirement: None,
-
+        cost: Cost {
+            ap: 2,
+            stamina: 0,
+            mana: 2,
+        },
         roll: Some(RollInstruction::spell()),
         possible_enhancements: &[&INSPIRE_BLOODLUST],
         target: AbilityTarget::None {
@@ -2337,12 +2416,7 @@ pub const ENEMY_INSPIRE: Ability = Ability {
 
     description: "|<keyword>Inspire| nearby allies for |<value>2| rounds.",
     icon: IconId::Inspire,
-    action_point_cost: 3,
-    mana_cost: 0,
-    stamina_cost: 0,
-    requirement: None,
-
-    roll: None,
+    cost: Cost::of_ap(3),
     possible_enhancements: &[],
     target: AbilityTarget::None {
         self_circle: Some(CircleEffect::new(
@@ -2371,7 +2445,7 @@ pub const TEST_CHANNEL_NO_TARGET: Ability = Ability {
     name: "Slow channel",
     description: "testing",
     icon: IconId::Inspire,
-    action_point_cost: 3,
+    cost: Cost::of_ap(3),
     channel_one_turn_before_cast: true,
     target: AbilityTarget::None {
         self_circle: Some(CircleEffect::new(
@@ -2400,10 +2474,7 @@ pub const TEST_CHANNEL_WITH_TARGET: Ability = Ability {
     name: "Fire bolt channel",
     description: formatc!("testing."),
     icon: IconId::Fireball,
-    action_point_cost: 3,
-    mana_cost: 1,
-    stamina_cost: 0,
-    requirement: None,
+    cost: Cost::of_ap(3),
     channel_one_turn_before_cast: true,
     roll: Some(RollInstruction::spell()),
     target: AbilityTarget::Projectile {
@@ -2456,8 +2527,11 @@ pub const ENEMY_EARTHQUAKE: Ability = Ability {
         cond = Condition::Dazed
     ),
     icon: IconId::Earthquake,
-    action_point_cost: 3,
-    mana_cost: 1,
+    cost: Cost {
+        ap: 3,
+        stamina: 0,
+        mana: 1,
+    },
     roll: Some(RollInstruction::spell()),
     channel_one_turn_before_cast: true,
     target: AbilityTarget::PositionCircle {
@@ -2495,47 +2569,17 @@ pub const ENEMY_EARTHQUAKE: Ability = Ability {
     ..Ability::default()
 };
 
-pub const HEALING_NOVA: Ability = Ability {
-    id: AbilityId::HealingNova,
-    name: "Healing nova",
-    description: "Restore health to nearby allies.",
-    icon: IconId::PlusPlus,
-    action_point_cost: 3,
-    mana_cost: 1,
-    roll: Some(RollInstruction::spell()),
-    target: AbilityTarget::None {
-        self_circle: Some(CircleEffect::new(
-            Range::of(12),
-            TargetAcquisition::Allies,
-            uncontested_spell_effect(&[ApplyEffect::GainHealth(1)]),
-            None,
-        )),
-        self_effect: None,
-        environment_effect: None,
-    },
-    audio_visuals: AudioVisuals {
-        animation_color: GREEN,
-        animation: AbilityAnimation::CastSpell(SpellTravelAnimation::None),
-        initiate_sound: None,
-        resolve_sound: Some(SoundId::Powerup),
-        charge_fx: Some(AbilityChargeFx {
-            particle_shape: ParticleShape::Circle,
-        }),
-        target_magic_sparks: Some(WHITE),
-        ..AudioVisuals::default()
-    },
-    ..Ability::default()
-};
-
 pub const SPIKE_TRAP: Ability = Ability {
     id: AbilityId::Spikes,
     name: "Spike trap",
     description: "Throw sharp |<keyword>spikes| on the ground, \
     slowing and damaging anyone that steps over them.",
     icon: IconId::SpikeTrap,
-    action_point_cost: 2,
-    stamina_cost: 2,
-    requirement: None,
+    cost: Cost {
+        ap: 2,
+        stamina: 2,
+        mana: 0,
+    },
     roll: Some(RollInstruction::spell()),
     target: AbilityTarget::PositionCircle {
         range: Range::f32(6.5),
@@ -2569,11 +2613,11 @@ pub const DASH: Ability = Ability {
     description:
         "Move swiftly in a straight line.\nDoes not trigger |<reaction>| opportunity attacks.",
     icon: IconId::Dash,
-    action_point_cost: 1,
-    mana_cost: 0,
-    stamina_cost: 2,
-    requirement: None,
-    roll: None,
+    cost: Cost {
+        ap: 1,
+        stamina: 2,
+        mana: 0,
+    },
     possible_enhancements: &[&DASH_MOMENTUM],
     target: AbilityTarget::Movement {
         range: Range::f32(7.5),
@@ -2592,7 +2636,11 @@ pub const DASH_MOMENTUM: AbilityEnhancement = AbilityEnhancement {
     name: "Momentum",
     description: "Your next attack this round deals increased damage.",
     icon: IconId::LungeAttack,
-    stamina_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 1,
+        mana: 0,
+    },
     apply_on_self: &[ApplyEffect::Condition(ApplyCondition {
         condition: Condition::EmpoweredAttack,
         stacks: Some(2),
@@ -2608,9 +2656,11 @@ pub const PIERCING_SHOT: Ability = Ability {
     description:
         "Attack all enemies in a line. Deals |<value>1| less damage for each consecutive target.",
     icon: IconId::PiercingShot,
-    action_point_cost: 3,
-    mana_cost: 0,
-    stamina_cost: 2,
+    cost: Cost {
+        ap: 3,
+        stamina: 2,
+        mana: 0,
+    },
     requirement: Some(EquipmentRequirement::Weapon(WeaponType::Ranged)),
 
     roll: Some(RollInstruction::RollDuringAttack { advantage: 0 }),
@@ -2645,7 +2695,12 @@ pub const REACH: AbilityEnhancement = AbilityEnhancement {
     name: "Reach",
     description: "",
     icon: IconId::Extend,
-    action_point_cost: 1,
+    // TODO: no ap
+    cost: Cost {
+        ap: 1,
+        stamina: 0,
+        mana: 1,
+    },
     spell_effect: Some(SpellEnhancementEffect {
         increased_range_tenths: 120,
         ..SpellEnhancementEffect::default()
@@ -2657,7 +2712,11 @@ pub const MASSIVE_RADIUS: AbilityEnhancement = AbilityEnhancement {
     name: "Massive",
     description: "",
     icon: IconId::Radius,
-    mana_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 0,
+        mana: 1,
+    },
     spell_effect: Some(SpellEnhancementEffect {
         increased_radius_tenths: 40,
         ..SpellEnhancementEffect::default()
@@ -2668,7 +2727,11 @@ pub const FIREBALL_INFERNO: AbilityEnhancement = AbilityEnhancement {
     name: "Inferno",
     description: "",
     icon: IconId::Inferno,
-    mana_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 0,
+        mana: 1,
+    },
     spell_effect: Some(SpellEnhancementEffect {
         area_create_surface: Some(Surface::Fire),
         ..SpellEnhancementEffect::default()
@@ -2682,10 +2745,11 @@ pub const OLD_FIREBALL: Ability = Ability {
     description:
         "Deal |<value>3| |<fire>|fire damage to an enemy and |<value>4| to its surroundings",
     icon: IconId::Fireball,
-    action_point_cost: 3,
-    mana_cost: 1,
-    stamina_cost: 0,
-    requirement: None,
+    cost: Cost {
+        ap: 3,
+        stamina: 0,
+        mana: 1,
+    },
 
     roll: Some(RollInstruction::spell()),
     target: AbilityTarget::Character {
@@ -2736,11 +2800,11 @@ pub const FIRE_BOLT: Ability = Ability {
     to the first target hit, and |<value>4| |<fire>|fire damage in a small area."
     ),
     icon: IconId::Fireball,
-    action_point_cost: 3,
-    mana_cost: 1,
-    stamina_cost: 0,
-    requirement: None,
-
+    cost: Cost {
+        ap: 3,
+        stamina: 0,
+        mana: 1,
+    },
     roll: Some(RollInstruction::spell()),
     target: AbilityTarget::Projectile {
         range: Range::f32(12.5),
@@ -2791,8 +2855,11 @@ pub const ENEMY_FROST_BEAM: Ability = Ability {
         cond = Condition::Frosty
     ),
     icon: IconId::Icebolt,
-    action_point_cost: 3,
-    mana_cost: 1,
+    cost: Cost {
+        ap: 3,
+        stamina: 0,
+        mana: 1,
+    },
     roll: Some(RollInstruction::spell()),
     target: AbilityTarget::Line {
         range: Range::f32(20.5),
@@ -2832,11 +2899,11 @@ pub const ICE_BOLT: Ability = Ability {
 
     description: "todo",
     icon: IconId::Icebolt,
-    action_point_cost: 3,
-    mana_cost: 1,
-    stamina_cost: 0,
-    requirement: None,
-
+    cost: Cost {
+        ap: 3,
+        stamina: 0,
+        mana: 1,
+    },
     roll: Some(RollInstruction::spell()),
     target: AbilityTarget::Projectile {
         range: Range::f32(12.5),
@@ -2874,9 +2941,7 @@ pub const ENEMY_BURNING_ARROW: Ability = Ability {
     name: "Nock burning arrow",
     description: "Prepare a |<keyword>Burning arrow|.",
     icon: IconId::Fireball,
-    action_point_cost: 2,
-
-    roll: None,
+    cost: Cost::of_ap(2),
     target: AbilityTarget::None {
         self_effect: Some(AbilityTargetEffect::Spell(SpellTargetEffect {
             on_hit: &[apply_condition(Condition::PreparedBurningArrow)],
@@ -2899,8 +2964,11 @@ pub const LIGHTNING_BOLT_REACH: AbilityEnhancement = AbilityEnhancement {
     name: "Reach",
     description: "",
     icon: IconId::Extend,
-    action_point_cost: 1,
-    mana_cost: 1,
+    cost: Cost {
+        ap: 1,
+        stamina: 0,
+        mana: 1,
+    },
     spell_effect: Some(SpellEnhancementEffect {
         increased_range_tenths: 80,
         ..SpellEnhancementEffect::default()
@@ -2915,10 +2983,7 @@ pub const LIGHTNING_BOLT: Ability = Ability {
 
     description: formatc!("Deal |<value>{LIGHTNING_BOLT_DMG}| |<lightning>|lightning damage to all targets in a line."),
     icon: IconId::LightningBolt,
-    action_point_cost: 3,
-    mana_cost: 2,
-    stamina_cost: 0,
-    requirement: None,
+    cost: Cost { ap: 3, stamina: 0, mana: 2 },
     roll: Some(RollInstruction::spell()),
     target: AbilityTarget::Line {
         range: Range::f32(12.5),
@@ -2956,10 +3021,7 @@ pub const KILL: Ability = Ability {
 
     description: "Kill all enemies.",
     icon: IconId::CarefulAim,
-    action_point_cost: 0,
-    mana_cost: 0,
-    stamina_cost: 0,
-    requirement: None,
+    cost: Cost::default(),
 
     roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
@@ -2995,11 +3057,7 @@ pub const KILL_SELF: Ability = Ability {
 
     description: "Kill self.",
     icon: IconId::Fireball,
-    action_point_cost: 4,
-    mana_cost: 0,
-    stamina_cost: 0,
-    requirement: None,
-
+    cost: Cost::default(),
     roll: Some(RollInstruction::spell()),
     possible_enhancements: &[],
     target: AbilityTarget::None {
@@ -3028,7 +3086,11 @@ pub const SEARING_LIGHT_BURN: AbilityEnhancement = AbilityEnhancement {
     name: "Burn",
     description: "",
     icon: IconId::Inferno,
-    mana_cost: 1,
+    cost: Cost {
+        ap: 0,
+        stamina: 0,
+        mana: 1,
+    },
     spell_effect: Some(SpellEnhancementEffect {
         target_on_hit: &[apply_condition_stacks(Condition::Burning, 2)],
         ..SpellEnhancementEffect::default()
@@ -3041,11 +3103,11 @@ pub const SEARING_LIGHT: Ability = Ability {
 
     description: "Envelops the target in blinding light.",
     icon: IconId::SearingLight,
-    action_point_cost: 3,
-    mana_cost: 1,
-    stamina_cost: 0,
-    requirement: None,
-
+    cost: Cost {
+        ap: 3,
+        stamina: 0,
+        mana: 1,
+    },
     roll: Some(RollInstruction::spell()),
     possible_enhancements: &[&SEARING_LIGHT_BURN],
     target: AbilityTarget::Character {
@@ -3115,7 +3177,11 @@ const fn potion_ability(
 
         description,
         icon: IconId::UseConsumable,
-        action_point_cost: 1,
+        cost: Cost {
+            ap: 1,
+            stamina: 0,
+            mana: 0,
+        },
         possible_enhancements: &[],
         target: AbilityTarget::None {
             self_circle: None,
