@@ -752,7 +752,8 @@ fn make_test_mage(party: &Rc<Party>) -> Character {
     clara.armor_piece.set(Some(SHIRT));
     clara.learn_passive(PassiveSkill::CriticalCharge);
     clara.learn_ability(&TEST_CHANNEL_NO_TARGET);
-    clara.learn_ability(&ENEMY_FROST_BEAM);
+    clara.learn_ability(&FIRE_BOLT);
+    clara.learn_ability_enhancement(&REACH);
     clara.trinket.set(Some(BATTLEMAGE_SIGIL));
     //clara.learn_ability(MIND_BLAST);
 

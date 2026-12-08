@@ -3917,7 +3917,9 @@ impl GameGrid {
                                     self.active_character_id,
                                     ActionAreaPreview {
                                         radius,
-                                        projectile_range: Some(*range),
+                                        projectile_range: Some(
+                                            range.plus_tenths(increased_range_tenths),
+                                        ),
                                     },
                                 );
                             }

@@ -360,10 +360,10 @@
       "name": null
     },
     {
-      "type_": "Bob",
+      "type_": "Clara",
       "pos": [
-        25,
-        28
+        22,
+        31
       ],
       "health": null,
       "main_hand": null,
