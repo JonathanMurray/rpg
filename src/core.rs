@@ -101,8 +101,9 @@ impl CoreGame {
 
             // There can be deferred effects from round initialisation, e.g. ShieldBearer passive granting condition on start of round
             for ch in self.characters.iter() {
-                for (label, apply_effect) in ch.deferred_effects.take() {
-                    self.perform_apply_effect(apply_effect, ch, label).await;
+                for deferred in ch.deferred_effects.take() {
+                    self.perform_apply_effect(deferred.effect, ch, deferred.label)
+                        .await;
                 }
             }
 
@@ -245,6 +246,19 @@ impl CoreGame {
 
             self.perform_pushed_characters().await?;
 
+            for ch in self.characters.iter() {
+                // Handle deferred effects, except those that should be deferred until after death animations have played
+                let effects: Vec<DeferredEffect> = ch
+                    .deferred_effects
+                    .borrow_mut()
+                    .extract_if(.., |deferred| !deferred.wait_until_after_death_animations)
+                    .collect();
+                for deferred in effects {
+                    self.perform_apply_effect(deferred.effect, ch, deferred.label)
+                        .await;
+                }
+            }
+
             // We must make sure to have a valid (alive, existing) active_character_id before handing over control
             // to the UI, as it may ask us about the active character.
             let active_character_died = self.active_character().is_dead();
@@ -281,19 +295,28 @@ impl CoreGame {
                 let active_char = self.active_character();
                 if let Some((sta, ap)) = active_char.reaper_resource_gains() {
                     // Defer until after death animations
-                    active_char.defer_effect("Reaper", ApplyEffect::GainStamina(sta));
-                    active_char.defer_effect("Reaper", ApplyEffect::GainActionPoints(ap));
+                    active_char.defer_effect_until_after_death_animations(
+                        "Reaper",
+                        ApplyEffect::GainStamina(sta),
+                    );
+                    active_char.defer_effect_until_after_death_animations(
+                        "Reaper",
+                        ApplyEffect::GainActionPoints(ap),
+                    );
                 }
 
                 if let Some((amount, cause)) = active_char.healing_on_kill() {
-                    active_char.defer_effect(cause, ApplyEffect::GainHealth(amount));
+                    active_char.defer_effect_until_after_death_animations(
+                        cause,
+                        ApplyEffect::GainHealth(amount),
+                    );
                 }
 
                 for char in self.characters.iter() {
                     if char.has_condition(&Condition::StanceBerserk) {
                         for (_ch_id, death_pos) in &killed_by_action {
                             if are_entities_within_melee(char.pos(), *death_pos) {
-                                char.defer_effect(
+                                char.defer_effect_until_after_death_animations(
                                     Condition::StanceBerserk.name(),
                                     ApplyEffect::GainActionPoints(STANCE_BERSERK_AP_AMOUNT),
                                 );
@@ -331,8 +354,9 @@ impl CoreGame {
 
             // Important (for visual clarity) that death animations are performed before these deferred effects
             for ch in self.characters.iter() {
-                for (label, apply_effect) in ch.deferred_effects.take() {
-                    self.perform_apply_effect(apply_effect, ch, label).await;
+                for deferred in ch.deferred_effects.take() {
+                    self.perform_apply_effect(deferred.effect, ch, deferred.label)
+                        .await;
                 }
             }
 
@@ -3274,12 +3298,11 @@ impl CoreGame {
 
                     if defender.is_dead() {
                         // On-kill effects (gfx/sounds) are delayed until after the death animation
-                        let mut deferred = attacker.deferred_effects.borrow_mut();
                         collect_attack_on_kill_effects(
                             enhancements,
                             ability_attack_effect,
                             weapon,
-                            &mut deferred,
+                            attacker,
                         );
                     }
 
@@ -4297,20 +4320,20 @@ fn collect_attack_on_kill_effects(
     enhancements: &[NamedAttackEffect],
     ability_attack_effect: Option<&AbilityAttackEffect>,
     weapon: Weapon,
-    result: &mut Vec<(Cow<'static, str>, ApplyEffect)>,
+    attacker: &Character,
 ) {
     if let Some(e) = ability_attack_effect {
         if let Some(e) = e.on_kill_apply_self {
-            result.push(("ability on-kill".into(), e));
+            attacker.defer_effect_until_after_death_animations("ability on-kill", e);
         }
     }
     if let Some(e) = weapon.on_kill_apply_self {
-        result.push((format!("{} on-kill", weapon.name).into(), e));
+        attacker.defer_effect_until_after_death_animations(format!("{} on-kill", weapon.name), e);
     }
 
     for e in enhancements {
         if let Some(effect) = e.effect.on_kill_apply_self {
-            result.push((e.name.into(), effect));
+            attacker.defer_effect_until_after_death_animations(e.name, effect);
         }
     }
 }
@@ -7534,6 +7557,13 @@ pub struct UseAbility {
     pub equipment_index_to_consume: Option<usize>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct DeferredEffect {
+    label: Cow<'static, str>,
+    wait_until_after_death_animations: bool,
+    effect: ApplyEffect,
+}
+
 #[derive(Clone)]
 pub struct Character {
     id: Cell<Option<CharacterId>>,
@@ -7588,7 +7618,7 @@ pub struct Character {
     changed_equipment_listeners: RefCell<Vec<Weak<ChangedEquipmentSignal>>>,
     recently_received_damage_types: RefCell<HashSet<DamageType>>,
     recently_exited_stances: RefCell<Vec<Stance>>,
-    deferred_effects: RefCell<Vec<(Cow<'static, str>, ApplyEffect)>>,
+    deferred_effects: RefCell<Vec<DeferredEffect>>,
 
     pub channeled_ability: RefCell<Option<ChanneledAbility>>,
 
@@ -7732,9 +7762,23 @@ impl Character {
 
     fn defer_effect(&self, label: impl Into<Cow<'static, str>>, effect: ApplyEffect) {
         dbg!(&self.name, effect);
-        self.deferred_effects
-            .borrow_mut()
-            .push((label.into(), effect));
+        self.deferred_effects.borrow_mut().push(DeferredEffect {
+            label: label.into(),
+            wait_until_after_death_animations: false,
+            effect,
+        });
+    }
+
+    fn defer_effect_until_after_death_animations(
+        &self,
+        label: impl Into<Cow<'static, str>>,
+        effect: ApplyEffect,
+    ) {
+        self.deferred_effects.borrow_mut().push(DeferredEffect {
+            label: label.into(),
+            wait_until_after_death_animations: true,
+            effect,
+        });
     }
 
     pub fn is_being_pushed(&self) -> bool {
