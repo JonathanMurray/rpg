@@ -348,7 +348,9 @@ impl EnemyTargetSelection {
 
         println!("Player buckets:");
         for (i, bkt) in player_buckets.iter().enumerate() {
-            println!("{}: ", i);
+            if !bkt.is_empty() {
+                println!("{}: ", i);
+            }
             for ch in bkt {
                 println!("  {}", ch.name);
             }
@@ -357,7 +359,9 @@ impl EnemyTargetSelection {
         println!("Looking for target in buckets...");
         let mut target = None;
         for bucket in player_buckets {
-            println!("bucket len: {}", bucket.len());
+            if !bucket.is_empty() {
+                println!("bucket len: {}", bucket.len());
+            }
             // Random chance to keep iterating and potentially find a (worse) target in a later bucket
             if target.is_some() && random_bool(0.5) {
                 break;
@@ -631,13 +635,15 @@ fn maybe_ability_action(
                     }
                 }
                 AbilityTarget::Line { range, .. } => {
-                    let target_line = game.pathfind_grid.calculate_target_line(
-                        *range,
-                        bot,
-                        target.pos(),
-                        PointTargetKind::Line,
-                    );
-                    return Some(ability_action(ability, ActionTarget::Line(target_line)));
+                    if ability_reaches(bot, target, ability, &game.pathfind_grid) {
+                        let target_line = game.pathfind_grid.calculate_target_line(
+                            *range,
+                            bot,
+                            target.pos(),
+                            PointTargetKind::Line,
+                        );
+                        return Some(ability_action(ability, ActionTarget::Line(target_line)));
+                    }
                 }
                 AbilityTarget::Character { .. } => {
                     if ability_reaches(bot, target, ability, &game.pathfind_grid) {

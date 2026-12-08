@@ -338,20 +338,9 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "BrownMage",
-      "pos": [
-        25,
-        22
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
       "type_": "Clara",
       "pos": [
-        25,
+        32,
         25
       ],
       "health": null,
@@ -360,10 +349,10 @@
       "name": null
     },
     {
-      "type_": "GhoulMelee",
+      "type_": "BlueMage",
       "pos": [
-        34,
-        22
+        10,
+        25
       ],
       "health": null,
       "main_hand": null,
