@@ -617,7 +617,6 @@ impl CoreGame {
         character: &Character,
         vector: PushVector,
     ) -> Result<PushOutcome, DebugEvent> {
-
         let vector = vector.xy();
 
         let dx = vector.0.signum();
@@ -1728,7 +1727,7 @@ impl CoreGame {
             }
             ApplyEffect::GainHealth(n) => {
                 if n > 0 {
-                    let gained = receiver.health.gain(n);
+                    let gained = self.character_gain_health(receiver, n);
                     actual_effect = Some(AppliedEffect::GainedHealth(gained));
                     format!(
                         "  |{}| gained |<value>{}| health |<heart>|",

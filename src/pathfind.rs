@@ -916,7 +916,7 @@ impl PathfindGrid {
                     }
                     Some(Occupation::Terrain(terrain_id)) => {
                         if !is_staircase {
-                            if let Some((elevation, wall_orientation)) = terrain_id.elevation() {
+                            if let Some((elevation, _orientation)) = terrain_id.elevation() {
                                 elevation_collision = Some(elevation);
                             } else {
                                 terrain_collision = true;
