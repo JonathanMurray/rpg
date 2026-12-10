@@ -5767,7 +5767,7 @@ impl Condition {
             Hindered => "|<value>-50%| movement.",
             Protected => "Receives |<value>x| less |<sword>| damage from the next attack.",
             Bleeding => "|<trigger>End of turn:| lose |<value>x| health |<heart>|.\nHalved every turn.",
-            Burning => "|<trigger>End of turn:| deals |<value>x| |<fire>|fire damage.\n|<value>50%| spreads to adjacent.",
+            Burning => "|<trigger>End of turn:| deals |<value>x| |<fire>|<keyword>fire damage|.\n|<value>50%| spreads to adjacent.",
             Distracted => "|<value>-6| |<evasion>| Evasion against the next attack.",
             Encumbered => "|<value>-x| |<evasion>| Evasion.\n|<value>-x| on |<mixed_dice>| |<stat>Attack/Spell|.",
             NearDeath => "|<value>-2| |<ap>| AP per turn.",
@@ -5784,15 +5784,18 @@ impl Condition {
             Ferocity => "|<value>+x| attack damage.",
             EmpoweredAttack => "|<value>+x| attack damage on your next attack.",
             Bloodlust => "|<value>20%| more likely to score a |<keyword>critical hit| |<critical_hit>| when attacking.",
-            Wet => "Resistant: |<value>-25%| |<fire>||<faded>fire dmg|.\n|Vulnerable: |<value>+50%| |<lightning>||<faded>lightning dmg|.",
+            Wet => formatc!(
+                "Resistant: |<value>-{RESISTANT_DMG_PENALTY_PERC}%| |<fire>||<faded>fire dmg|.\n\
+                |Vulnerable: |<value>+{VULNERABLE_DMG_BONUS_PERC}%| |<lightning>||<faded>lightning dmg|."
+            ),
             Poisoned => "|<trigger>End of turn:| lose |<value>10%| of current health |<heart>|.",
             Treasure => "Holds |<value>x| gold coins. Drops |<value>1| when hit, or all remaining on death.",
-            HungeringBladeSouls => "Can be unleashed to empower an attack.",
+            HungeringBladeSouls => "Can be |<enhancement>| unleashed to empower an attack.",
             ArcaneBlessing => "|<keyword>Advantage| on your next |<blue_dice>| |<stat>Spell| roll.",
             SpellFinesse => "After spending mana on a spell enhancement, regain |<value>1| |<mana>| mana.",
-            Frosty =>  "|<value>-1| |<ap>| AP per turn.\nResistant: |<value>-25%| |<fire>||<faded>fire dmg|.",
+            Frosty =>  formatc!("|<value>-1| |<ap>| AP per turn.\nResistant: |<value>-{RESISTANT_DMG_PENALTY_PERC}%| |<fire>||<faded>fire dmg|."),
 
-            PreparedBurningArrow => formatc!("Your next attack will deal {PREPARED_BURNING_ARROW_DMG_AMOUNT} |<fire>||<faded>fire dmg| in an area and set the ground on fire."),
+            PreparedBurningArrow => formatc!("Your next attack will deal |<value>{PREPARED_BURNING_ARROW_DMG_AMOUNT}| |<fire>||<keyword>fire damage| in an area and set the ground on fire."),
 
             ChannelingAbility => "An ability will activate at the start of their next turn.",
 
@@ -6041,6 +6044,7 @@ impl Condition {
             StanceAggressive => f(Keyword::AttackEnhancement(*quick_attack())),
             StanceWind => f(Keyword::OpportunityAttack { special: false }),
             StanceAcrobat => f(Keyword::OpportunityAttack { special: false }),
+
             _ => {}
         }
     }
@@ -6849,8 +6853,8 @@ impl DamageType {
     pub fn dmg_str(&self) -> &'static str {
         match self {
             DamageType::Regular => "|<sword>| damage",
-            DamageType::Fire => "|<fire>|fire damage",
-            DamageType::Lightning => "|<lightning>|lightning damage",
+            DamageType::Fire => "|<fire>|<keyword>fire damage|",
+            DamageType::Lightning => "|<lightning>|<keyword>lightning| damage",
         }
     }
 }
@@ -9478,6 +9482,9 @@ impl DamageSensitivity {
     }
 }
 
+pub const RESISTANT_DMG_PENALTY_PERC: u32 = 25;
+pub const VULNERABLE_DMG_BONUS_PERC: u32 = 50;
+
 struct DamageCalculator<'a> {
     giver: Option<&'a Character>,
     receiver: &'a Character,
@@ -9570,12 +9577,16 @@ impl<'a> DamageCalculator<'a> {
         if let Some(sensitivity) = receiver.damage_sensitivity(damage_type) {
             match sensitivity {
                 DamageSensitivity::Vulnerable(label) => {
-                    push(format!(" +50% |<faded>({label})|").into());
-                    multiplicative_amount += (dmg_calculation as f32 * 0.5).ceil() as i32;
+                    push(format!(" +{VULNERABLE_DMG_BONUS_PERC}% |<faded>({label})|").into());
+                    multiplicative_amount +=
+                        (dmg_calculation as f32 * VULNERABLE_DMG_BONUS_PERC as f32 * 0.01).ceil()
+                            as i32;
                 }
                 DamageSensitivity::Resistant(label) => {
-                    push(format!(" -25% |<faded>({label})|").into());
-                    multiplicative_amount -= (dmg_calculation as f32 * 0.25).ceil() as i32;
+                    push(format!(" -{RESISTANT_DMG_PENALTY_PERC}% |<faded>({label})|").into());
+                    multiplicative_amount -=
+                        (dmg_calculation as f32 * RESISTANT_DMG_PENALTY_PERC as f32 * 0.01).ceil()
+                            as i32;
                 }
                 DamageSensitivity::Immune(label) => {
                     push(format!(" -100% |<faded>({label})|").into());

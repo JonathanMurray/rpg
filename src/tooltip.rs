@@ -3,7 +3,7 @@ use std::{
     sync::atomic::{AtomicBool, AtomicU32},
 };
 
-use const_format::formatcp;
+use const_format::{formatc, formatcp};
 use macroquad::{
     color::{Color, GRAY, LIGHTGRAY, ORANGE, RED, WHITE, YELLOW},
     math::Rect,
@@ -19,7 +19,7 @@ use crate::{
     core::{
         base_crit_percentage, cond_description_with_populated_stacks, AttackEnhancement, Condition,
         ConditionInfo, Cost, Goodness, OnAttackedReaction, CRIT_BONUS_PERCENTAGE,
-        OPPORTUNITY_ATTACK_COST,
+        OPPORTUNITY_ATTACK_COST, RESISTANT_DMG_PENALTY_PERC, VULNERABLE_DMG_BONUS_PERC,
     },
     drawing::draw_rounded_rectangle_lines,
     resources::{draw_icon, draw_status_icon, IconId, StatusId, BIG_FONT, SIMPLE_FONT},
@@ -39,6 +39,8 @@ pub enum Keyword {
     Flanked,
     RangedWeapon,
     Deflection(u32),
+    FireDamage,
+    LightningDamage,
 }
 
 impl Keyword {
@@ -63,6 +65,8 @@ impl Keyword {
             Keyword::SpikesSurface => "spikes (surface)".into(),
             Keyword::RangedWeapon => "Ranged weapon".into(),
             Keyword::Deflection { .. } => "Deflection".into(),
+            Keyword::FireDamage => "Fire damage".into(),
+            Keyword::LightningDamage => "Lightning damage".into(),
         }
     }
 
@@ -104,7 +108,18 @@ impl Keyword {
             Keyword::Flanked => "Critical hit chance increased by |<value>20%|.".into(),
             Keyword::SpikesSurface => "|<value>50%| slower movement and |<value>1| damage per step.".into(),
             Keyword::RangedWeapon => "Attacks against melee targets are rolled with |<keyword>Disadvantage|.".into(),
-            Keyword::Deflection(amount) => format!("|<value>+{}| |<evasion>| Evasion against melee attacks.", amount).into()
+            Keyword::Deflection(amount) => format!("|<value>+{}| |<evasion>| Evasion against melee attacks.", amount).into(),
+            Keyword::FireDamage => formatc!(
+                "Reduced by |<value>{RESISTANT_DMG_PENALTY_PERC}%| \
+                against |<condition>{cond1:?}| and |<condition>{cond2:?}| targets.",
+                cond1 = Condition::Wet,
+                cond2 = Condition::Frosty,
+            ).into(),
+            Keyword::LightningDamage => formatc!(
+                "Increased by |<value>{VULNERABLE_DMG_BONUS_PERC}%| \
+                against |<condition>{cond:?}| targets.", 
+                cond=Condition::Wet
+            ).into()
         }
     }
 
@@ -137,6 +152,8 @@ impl Keyword {
             Keyword::SpikesSurface => Goodness::Bad,
             Keyword::RangedWeapon => Goodness::Bad,
             Keyword::Deflection { .. } => Goodness::Good,
+            Keyword::FireDamage => Goodness::Neutral,
+            Keyword::LightningDamage => Goodness::Neutral,
         }
     }
 }

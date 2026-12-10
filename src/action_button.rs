@@ -834,6 +834,13 @@ fn describe_ability_target_effect(
                 };
                 let line = format!("  |<value>{}| |{}|", value, dmg_type.font_icon());
                 t.technical_description.push(line);
+                match dmg_type {
+                    DamageType::Fire => {
+                        t.keywords.push(Keyword::FireDamage);
+                    }
+                    DamageType::Lightning => t.keywords.push(Keyword::LightningDamage),
+                    _ => {}
+                }
             }
 
             for apply_effect in effect.on_hit.iter() {

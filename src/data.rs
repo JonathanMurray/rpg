@@ -654,7 +654,7 @@ const FIRE_ARROW_ABILITY: Ability = arrow_ability(
     "Fire arrow",
     formatc!(
         "Attack the first enemy hit. Deals |<value>{FIRE_ARROW_DMG}| \
-    |<fire>|fire damage in the impact area and sets the ground on fire."
+    |<fire>|<keyword>fire damage| in the impact area and sets the ground on fire."
     ),
     RollInstruction::RollDuringAttack { advantage: 0 },
     AbilityTarget::Projectile {
@@ -687,7 +687,7 @@ const EXPLODING_ARROW_ABILITY: Ability = arrow_ability(
     "Exploding arrow",
     formatcp!(
         "Attack the first enemy hit. Deals |<value>{EXPLODING_ARROW_DMG}| \
-    |<fire>|fire damage in the impact area and |<keyword>Pushes| targets back."
+    |<fire>|<keyword>fire damage| in the impact area and |<keyword>Pushes| targets back."
     ),
     RollInstruction::RollDuringAttack { advantage: 0 },
     AbilityTarget::Projectile {
@@ -852,7 +852,7 @@ pub const LIQUID_FIRE: Consumable = Consumable {
 const LIQUID_FIRE_ABILITY: Ability = grenade_ability(
     AbilityId::Grenade,
     "Liquid fire",
-    "Deal |<value>2| |<fire>|fire damage in a small area, and set the ground on fire.",
+    "Deal |<value>2| |<fire>|<keyword>fire damage| in a small area, and set the ground on fire.",
     AbilityTarget::PositionCircle {
         range: Range::Tenths(135),
         circle_effect: CircleEffect::new(
@@ -2743,7 +2743,7 @@ pub const OLD_FIREBALL: Ability = Ability {
     name: "Fireball",
 
     description:
-        "Deal |<value>3| |<fire>|fire damage to an enemy and |<value>4| to its surroundings",
+        "Deal |<value>3| |<fire>|<keyword>fire damage| to an enemy and |<value>4| to its surroundings",
     icon: IconId::Fireball,
     cost: Cost {
         ap: 3,
@@ -2796,8 +2796,8 @@ pub const FIRE_BOLT: Ability = Ability {
     id: AbilityId::FireBolt,
     name: "Fire bolt",
     description: formatc!(
-        "Shoot a projectile that deals |<value>{FIRE_BOLT_TARGET_DMG}| |<fire>|fire damage \
-    to the first target hit, and |<value>4| |<fire>|fire damage in a small area."
+        "Shoot a projectile that deals |<value>{FIRE_BOLT_TARGET_DMG}| |<fire>|<keyword>fire damage| \
+    to the first target hit, and |<value>4| |<fire>|<keyword>fire damage| in a small area."
     ),
     icon: IconId::Fireball,
     cost: Cost {
@@ -2981,7 +2981,7 @@ pub const LIGHTNING_BOLT: Ability = Ability {
     id: AbilityId::LightningBolt,
     name: "Lightning bolt",
 
-    description: formatc!("Deal |<value>{LIGHTNING_BOLT_DMG}| |<lightning>|lightning damage to all targets in a line."),
+    description: formatc!("Deal |<value>{LIGHTNING_BOLT_DMG}| |<lightning>|<keyword>lightning damage| to all targets in a line."),
     icon: IconId::LightningBolt,
     cost: Cost { ap: 3, stamina: 0, mana: 2 },
     roll: Some(RollInstruction::spell()),
