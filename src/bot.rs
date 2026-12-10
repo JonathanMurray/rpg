@@ -915,7 +915,7 @@ fn may_use(bot: &Character, ability: &Ability, target: Option<&Character>) -> bo
     );
     match ability.id {
         AbilityId::Brace => !bot.conditions.borrow().has(&Condition::Protected),
-        AbilityId::Inspire => !bot.conditions.borrow().has(&Condition::Inspired),
+        AbilityId::EnemyRally => !bot.conditions.borrow().has(&Condition::Rallied),
         AbilityId::HuldraInflictHorrors => {
             !target.unwrap().conditions.borrow().has(&Condition::Slowed)
         }

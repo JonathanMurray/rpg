@@ -5652,6 +5652,7 @@ pub enum Condition {
     Hastened,
     Agony,
     Inspired,
+    Rallied,
     Exposed,
     Hindered,
     ReaperApCooldown,
@@ -5702,6 +5703,7 @@ impl Condition {
             Hastened => "Hastened",
             Agony => "Agony",
             Inspired => "Inspired",
+            Rallied => "Rallied",
             Exposed => "Exposed",
             Hindered => "Hindered",
             ReaperApCooldown => "Reaper",
@@ -5762,6 +5764,9 @@ impl Condition {
             Agony => formatc!("Whenever you lose health, lose |<value>{AGONY_DMG}| additional health."),
             Inspired => formatcp!(
                 "|<value>+{INSPIRED_MOVE_BONUS}| |<boot>| move per turn.\n|<value>+{INSPIRED_STAMINA_BONUS}| |<stamina>| stamina per turn."
+            ),
+            Rallied => formatcp!(
+                "|<value>+{RALLIED_ARMOR_BONUS}| |<shield>| armor.\n|<value>+{RALLIED_DMG_BONUS}| |<sword>| attack damage."
             ),
             Exposed => "|<value>-3| to all defenses (|<toughness>|<evasion>|<will>|).\n|<value>-50%| |<shield>| armor.",
             Hindered => "|<value>-50%| movement.",
@@ -5829,6 +5834,7 @@ impl Condition {
             Hastened => true,
             Agony => false,
             Inspired => true,
+            Rallied => true,
             Exposed => false,
             Hindered => false,
             ReaperApCooldown => false,
@@ -5893,6 +5899,7 @@ impl Condition {
             Self::EmpoweredAttack => Some(condition_state.stacks.unwrap()),
             Self::Ferocity => Some(condition_state.stacks.unwrap()),
             Self::NaturesBlessing => Some(NATURES_BLESSING_ATK_DMG_BONUS),
+            Self::Rallied => Some(RALLIED_DMG_BONUS),
             _ => None,
         }
     }
@@ -5941,6 +5948,7 @@ impl Condition {
     const fn armor_modifier(&self) -> Option<ArmorModifier> {
         match self {
             Self::Exposed => Some(ArmorModifier::AddMult(-0.5)),
+            Self::Rallied => Some(ArmorModifier::AddFlat(1)),
             _ => None,
         }
     }
@@ -5994,6 +6002,8 @@ impl Condition {
             Hastened => StatusId::Hastened,
             Agony => StatusId::Agony,
             Inspired => StatusId::Inspired,
+            // TODO unique icon?
+            Rallied => StatusId::Inspired,
             NearDeath => StatusId::NearDeath,
             Dead => StatusId::Dead,
             CriticalCharge => StatusId::CriticalCharge,
@@ -6112,6 +6122,8 @@ const DAZED_EVASION_PENALTY: u32 = 5;
 const EXPOSED_DEFENSE_PENALTY: u32 = 3;
 const INSPIRED_STAMINA_BONUS: u32 = 1;
 const INSPIRED_MOVE_BONUS: u32 = 3;
+const RALLIED_DMG_BONUS: u32 = 1;
+const RALLIED_ARMOR_BONUS: u32 = 1;
 const SLOWED_AP_PENALTY: u32 = 2;
 const NEAR_DEATH_AP_PENALTY: u32 = 2;
 const FROSTY_AP_PENALTY: u32 = 1;
@@ -6748,6 +6760,7 @@ pub enum AbilityId {
     ManaTest,
     SpikeTest,
 
+    EnemyRally,
     EnemyBurningArrow,
     EnemySlashingAttack,
     EnemyEscape,

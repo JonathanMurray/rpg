@@ -2410,19 +2410,20 @@ const fn uncontested_spell_effect(apply: &'static [ApplyEffect]) -> AbilityTarge
     })
 }
 
-pub const ENEMY_INSPIRE: Ability = Ability {
-    id: AbilityId::Inspire,
-    name: "Inspire",
+pub const ENEMY_RALLY: Ability = Ability {
+    id: AbilityId::EnemyRally,
+    name: "Rally",
 
-    description: "|<keyword>Inspire| nearby allies for |<value>2| rounds.",
+    description: "|<keyword>Rally| nearby allies for |<value>2| rounds.",
+    // TODO unique icon?
     icon: IconId::Inspire,
-    cost: Cost::of_ap(3),
+    cost: Cost::of_ap(2),
     possible_enhancements: &[],
     target: AbilityTarget::None {
         self_circle: Some(CircleEffect::new(
             Range::f32(12.5),
             TargetAcquisition::Allies,
-            uncontested_spell_effect(&[apply_condition_rounds(Condition::Inspired, 2)]),
+            uncontested_spell_effect(&[apply_condition_rounds(Condition::Rallied, 2)]),
             None,
         )),
         self_effect: None,
