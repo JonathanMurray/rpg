@@ -1,5 +1,5 @@
 use macroquad::{
-    color::{Color, LIGHTGRAY},
+    color::{Color, LIGHTGRAY, ORANGE},
     rand::gen_range,
     time::get_time,
     window::{screen_height, screen_width},
@@ -203,6 +203,9 @@ pub const COL_GOLD: Color = rgb(245, 207, 138);
 pub const COL_TEXT_HEADER: Color = rgb(207, 163, 95);
 pub const COL_TEXT_REGULAR: Color = rgb(220, 220, 220);
 pub const COL_TEXT_FADED: Color = Color::new(0.7, 0.7, 0.7, 1.0);
+pub const COL_KEYWORD: Color = ORANGE;
+pub const COL_BONUS: Color = COL_GREEN_3;
+pub const COL_PENALTY: Color = COL_RED;
 
 pub const fn pos_f32(pos: Position) -> (f32, f32) {
     (pos.0 as f32, pos.1 as f32)

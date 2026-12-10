@@ -10,17 +10,15 @@ use crate::{
         Align, Border, Container, Drawable, Element, LayoutDirection, SimpleTooltip, Style,
         TextLine,
     },
-    core::{Character, HandType},
+    core::{Character, Goodness, HandType},
     game_ui_components::character_defense_section,
     resources::{BIG_FONT, SIMPLE_FONT},
     tooltip::Keyword,
-    util::COL_TEXT_FADED,
+    util::{COL_BONUS, COL_PENALTY, COL_TEXT_FADED},
 };
 
 pub struct CharacterStatsTable {
     element: Element,
-    simple_font: Font,
-    big_font: Font,
     character: Rc<Character>,
 }
 
@@ -40,20 +38,40 @@ impl Drawable for CharacterStatsTable {
 
 impl CharacterStatsTable {
     pub fn rebuild(&mut self) {
-        *self = build_character_stats_table(
-            &self.simple_font.clone(),
-            &self.big_font,
-            self.character.clone(),
-        )
+        *self = build_character_stats_table(self.character.clone())
     }
 }
 
-pub fn build_character_stats_table(
-    simple_font: &Font,
-    big_font: &Font,
+struct Stat {
+    short_header: &'static str,
+    long_header: &'static str,
+    value: (String, Goodness),
+    tooltip: Vec<String>,
+    keywords: Vec<Keyword>,
+}
 
-    character: Rc<Character>,
-) -> CharacterStatsTable {
+impl Stat {
+    fn new(
+        short_header: &'static str,
+        long_header: &'static str,
+        value: (String, Goodness),
+        tooltip: Vec<String>,
+        keywords: Vec<Keyword>,
+    ) -> Self {
+        Self {
+            short_header,
+            long_header,
+            value,
+            tooltip,
+            keywords,
+        }
+    }
+}
+
+pub fn build_character_stats_table(character: Rc<Character>) -> CharacterStatsTable {
+    let simple_font = SIMPLE_FONT.get().unwrap();
+    let big_font = BIG_FONT.get().unwrap();
+
     let mut main_stat_cells = vec![];
     for (label, value, name, tooltip_lines) in [
         (
@@ -131,56 +149,57 @@ pub fn build_character_stats_table(
     });
 
     let stats = vec![
-        (
+        Stat::new(
             "Bonus move |<boot>|",
             "Bonus movement |<boot>|",
-            format!("{}", character.base_free_movement.get()),
+            character.free_movement_per_turn_stat(),
             vec!["You can move this far every turn without spending |<ap>| AP.".to_string()],
             vec![],
         ),
-        (
+        Stat::new(
             "Spell mod |<blue_dice>|",
             "Spell modifier |<blue_dice>|",
-            format!("+{}", character.spell_modifier()),
+            character.spell_modifier_stat(),
             vec![
                 "Added to your |<blue_dice>| |<stat>Spell| rolls.".to_string(),
                 "Higher rolls mean more favourable outcomes.".to_string(),
             ],
             vec![Keyword::Crit],
         ),
-        (
+        Stat::new(
             "Atk mod |<red_dice>|",
             "Attack modifier |<red_dice>|",
-            format!("+{}", character.base_attack_modifier(HandType::MainHand)),
+            character.attack_modifier_stat(HandType::MainHand),
             vec![
                 "Added to your |<red_dice>| |<stat>Attack| rolls.".to_string(),
                 "Higher rolls mean more favourable outcomes.".to_string(),
             ],
             vec![Keyword::Crit],
         ),
-        (
+        Stat::new(
             "Atk dmg |<sword>|",
             "Attack damage |<sword>|",
-            character
-                .weapon_damage_str(HandType::MainHand)
-                .unwrap_or("-".to_string()),
+            character.weapon_damage_stat(HandType::MainHand),
             vec!["The unmodified base damage of one attack.".to_string()],
             vec![],
         ),
-        (
+        Stat::new(
             "Armor |<shield>|",
             "Armor |<shield>|",
-            character.armor_str(),
+            character.armor_stat(),
             vec!["The damage of incoming attacks is reduced by this amount.".to_string()],
             vec![],
         ),
-        (
+        Stat::new(
             "Capacity |<weight>|",
             "Capacity |<weight>|",
-            format!(
-                "{} / {}",
-                character.equipment_weight(),
-                character.capacity.get()
+            (
+                format!(
+                    "{} / {}",
+                    character.equipment_weight(),
+                    character.capacity.get()
+                ),
+                Goodness::Neutral,
             ),
             vec![
                 "Carrying or equipping more than your capacity makes you |<keyword>Encumbered|."
@@ -190,20 +209,27 @@ pub fn build_character_stats_table(
         ),
     ];
 
-    let stat_row = |(short_header, long_header, value, tooltip, keywords): (
-        &str,
-        &str,
-        String,
-        Vec<String>,
-        Vec<Keyword>,
-    )| {
+    let stat_row = |stat: Stat| {
+        let Stat {
+            short_header,
+            long_header,
+            value,
+            tooltip,
+            keywords,
+        } = stat;
+        let (value, goodness) = value;
         let mut left = TextLine::new(short_header, 16, COL_TEXT_FADED, Some(simple_font.clone()));
         left.set_min_width(100.0, true);
+        let color = match goodness {
+            Goodness::Good => COL_BONUS,
+            Goodness::Neutral => WHITE,
+            Goodness::Bad => COL_PENALTY,
+        };
         let right = Container {
             children: vec![Element::Text(TextLine::new(
                 value,
                 16,
-                WHITE,
+                color,
                 Some(simple_font.clone()),
             ))],
             align: Align::Center,
@@ -260,10 +286,5 @@ pub fn build_character_stats_table(
         ..Default::default()
     });
 
-    CharacterStatsTable {
-        element,
-        simple_font: simple_font.clone(),
-        big_font: big_font.clone(),
-        character,
-    }
+    CharacterStatsTable { element, character }
 }

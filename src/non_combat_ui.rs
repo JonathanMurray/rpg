@@ -269,11 +269,9 @@ impl NonCombatCharacterUi {
             UI_HEIGHT - 20.0,
         );
 
-        let stats_table = Rc::new(RefCell::new(build_character_stats_table(
-            simple_font,
-            big_font,
-            Rc::clone(&character),
-        )));
+        let stats_table = Rc::new(RefCell::new(build_character_stats_table(Rc::clone(
+            &character,
+        ))));
 
         let equipment_section = Rc::new(RefCell::new(EquipmentSection::new(
             simple_font,

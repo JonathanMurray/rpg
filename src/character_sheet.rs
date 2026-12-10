@@ -46,6 +46,7 @@ pub struct CharacterSheet {
     sheet_dragged_offset: Cell<Option<(f32, f32)>>,
 
     equipment_changed: Rc<ChangedEquipmentSignal>,
+    conditions_changed: Rc<Cell<bool>>,
     equipment_section: Rc<RefCell<EquipmentSection>>,
     stats_table: Rc<RefCell<CharacterStatsTable>>,
 
@@ -122,11 +123,9 @@ impl CharacterSheet {
 
         let conditions_list = Rc::new(RefCell::new(conditions_list));
 
-        let stats_table = Rc::new(RefCell::new(build_character_stats_table(
-            simple_font,
-            big_font,
-            Rc::clone(&character),
-        )));
+        let stats_table = Rc::new(RefCell::new(build_character_stats_table(Rc::clone(
+            &character,
+        ))));
 
         let stats_column = Element::Container(Container {
             layout_dir: LayoutDirection::Vertical,
@@ -209,6 +208,7 @@ impl CharacterSheet {
         let top_bar_h = container.children[0].size().1;
 
         let equipment_changed = character.listen_to_changed_equipment();
+        let conditions_changed = character.listen_to_changed_conditions();
 
         *screen_position.borrow_mut() = (screen_width() / 2.0 - container.size().0 / 2.0, 300.0);
 
@@ -218,6 +218,7 @@ impl CharacterSheet {
             screen_position,
             sheet_dragged_offset: Cell::new(None),
             equipment_changed,
+            conditions_changed,
 
             equipment_section,
             stats_table,
@@ -244,6 +245,11 @@ impl CharacterSheet {
             self.equipment_section
                 .borrow_mut()
                 .repopulate_character_equipment();
+
+            self.stats_table.borrow_mut().rebuild();
+        }
+        if self.conditions_changed.take() {
+            println!("CHAR CONDITIONS CHANGED; UPDATING STATS TABLE");
 
             self.stats_table.borrow_mut().rebuild();
         }

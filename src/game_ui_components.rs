@@ -31,8 +31,8 @@ use crate::{
     sounds::{SoundId, SoundPlayer},
     tooltip::Side,
     util::{
-        oscillate, oscillate_loop, oscillate_plateau, oscillate_square, COL_RED, COL_RED_BRIGHT,
-        COL_RED_BRIGHTER, COL_TEXT_FADED, COL_TEXT_REGULAR,
+        oscillate, oscillate_loop, oscillate_plateau, oscillate_square, COL_BONUS, COL_PENALTY,
+        COL_RED, COL_RED_BRIGHT, COL_RED_BRIGHTER, COL_TEXT_FADED, COL_TEXT_REGULAR,
     },
 };
 use crate::{
@@ -1721,7 +1721,9 @@ pub fn character_defense_section(character: &Character) -> Element {
         let label_line =
             TextLine::new(label, 16, LIGHTGRAY, Some(simple_font.clone())).with_depth(BLACK, 1.0);
         let color = if contribution_from_conditions < 0 {
-            COL_RED
+            COL_PENALTY
+        } else if contribution_from_conditions > 0 {
+            COL_BONUS
         } else {
             WHITE
         };

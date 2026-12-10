@@ -29,8 +29,8 @@ use crate::{
     sounds::{SoundId, SoundPlayer},
     tooltip::{draw_tooltip, Keyword, Side, TooltipPositionPreference},
     util::{
-        oscillate, oscillate_loop, COL_ALICE, COL_BOB, COL_BRIGHT, COL_CLARA, COL_ENEMY, COL_GOLD,
-        COL_GREEN_3, COL_LIGHT_BLUE, COL_TEXT_FADED,
+        oscillate, oscillate_loop, COL_ALICE, COL_BOB, COL_BONUS, COL_BRIGHT, COL_CLARA, COL_ENEMY,
+        COL_GOLD, COL_GREEN_3, COL_KEYWORD, COL_LIGHT_BLUE, COL_PENALTY, COL_TEXT_FADED,
     },
 };
 
@@ -627,6 +627,8 @@ fn measure_text_part(
     let _ = consume_prefix_tag("<value>", &mut part)
         || consume_prefix_tag("<trigger>", &mut part)
         || consume_prefix_tag("<keyword>", &mut part)
+        || consume_prefix_tag("<bonus>", &mut part)
+        || consume_prefix_tag("<penalty>", &mut part)
         || consume_prefix_tag("<faded>", &mut part)
         || consume_prefix_tag("<stat>", &mut part)
         || consume_prefix_tag("<name>", &mut part)
@@ -781,7 +783,15 @@ fn draw_text_part(
         }
     } else if consume_prefix_tag("<keyword>", &mut part) {
         if render_tags {
-            params.color = ORANGE;
+            params.color = COL_KEYWORD;
+        }
+    } else if consume_prefix_tag("<bonus>", &mut part) {
+        if render_tags {
+            params.color = COL_BONUS;
+        }
+    } else if consume_prefix_tag("<penalty>", &mut part) {
+        if render_tags {
+            params.color = COL_PENALTY;
         }
     } else if consume_prefix_tag("<faded>", &mut part) {
         if render_tags {

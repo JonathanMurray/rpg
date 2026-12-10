@@ -3919,7 +3919,7 @@ pub enum ActorRollAttribute {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActionCalculation {
-    actor: (ActorRollAttribute, i32),
+    actor: (ActorRollAttribute, u32),
     defender: Option<(DefenseType, i32)>,
     components: Vec<(&'static str, ActionCalculationComponent)>,
 }
@@ -3927,7 +3927,7 @@ pub struct ActionCalculation {
 impl ActionCalculation {
     fn flat_amount(&self) -> (String, i32) {
         let (actor_attr, actor_value) = self.actor;
-        let mut result = actor_value;
+        let mut result = actor_value as i32;
 
         let actor_symbol = match actor_attr {
             ActorRollAttribute::Attack => "(|<red_dice>| Attack)",
@@ -3977,7 +3977,6 @@ pub enum ActionCalculationComponent {
     Advantage(i32),
     Crit(i32),
     Miss(i32),
-    AttackModBonus(i32),
     DefenseBonus(i32),
     DamageSensitivity(DamageSensitivity),
     DamageMultiplierPercentage(u32),
@@ -4000,7 +3999,6 @@ impl ActionCalculationComponent {
             ActionCalculationComponent::Advantage(n) => good(*n),
             ActionCalculationComponent::Crit(n) => good(*n),
             ActionCalculationComponent::Miss(n) => good(-*n),
-            ActionCalculationComponent::AttackModBonus(n) => good(*n),
             ActionCalculationComponent::DefenseBonus(n) => good(*n),
             ActionCalculationComponent::DamageSensitivity(s) => match s {
                 DamageSensitivity::Vulnerable(_) => Goodness::Good,
@@ -4043,11 +4041,6 @@ fn calculate_action(
         components
             .borrow_mut()
             .push((label, ActionCalculationComponent::Miss(n)));
-    };
-    let atk_comp = |label, n| {
-        components
-            .borrow_mut()
-            .push((label, ActionCalculationComponent::AttackModBonus(n)));
     };
     let def_comp = |label, n| {
         components
@@ -4093,7 +4086,7 @@ fn calculate_action(
                 }
             }
 
-            actor.attack_modifier_from_conditions(atk_comp);
+            actor.attack_modifier_from_conditions(flat_comp);
 
             if actor.has_condition(&Condition::Raging) && actor.has_equipped_melee_weapon() {
                 adv_comp(Condition::Raging.name(), 1);
@@ -4183,28 +4176,11 @@ fn calculate_action(
         adv_comp(label, n);
     }
 
-    let actor_value = actor.actor_roll_attribute(actor_attribute);
-    let mut flat_amount = actor_value;
+    let actor_value = actor.base_roll_attribute(actor_attribute);
     let mut defender_value = None;
     if let Some(def_type) = defense_type {
         let val = defender.defense(def_type) as i32;
-        flat_amount -= val;
         defender_value = Some((def_type, val));
-    }
-    let mut advantage = 0;
-    let mut crit_modifier = 0;
-    let mut miss_modifier = 0;
-    for (_label, component) in components.borrow().iter() {
-        match component {
-            ActionCalculationComponent::FlatBonus(n) => flat_amount += n,
-            ActionCalculationComponent::Advantage(n) => advantage += n,
-            ActionCalculationComponent::Crit(n) => crit_modifier += n,
-            ActionCalculationComponent::Miss(n) => miss_modifier += n,
-            ActionCalculationComponent::AttackModBonus(_) => {}
-            ActionCalculationComponent::DefenseBonus(_) => {}
-            ActionCalculationComponent::DamageSensitivity(..) => {}
-            ActionCalculationComponent::DamageMultiplierPercentage(_) => {}
-        }
     }
 
     ActionCalculation {
@@ -7626,6 +7602,7 @@ pub struct Character {
     pub engagement_target: Cell<Option<CharacterId>>,
 
     changed_equipment_listeners: RefCell<Vec<Weak<ChangedEquipmentSignal>>>,
+    changed_conditions_listeners: RefCell<Vec<Weak<Cell<bool>>>>,
     recently_received_damage_types: RefCell<HashSet<DamageType>>,
     recently_exited_stances: RefCell<Vec<Stance>>,
     deferred_effects: RefCell<Vec<DeferredEffect>>,
@@ -7725,6 +7702,7 @@ impl Character {
             is_engaged_by: Default::default(),
             engagement_target: Default::default(),
             changed_equipment_listeners: Default::default(),
+            changed_conditions_listeners: Default::default(),
             recently_received_damage_types: Default::default(),
             recently_exited_stances: Default::default(),
             deferred_effects: Default::default(),
@@ -8063,6 +8041,12 @@ impl Character {
         (self.base_free_movement.get() + bonus) * self.move_speed_modifier()
     }
 
+    pub fn free_movement_per_turn_stat(&self) -> (String, Goodness) {
+        let value = self.free_movement_per_turn();
+        let goodness = Goodness::from_ordering(value.total_cmp(&self.base_free_movement.get()));
+        (value.to_string(), goodness)
+    }
+
     pub fn cost_to_move(&self, distance: f32) -> u32 {
         let remaining_free = self.remaining_movement.get();
 
@@ -8135,6 +8119,13 @@ impl Character {
         let signal = Rc::new(ChangedEquipmentSignal(Default::default()));
         let weak: Weak<ChangedEquipmentSignal> = Rc::downgrade(&signal);
         self.changed_equipment_listeners.borrow_mut().push(weak);
+        signal
+    }
+
+    pub fn listen_to_changed_conditions(&self) -> Rc<Cell<bool>> {
+        let signal = Rc::new(Cell::new(false));
+        let weak = Rc::downgrade(&signal);
+        self.changed_conditions_listeners.borrow_mut().push(weak);
         signal
     }
 
@@ -8259,11 +8250,18 @@ impl Character {
                 total_bonus += bonus;
             }
             if total_bonus > 0 {
-                format!("{} |<keyword>+{}|", weapon.damage, total_bonus)
+                format!("{} |<bonus>+{}|", weapon.damage, total_bonus)
             } else {
                 weapon.damage.to_string()
             }
         })
+    }
+
+    pub fn weapon_damage_stat(&self, hand: HandType) -> (String, Goodness) {
+        let val = self.weapon_damage_str(hand).unwrap_or("-".to_string());
+
+        // The bonus is colored instead
+        (val, Goodness::Neutral)
     }
 
     pub fn attack_range(&self, hand: HandType, enhancements: &[AttackEnhancementEffect]) -> Range {
@@ -9162,9 +9160,21 @@ impl Character {
     }
 
     pub fn spell_modifier(&self) -> u32 {
-        let mut res = self.intellect() + self.spirit();
-        self.for_equip_effects(|_name, equip| res += equip.bonus_spell_modifier);
+        let mut res = self.base_spell_modifier();
         res += self.spell_modifier_from_conditions(|_, _| {});
+        res
+    }
+
+    pub fn spell_modifier_stat(&self) -> (String, Goodness) {
+        let val = self.spell_modifier();
+        let goodness = Goodness::from_ordering(val.cmp(&self.base_spell_modifier()));
+        (format!("+{}", val), goodness)
+    }
+
+    fn base_spell_modifier(&self) -> u32 {
+        let mut res = self.intellect() + self.spirit();
+        // TODO: should probably not be viewed as part of "base"
+        self.for_equip_effects(|_name, equip| res += equip.bonus_spell_modifier);
         res
     }
 
@@ -9283,10 +9293,17 @@ impl Character {
         let protection = self.base_armor();
         let mut s = protection.to_string();
         let from_conditions = self.armor_from_conditions(protection);
-        if from_conditions != 0 {
-            s.push_str(&format!(" |<keyword>{}|", plus_minus(from_conditions)));
+        if from_conditions < 0 {
+            s.push_str(&format!(" |<keyword>-{}|", from_conditions));
+        } else if from_conditions > 0 {
+            s.push_str(&format!(" |<keyword>+{}|", from_conditions));
         }
         s
+    }
+
+    pub fn armor_stat(&self) -> (String, Goodness) {
+        // The bonus/penalty is colored instead
+        (self.armor_str(), Goodness::Neutral)
     }
 
     pub fn base_attack_modifier(&self, hand: HandType) -> u32 {
@@ -9306,6 +9323,12 @@ impl Character {
         physical_attr + self.intellect()
     }
 
+    pub fn attack_modifier_stat(&self, hand: HandType) -> (String, Goodness) {
+        let val = self.attack_modifier(hand);
+        let goodness = Goodness::from_ordering(val.cmp(&(self.base_attack_modifier(hand) as i32)));
+        (plus_minus(val), goodness)
+    }
+
     pub fn attack_modifier(&self, hand: HandType) -> i32 {
         let mut res = self.base_attack_modifier(hand) as i32;
         res += self.attack_modifier_from_conditions(|_, _| {});
@@ -9323,10 +9346,10 @@ impl Character {
         res
     }
 
-    fn actor_roll_attribute(&self, attribute: ActorRollAttribute) -> i32 {
+    fn base_roll_attribute(&self, attribute: ActorRollAttribute) -> u32 {
         match attribute {
-            ActorRollAttribute::Attack => self.attack_modifier(HandType::MainHand),
-            ActorRollAttribute::Spell => self.spell_modifier() as i32,
+            ActorRollAttribute::Attack => self.base_attack_modifier(HandType::MainHand),
+            ActorRollAttribute::Spell => self.base_spell_modifier(),
         }
     }
 
@@ -9379,7 +9402,12 @@ impl Character {
     }
 
     pub fn lose_condition(&self, condition: Condition) -> bool {
-        self.conditions.borrow_mut().remove(&condition)
+        if self.conditions.borrow_mut().remove(&condition) {
+            self.on_changed_conditions();
+            true
+        } else {
+            false
+        }
     }
 
     pub fn receive_condition(
@@ -9440,13 +9468,33 @@ impl Character {
                 .insert(condition, ConditionState { stacks, ends_at });
         }
 
+        self.on_changed_conditions();
+
         true
     }
 
     fn clear_condition(&self, condition: Condition) -> bool {
         let mut conditions = self.conditions.borrow_mut();
 
-        conditions.remove(&condition)
+        if conditions.remove(&condition) {
+            self.on_changed_conditions();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn on_changed_conditions(&self) {
+        self.changed_conditions_listeners
+            .borrow_mut()
+            .retain(|weak| match weak.upgrade() {
+                Some(signal) => {
+                    signal.set(true);
+                    true
+                }
+                // No one is listening on the other end => remove the listener reference
+                None => false,
+            });
     }
 
     pub fn has_condition(&self, condition: &Condition) -> bool {
@@ -9811,6 +9859,16 @@ pub enum Goodness {
     Good,
     Neutral,
     Bad,
+}
+
+impl Goodness {
+    pub fn from_ordering(ordering: Ordering) -> Self {
+        match ordering {
+            Ordering::Less => Self::Bad,
+            Ordering::Equal => Self::Neutral,
+            Ordering::Greater => Self::Good,
+        }
+    }
 }
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]

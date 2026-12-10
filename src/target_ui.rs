@@ -30,7 +30,7 @@ use crate::{
         character_defense_section, gui_ap_row, portrait_element, ActionPointsRow, ResourceBar,
     },
     resources::{portrait_texture, PortraitId},
-    util::{plus_minus, COL_ENEMY, COL_GOLD, COL_RED, COL_TEXT_REGULAR},
+    util::{plus_minus, COL_TEXT_REGULAR},
 };
 
 const BG_COLOR: Color = Color::new(0.1, 0.1, 0.1, 0.95);

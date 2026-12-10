@@ -23,7 +23,7 @@ use crate::{
     },
     drawing::draw_rounded_rectangle_lines,
     resources::{draw_icon, draw_status_icon, IconId, StatusId, BIG_FONT, SIMPLE_FONT},
-    util::{screen_size, COL_TEXT_HEADER, COL_TEXT_REGULAR},
+    util::{screen_size, COL_KEYWORD, COL_TEXT_HEADER, COL_TEXT_REGULAR},
 };
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -465,7 +465,7 @@ pub fn draw_tooltip(
             | Keyword::OnAttackedReaction(..)
             | Keyword::OpportunityAttack { .. },
         ) => COL_TEXT_HEADER,
-        _ => ORANGE,
+        _ => COL_KEYWORD,
     };
 
     draw_text_line(header, Some(header_color), true, header_status_icon);

@@ -932,7 +932,6 @@ impl PathfindGrid {
                 if !is_staircase {
                     if let Some(prev) = prev_elevation {
                         if elevation != prev {
-                            dbg!((elevation, prev));
                             let max_elevation = match (elevation, prev) {
                                 (Some(Elevation::Wall), _) => Elevation::Wall,
                                 (_, Some(Elevation::Wall)) => Elevation::Wall,
