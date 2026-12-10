@@ -503,6 +503,7 @@ struct ActionTargetCrosshair {
 struct ActionAreaPreview {
     radius: Range,
     projectile_range: Option<Range>,
+    snap_to_character: bool,
 }
 
 pub struct GameGrid {
@@ -3796,6 +3797,7 @@ impl GameGrid {
                                     ActionAreaPreview {
                                         radius,
                                         projectile_range: None,
+                                        snap_to_character: true,
                                     },
                                 );
                             }
@@ -3846,6 +3848,7 @@ impl GameGrid {
                                     ActionAreaPreview {
                                         radius,
                                         projectile_range: None,
+                                        snap_to_character: true,
                                     },
                                 );
                             }
@@ -3886,6 +3889,7 @@ impl GameGrid {
                                 ActionAreaPreview {
                                     radius: circle_effect.radius,
                                     projectile_range: None,
+                                    snap_to_character: false,
                                 },
                             );
 
@@ -3924,6 +3928,7 @@ impl GameGrid {
                                         projectile_range: Some(
                                             range.plus_tenths(increased_range_tenths),
                                         ),
+                                        snap_to_character: false,
                                     },
                                 );
                             }
@@ -5086,11 +5091,13 @@ impl GameGrid {
                     } => Some(ActionAreaPreview {
                         radius: circle_effect.radius,
                         projectile_range: None,
+                        snap_to_character: true,
                     }),
                     AbilityTarget::PositionCircle { circle_effect, .. } => {
                         Some(ActionAreaPreview {
                             radius: circle_effect.radius,
                             projectile_range: None,
+                            snap_to_character: false,
                         })
                     }
                     AbilityTarget::Projectile {
@@ -5100,6 +5107,7 @@ impl GameGrid {
                     } => Some(ActionAreaPreview {
                         radius: circle_effect.radius,
                         projectile_range: Some(*range),
+                        snap_to_character: false,
                     }),
                     _ => None,
                 };
@@ -5203,33 +5211,30 @@ impl GameGrid {
                                         },
                                     );
                                 };
-                            } else if let Some(hovered_id) = self.hovered_character {
-                                {
-                                    let this = &self;
-                                    let origin = self.characters[&hovered_id].pos();
-                                    let radius = preview.radius;
-                                    this.draw_range_indicator(
-                                        origin,
-                                        radius,
-                                        RangeIndicatorType::TargetAreaEffect {
-                                            has_locked_target: false,
-                                            channeled_ability,
-                                        },
-                                    );
-                                };
                             } else {
-                                {
-                                    let this = &self;
-                                    let radius = preview.radius;
-                                    this.draw_range_indicator(
-                                        mouse_grid_pos,
-                                        radius,
-                                        RangeIndicatorType::TargetAreaEffect {
-                                            has_locked_target: false,
-                                            channeled_ability,
-                                        },
-                                    );
-                                };
+                                match self.hovered_character {
+                                    Some(hovered_id) if preview.snap_to_character => {
+                                        let origin = self.characters[&hovered_id].pos();
+                                        self.draw_range_indicator(
+                                            origin,
+                                            preview.radius,
+                                            RangeIndicatorType::TargetAreaEffect {
+                                                has_locked_target: false,
+                                                channeled_ability,
+                                            },
+                                        );
+                                    }
+                                    _ => {
+                                        self.draw_range_indicator(
+                                            mouse_grid_pos,
+                                            preview.radius,
+                                            RangeIndicatorType::TargetAreaEffect {
+                                                has_locked_target: false,
+                                                channeled_ability,
+                                            },
+                                        );
+                                    }
+                                }
                             }
                         }
                     }
