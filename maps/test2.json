@@ -26,7 +26,28 @@
     "(37, 13)": "Wall",
     "(34, 13)": "Wall",
     "(31, 13)": "Wall",
-    "(28, 13)": "Wall"
+    "(28, 13)": "Wall",
+    "(28, 28)": "High",
+    "(31, 28)": "High",
+    "(34, 28)": "High",
+    "(37, 28)": "High",
+    "(37, 31)": "High",
+    "(34, 31)": "High",
+    "(31, 31)": "High",
+    "(28, 31)": "High",
+    "(28, 34)": "High",
+    "(31, 34)": "High",
+    "(34, 34)": "High",
+    "(37, 34)": "High",
+    "(40, 34)": "High",
+    "(28, 25)": "Wall",
+    "(31, 25)": "Wall",
+    "(34, 25)": "Wall",
+    "(37, 25)": "Wall",
+    "(37, 22)": "Wall",
+    "(34, 22)": "Wall",
+    "(31, 22)": "Wall",
+    "(28, 22)": "Wall"
   },
   "terrain_objects": {},
   "background": {
@@ -338,10 +359,10 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "Clara",
+      "type_": "Bob",
       "pos": [
         22,
-        34
+        29
       ],
       "health": null,
       "main_hand": null,
@@ -349,10 +370,10 @@
       "name": null
     },
     {
-      "type_": "SkeletonLeader",
+      "type_": "Pyromaniac",
       "pos": [
-        19,
-        28
+        25,
+        30
       ],
       "health": null,
       "main_hand": null,

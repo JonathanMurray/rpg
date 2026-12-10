@@ -888,7 +888,7 @@ impl PathfindGrid {
     pub fn check_collision(&self, subject: Option<Occupation>, pos: Position) -> Option<Collision> {
         let mut other_chars: HashSet<CharacterId> = Default::default();
         let mut terrain_collision = false;
-        let mut elevation_collision = false;
+        let mut elevation_collision = None;
         let mut prev_elevation = None;
 
         let (xs, ys) = if let Some(occupation) = subject {
@@ -916,8 +916,8 @@ impl PathfindGrid {
                     }
                     Some(Occupation::Terrain(terrain_id)) => {
                         if !is_staircase {
-                            if terrain_id.elevation().is_some() {
-                                elevation_collision = true;
+                            if let Some((elevation, wall_orientation)) = terrain_id.elevation() {
+                                elevation_collision = Some(elevation);
                             } else {
                                 terrain_collision = true;
                             }
@@ -932,7 +932,13 @@ impl PathfindGrid {
                 if !is_staircase {
                     if let Some(prev) = prev_elevation {
                         if elevation != prev {
-                            return Some(Collision::Elevation);
+                            dbg!((elevation, prev));
+                            let max_elevation = match (elevation, prev) {
+                                (Some(Elevation::Wall), _) => Elevation::Wall,
+                                (_, Some(Elevation::Wall)) => Elevation::Wall,
+                                _ => Elevation::High,
+                            };
+                            return Some(Collision::Elevation(max_elevation));
                         }
                     } else {
                         prev_elevation = Some(elevation);
@@ -947,8 +953,8 @@ impl PathfindGrid {
             Some(Collision::Characters(other_chars))
         } else if terrain_collision {
             Some(Collision::Terrain)
-        } else if elevation_collision {
-            Some(Collision::Elevation)
+        } else if let Some(e) = elevation_collision {
+            Some(Collision::Elevation(e))
         } else {
             None
         }
@@ -1104,7 +1110,7 @@ impl PathfindGrid {
 pub enum Collision {
     Terrain,
     Characters(HashSet<CharacterId>),
-    Elevation,
+    Elevation(Elevation),
 }
 
 #[derive(Debug, Clone, PartialEq, Hash)]

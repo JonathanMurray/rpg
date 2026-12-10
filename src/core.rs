@@ -28,7 +28,9 @@ use crate::game_ui::UsabilityProblem;
 use crate::game_ui_connection::{ActionOrSwitchTo, DebugEvent, GameUserInterfaceConnection};
 use crate::grid::{ControlPoint, ParticleShape};
 use crate::init_fight_map::GameInitState;
-use crate::pathfind::{Collision, Occupation, PathfindGrid, Surface, SurfaceBrushSize, TargetLine};
+use crate::pathfind::{
+    Collision, Elevation, Occupation, PathfindGrid, Surface, SurfaceBrushSize, TargetLine,
+};
 use crate::resources::IconId::Equip;
 use crate::resources::{
     BeamFxId, CharacterSpriteId, EquipmentIconId, EquipmentSpriteId, FlipbookId, IconId,
@@ -615,6 +617,7 @@ impl CoreGame {
         character: &Character,
         vector: PushVector,
     ) -> Result<PushOutcome, DebugEvent> {
+
         let vector = vector.xy();
 
         let dx = vector.0.signum();
@@ -629,12 +632,10 @@ impl CoreGame {
         for _ in 0..MAX_ITERATIONS {
             next_pos.0 += dx;
             next_pos.1 += dy;
-            //dbg!(next_pos);
             if let Some(collision) = self
                 .pathfind_grid
                 .check_collision(Some(Occupation::Character(character.id())), next_pos)
             {
-                //dbg!(&collision);
                 match collision {
                     Collision::Characters(chars) => {
                         if falling {
@@ -649,10 +650,16 @@ impl CoreGame {
                             return Ok(PushOutcome::Collision { others });
                         }
                     }
-                    Collision::Elevation => {
+                    Collision::Elevation(elevation) => {
                         if !falling {
-                            if self.pathfind_grid.elevation(character.pos()).is_some() {
-                                if remaining_dist < 2 {
+                            if let Some(char_elevation) =
+                                self.pathfind_grid.elevation(character.pos())
+                            {
+                                if char_elevation == Elevation::High && elevation == Elevation::Wall
+                                {
+                                    // Colliding (from highground) into a wall
+                                    return Ok(PushOutcome::Collision { others: vec![] });
+                                } else if remaining_dist < 2 {
                                     // Too low speed to fall of the ledge; the character manages to keep their balance
                                     return Ok(PushOutcome::BalanceOnLedge);
                                 } else {
@@ -661,7 +668,7 @@ impl CoreGame {
                                     println!("Started falling.");
                                 }
                             } else {
-                                // Colliding into a wall
+                                // Colliding into a wall/highground
                                 return Ok(PushOutcome::Collision { others: vec![] });
                             }
                         }
@@ -4208,11 +4215,7 @@ fn calculate_crit_miss_chance(
 ) -> CritMissChance {
     let (_, diff) = calc.flat_amount();
 
-    dbg!(diff);
-
     let base_crit_threshold = (BASE_CRIT_THRESHOLD as i32 - diff).max(0).min(21);
-
-    dbg!(base_crit_threshold);
     let base_miss_threshold = (0 - diff).max(0).min(20);
 
     let mut push = |line| {
