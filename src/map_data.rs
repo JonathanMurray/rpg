@@ -756,7 +756,7 @@ fn make_test_mage(party: &Rc<Party>) -> Character {
     clara.learn_passive(PassiveSkill::CriticalCharge);
     clara.learn_ability(&FIRE_BOLT);
     clara.learn_ability(&LIGHTNING_BOLT);
-    clara.learn_ability(&ICE_BOLT);
+    clara.learn_ability(&SHACKLED_MIND);
     clara.learn_ability_enhancement(&REACH);
     clara.learn_ability_enhancement(&MASSIVE_RADIUS);
     clara.mana.lose(9);

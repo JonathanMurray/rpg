@@ -2146,7 +2146,13 @@ impl UserInterface {
                 format!("lost {}", condition.name_with_icon())
             }
             AppliedEffect::Dodged => "dodged".to_string(),
-            AppliedEffect::Resisted => "resisted".to_string(),
+            AppliedEffect::Resisted { knockback } => {
+                if knockback {
+                    "stood their ground".to_string()
+                } else {
+                    "resisted".to_string()
+                }
+            }
             AppliedEffect::WasPushed(_) => "was pushed".to_string(),
             AppliedEffect::Escaped => todo!(),
         };
@@ -2543,7 +2549,7 @@ impl UserInterface {
                     }
                 }
             }
-            AppliedEffect::Dodged | AppliedEffect::Resisted => {
+            AppliedEffect::Dodged | AppliedEffect::Resisted { .. } => {
                 self.sound_player.schedule(SoundId::AttackMiss, start_time);
                 self.game_grid
                     .animate_character_shaking(ch_id, start_time, 0.3);

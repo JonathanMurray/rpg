@@ -359,32 +359,32 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "Bob",
-      "pos": [
-        22,
-        29
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Pyromaniac",
-      "pos": [
-        25,
-        30
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
       "type_": "Huldra",
       "pos": [
         19,
         25
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Ogre",
+      "pos": [
+        19,
+        28
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Clara",
+      "pos": [
+        16,
+        34
       ],
       "health": null,
       "main_hand": null,

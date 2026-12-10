@@ -1635,8 +1635,10 @@ impl CoreGame {
         if let Some(applied) = applied {
             applied_effects.push(applied);
         } else {
-            if !applied_effects.contains(&AppliedEffect::Resisted) {
-                applied_effects.push(AppliedEffect::Resisted);
+            if matches!(effect, ApplyEffect::Pushed(..)) {
+                applied_effects.push(AppliedEffect::Resisted { knockback: true });
+            } else if !applied_effects.contains(&AppliedEffect::Resisted { knockback: false }) {
+                applied_effects.push(AppliedEffect::Resisted { knockback: false });
             }
         }
 
@@ -2765,7 +2767,11 @@ impl CoreGame {
             }
 
             if miss {
-                applied_effects.push(AppliedEffect::Dodged);
+                if spell_target_effect.defense_type == Some(DefenseType::Evasion) {
+                    applied_effects.push(AppliedEffect::Dodged);
+                } else {
+                    applied_effects.push(AppliedEffect::Resisted { knockback: false });
+                }
             } else {
                 let damage = dmg_calculation.max(0) as u32;
 
@@ -5481,7 +5487,9 @@ pub enum AppliedEffect {
     WasPushed(u32),
     Escaped,
     Dodged,
-    Resisted,
+    Resisted {
+        knockback: bool,
+    },
 }
 
 impl AppliedEffect {
@@ -5502,7 +5510,7 @@ impl AppliedEffect {
             AppliedEffect::WasPushed(_) => false,
             AppliedEffect::Escaped => true,
             AppliedEffect::Dodged => true,
-            AppliedEffect::Resisted => true,
+            AppliedEffect::Resisted { .. } => true,
         }
     }
 
@@ -8323,6 +8331,7 @@ impl Character {
         self.regain_full_free_movement();
         self.abilities_on_cooldown.borrow_mut().clear();
         self.on_health_changed();
+        self.on_mana_changed();
         self.on_new_round();
         self.set_current_game_time(0);
         self.engagement_target.set(None);

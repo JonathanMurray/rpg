@@ -2724,7 +2724,7 @@ impl GameGrid {
                         f.push_str("Miss!");
                         TextEffectStyle::MissOrResist
                     }
-                    AppliedEffect::Resisted => {
+                    AppliedEffect::Resisted { .. } => {
                         f.push_str("Resist!");
                         TextEffectStyle::MissOrResist
                     }
