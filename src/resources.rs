@@ -475,8 +475,14 @@ pub fn draw_character_sprite(
     let mut source = params
         .source
         .unwrap_or(Rect::new(0.0, 0.0, source_size, source_size));
-    source.y += row_idx as f32 * source_size;
-    source.x += col_idx as f32 * source_size;
+
+    // Space between each sprite in the sprite sheet. Inserted to prevent the sprite above to
+    // from bleeding into the top of this sprite, when we oscillate the position/size during
+    // e.g. idle animation.
+    let spacing = 1.0;
+
+    source.y += row_idx as f32 * (source_size + spacing);
+    source.x += col_idx as f32 * (source_size + spacing);
     params.source = Some(source);
 
     draw_texture_ex(texture, screen_pos.0, screen_pos.1, texture_color, params);

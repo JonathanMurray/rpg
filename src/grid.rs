@@ -5435,9 +5435,9 @@ impl GameGrid {
             | UiState::ReactingToHit { .. } => {}
         }
 
-        if ch_id == self.active_character_id {
-            return Some(CharacterActionAnticipation::other(None));
-        }
+        //if ch_id == self.active_character_id {
+        return Some(CharacterActionAnticipation::other(None));
+        //}
 
         None
     }
