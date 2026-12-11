@@ -390,16 +390,6 @@
       "name": null
     },
     {
-      "type_": "Skeleton",
-      "pos": [
-        13,
-        20
-      ],
-      "health": 25,
-      "main_hand": null,
-      "shield": null
-    },
-    {
       "type_": "GhoulMelee",
       "pos": [
         5,
@@ -407,27 +397,19 @@
       ],
       "health": 9,
       "main_hand": null,
-      "shield": null
-    },
-    {
-      "type_": "Scoundrel",
-      "pos": [
-        20,
-        20
-      ],
-      "health": 12,
-      "main_hand": null,
-      "shield": null
+      "shield": null,
+      "name": null
     },
     {
       "type_": "Pyromaniac",
       "pos": [
-        24,
-        18
+        17,
+        20
       ],
       "health": null,
       "main_hand": null,
-      "shield": null
+      "shield": null,
+      "name": null
     },
     {
       "type_": "GhoulMelee",
@@ -437,7 +419,19 @@
       ],
       "health": 8,
       "main_hand": null,
-      "shield": null
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Bruiser",
+      "pos": [
+        13,
+        19
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
     }
   ]
 }

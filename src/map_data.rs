@@ -22,10 +22,10 @@ use crate::{
         HULDRA_INFECT, HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL,
         KILL_SELF, LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE, LUNGE_ATTACK, MANA_POTION,
         NATURES_BLESSING, NECROTIC_BAND, OLD_FIREBALL, PENETRATING_ARROWS, RAPIER, ROBE, RUBY,
-        SAPHIRE, SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD, SPEAR, SPIKE_SHIELD,
-        SPIKE_TRAP, STAFF, STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH,
-        TEST_CHANNEL_NO_TARGET, TEST_CHANNEL_WITH_TARGET, TOXIC_GRENADE, WAR_AXE, WAR_HAMMER,
-        ZERO_BOW, ZERO_SWORD,
+        SAPHIRE, SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD, SPEAR, SPIDER_BITE,
+        SPIKE_SHIELD, SPIKE_TRAP, STAFF, STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY,
+        SWEEP_ATTACK_PUSH, TEST_CHANNEL_NO_TARGET, TEST_CHANNEL_WITH_TARGET, TOXIC_GRENADE,
+        WAR_AXE, WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
     },
     grid::{ControlPoint, GameGrid},
     pathfind::{Elevation, Occupation, PathfindGrid, Surface},
@@ -217,6 +217,8 @@ pub enum CharacterType {
     BlueMage,
     BrownMage,
     Scoundrel,
+    Bruiser,
+    Spider,
 }
 
 impl CharacterType {
@@ -238,6 +240,8 @@ impl CharacterType {
             CharacterType::BlueMage => CharacterSpriteId::BlueMage,
             CharacterType::BrownMage => CharacterSpriteId::BrownMage,
             CharacterType::Scoundrel => CharacterSpriteId::Scoundrel,
+            CharacterType::Bruiser => CharacterSpriteId::Bruiser,
+            CharacterType::Spider => CharacterSpriteId::Spider,
         }
     }
 }
@@ -452,10 +456,11 @@ pub fn create_character(
                 SoundId::Damage,
                 PortraitId::BlueMage,
                 char_data.type_.sprite_id(),
-                Attributes::new(2, 1, 1, 4),
+                Attributes::new(1, 3, 3, 3),
                 pos,
             );
-            ghoul.health.change_max_value_to(35);
+            ghoul.health.change_max_value_to(30);
+            ghoul.mana.change_max_value_to(4);
             ghoul.armor_piece.set(Some(SHIRT));
             ghoul.set_weapon(HandType::MainHand, STAFF);
             ghoul.learn_ability(ability);
@@ -476,10 +481,11 @@ pub fn create_character(
                 SoundId::Damage,
                 PortraitId::BrownMage,
                 char_data.type_.sprite_id(),
-                Attributes::new(2, 1, 1, 4),
+                Attributes::new(3, 1, 3, 3),
                 pos,
             );
-            ghoul.health.change_max_value_to(41);
+            ghoul.health.change_max_value_to(35);
+            ghoul.mana.change_max_value_to(4);
             ghoul.armor_piece.set(Some(LEATHER_ARMOR));
             ghoul.set_weapon(HandType::MainHand, STAFF);
             ghoul.learn_ability(ability);
@@ -500,6 +506,42 @@ pub fn create_character(
             scoundrel.armor_piece.set(Some(SHIRT));
             scoundrel.set_weapon(HandType::MainHand, BAD_SWORD);
             scoundrel
+        }
+        CharacterType::Spider => {
+            let bite_ability = &SPIDER_BITE;
+            let spider = Character::new(
+                bot(
+                    BotBehaviour::Mage(MageBehaviour::new(vec![BotAction::Ability(bite_ability)])),
+                    14.0,
+                ),
+                "Spider",
+                SoundId::Damage,
+                PortraitId::Spider,
+                char_data.type_.sprite_id(),
+                Attributes::new(1, 3, 1, 1),
+                pos,
+            );
+
+            spider.learn_ability(bite_ability);
+            spider.health.change_max_value_to(8);
+            spider
+        }
+        CharacterType::Bruiser => {
+            let bruiser = Character::new(
+                bot(BotBehaviour::Fighter(FighterBehaviour::new(true)), 14.0),
+                "Bruiser",
+                SoundId::Damage,
+                PortraitId::Bruiser,
+                char_data.type_.sprite_id(),
+                Attributes::new(4, 4, 4, 1),
+                pos,
+            );
+
+            bruiser.health.change_max_value_to(24);
+            bruiser.armor_piece.set(Some(SHIRT));
+            bruiser.set_weapon(HandType::MainHand, RAPIER);
+            bruiser.set_shield(SMALL_SHIELD);
+            bruiser
         }
         CharacterType::Ogre => {
             let ogre = Character::new(

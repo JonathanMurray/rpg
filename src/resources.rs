@@ -123,6 +123,8 @@ pub enum CharacterSpriteId {
     Scoundrel,
     Pyromaniac,
     Ogre,
+    Bruiser,
+    Spider,
 }
 
 #[derive(Hash, PartialEq, Eq, Copy, Clone, Debug)]
@@ -233,9 +235,11 @@ pub fn character_sprite_height(sprite_id: CharacterSpriteId) -> u32 {
         CharacterSpriteId::BlueMage => 24,
         CharacterSpriteId::BrownMage => 24,
         CharacterSpriteId::Scoundrel => 24,
+        CharacterSpriteId::Bruiser => 24,
         CharacterSpriteId::Pyromaniac => 24,
         CharacterSpriteId::Draug => 26,
         CharacterSpriteId::Lootgoblin => 24,
+        CharacterSpriteId::Spider => 19,
     }
 }
 
@@ -348,6 +352,7 @@ pub enum IconId {
 
     DraugClaw,
     DraugHaunt,
+    SpiderBite,
 
     SwampDweller,
 
@@ -369,6 +374,8 @@ pub enum PortraitId {
     Huldra,
     Ghoul,
     Scoundrel,
+    Spider,
+    Bruiser,
     Lootgoblin,
     Pyromaniac,
     Enslaved,
@@ -387,6 +394,8 @@ fn portrait_cell(portrait: PortraitId) -> (i32, i32) {
         PortraitId::Huldra => (3, 0),
         PortraitId::Ghoul => (0, 1),
         PortraitId::Scoundrel => (1, 1),
+        PortraitId::Bruiser => (4, 1),
+        PortraitId::Spider => (4, 0),
         PortraitId::Lootgoblin => (2, 1),
         PortraitId::Pyromaniac => (3, 1),
         PortraitId::Enslaved => (1, 3),
@@ -464,6 +473,8 @@ pub fn draw_character_sprite(
         CharacterSpriteId::Ogre => 13,
         CharacterSpriteId::BlueMage => 14,
         CharacterSpriteId::BrownMage => 15,
+        CharacterSpriteId::Bruiser => 16,
+        CharacterSpriteId::Spider => 17,
     };
 
     let col_idx = match variant {
@@ -1550,6 +1561,7 @@ fn icon_cell(icon: IconId) -> (i32, i32) {
         IconId::LightningBolt => (6, 2),
         IconId::DraugClaw => (7, 2),
         IconId::DraugHaunt => (8, 2),
+        IconId::SpiderBite => (10, 2),
         IconId::SwampDweller => (9, 2),
         IconId::Move => (0, 4),
         IconId::Dash => (1, 5),

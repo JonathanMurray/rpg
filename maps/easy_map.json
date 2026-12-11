@@ -462,7 +462,7 @@
         6,
         21
       ],
-      "health": 12,
+      "health": 11,
       "main_hand": null,
       "shield": null
     },
@@ -472,7 +472,7 @@
         7,
         25
       ],
-      "health": 8,
+      "health": 7,
       "main_hand": "BadDagger",
       "shield": null
     },
@@ -493,7 +493,7 @@
         20,
         24
       ],
-      "health": 8,
+      "health": 7,
       "main_hand": null,
       "shield": null
     },

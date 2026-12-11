@@ -359,32 +359,21 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "Huldra",
-      "pos": [
-        19,
-        25
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Scoundrel",
-      "pos": [
-        19,
-        34
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Bob",
+      "type_": "Alice",
       "pos": [
         22,
-        25
+        28
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Spider",
+      "pos": [
+        25,
+        28
       ],
       "health": null,
       "main_hand": null,

@@ -835,6 +835,8 @@ impl Sidebar {
             EditorAction::PlaceCharacter(CharacterType::Pyromaniac),
             EditorAction::PlaceCharacter(CharacterType::GhoulMelee),
             EditorAction::PlaceCharacter(CharacterType::Scoundrel),
+            EditorAction::PlaceCharacter(CharacterType::Bruiser),
+            EditorAction::PlaceCharacter(CharacterType::Spider),
             EditorAction::PlaceCharacter(CharacterType::BlueMage),
             EditorAction::PlaceCharacter(CharacterType::BrownMage),
             EditorAction::PlaceCharacter(CharacterType::Ogre),

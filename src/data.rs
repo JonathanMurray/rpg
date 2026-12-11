@@ -518,7 +518,7 @@ pub const STAFF: Weapon = Weapon {
     action_point_cost: 3,
     damage: DamageRange::new(3, 4),
     grip: WeaponGrip::TwoHanded,
-    attack_attribute: AttackAttribute::Agility,
+    attack_attribute: AttackAttribute::Finesse,
     sprite: Some(EquipmentSpriteId::Staff),
     icon: EquipmentIconId::Staff,
     weight: 2,
@@ -1217,7 +1217,7 @@ pub const ENEMY_TACKLE: Ability = Ability {
     },
     audio_visuals: AudioVisuals {
         animation_color: GRAY,
-        animation: AbilityAnimation::MeleeWeaponAttack,
+        animation: AbilityAnimation::MeleeAttack,
         initiate_sound: None,
         resolve_sound: Some(SoundId::Explosion),
         ..AudioVisuals::default()
@@ -1245,7 +1245,7 @@ pub const ENEMY_SLASHING_ATTACK: Ability = Ability {
     },
     audio_visuals: AudioVisuals {
         animation_color: GRAY,
-        animation: AbilityAnimation::MeleeWeaponAttack,
+        animation: AbilityAnimation::MeleeAttack,
         initiate_sound: None,
         resolve_sound: Some(SoundId::Explosion),
         ..AudioVisuals::default()
@@ -1611,7 +1611,7 @@ pub const LUNGE_ATTACK: Ability = Ability {
     },
     audio_visuals: AudioVisuals {
         animation_color: GRAY,
-        animation: AbilityAnimation::MeleeWeaponAttack,
+        animation: AbilityAnimation::MeleeAttack,
         initiate_sound: None,
         resolve_sound: Some(SoundId::Explosion),
         charge_fx: Some(AbilityChargeFx {
@@ -1664,7 +1664,7 @@ pub const EXECUTE: Ability = Ability {
     },
     audio_visuals: AudioVisuals {
         animation_color: GRAY,
-        animation: AbilityAnimation::MeleeWeaponAttack,
+        animation: AbilityAnimation::MeleeAttack,
         initiate_sound: Some(SoundId::Execute),
         resolve_sound: None,
         charge_fx: Some(AbilityChargeFx {
@@ -2081,7 +2081,43 @@ pub const DRAUG_CLAW: Ability = Ability {
     },
     audio_visuals: AudioVisuals {
         animation_color: PURPLE,
-        animation: AbilityAnimation::MeleeWeaponAttack,
+        animation: AbilityAnimation::MeleeAttack,
+        initiate_sound: Some(SoundId::ShootSpell),
+        resolve_sound: Some(SoundId::Debuff),
+        character_target_effect: Some(FlipbookWithDuration::new(FlipbookId::Claws, 0.5)),
+        ..AudioVisuals::default()
+    },
+    ..Ability::default()
+};
+
+const BITE_DMG: DamageRange = DamageRange::new(1, 3);
+pub const SPIDER_BITE: Ability = Ability {
+    id: AbilityId::SpiderBite,
+    name: "Bite",
+    description: formatc!(
+        "Deal |<value>{BITE_DMG}| damage and inflict |<condition>{cond:?}|.",
+        cond = Condition::Poisoned
+    ),
+    icon: IconId::SpiderBite,
+    cost: Cost::of_ap(3),
+
+    roll: Some(RollInstruction::spell()),
+    possible_enhancements: &[],
+    target: AbilityTarget::Character {
+        acquisition: TargetAcquisition::Enemies,
+        reach: AbilityReach::Range(Range::Melee),
+        effect: AbilityTargetEffect::Spell(SpellTargetEffect {
+            defense_type: Some(DefenseType::Evasion),
+            damage: Some(AbilityDamage::Dynamic(BITE_DMG, DamageType::Regular)),
+            on_hit: &[apply_condition_rounds(Condition::Poisoned, 1)],
+            ..SpellTargetEffect::default()
+        }),
+        circle_effect: None,
+        environment_effect: None,
+    },
+    audio_visuals: AudioVisuals {
+        animation_color: PURPLE,
+        animation: AbilityAnimation::MeleeAttack,
         initiate_sound: Some(SoundId::ShootSpell),
         resolve_sound: Some(SoundId::Debuff),
         character_target_effect: Some(FlipbookWithDuration::new(FlipbookId::Claws, 0.5)),

@@ -326,6 +326,10 @@ impl CoreGame {
                                     Condition::StanceBerserk.name(),
                                     ApplyEffect::GainActionPoints(STANCE_BERSERK_AP_AMOUNT),
                                 );
+                                char.defer_effect_until_after_death_animations(
+                                    Condition::StanceBerserk.name(),
+                                    ApplyEffect::GainMovement(STANCE_ACROBAT_MOVE_AMOUNT),
+                                );
                             }
                         }
                     }
@@ -5796,7 +5800,10 @@ impl Condition {
                 "|<enhancement>| |<keyword>Quick strike| is unlocked.\n|<keyword>Dash| costs less once per turn.", 
             ),
             StanceContemplation => formatcp!("Upon exiting this stance, gain |<value>{}| |<ap>| AP.", STANCE_CONTEMPLATION_AP_AMOUNT),
-            StanceBerserk => formatcp!("When a character dies next to you, gain |<value>{}| |<ap>| AP.", STANCE_BERSERK_AP_AMOUNT),
+            StanceBerserk => formatc!(
+                "When a character dies next to you, gain |<value>{STANCE_BERSERK_AP_AMOUNT}| |<ap>| AP \
+                and |<value>{STANCE_BERSERK_MOVE_AMOUNT}| |<boot>| free movement", 
+            ),
             StanceWind => "|<value>+25%| chance to dodge incoming attacks. When an adjacent enemy misses you, you may |<keyword>Opportunity attack|.",
             StanceAcrobat => formatcp!("After attacking, gain |<value>{}| |<boot>| free movement.\nYour movement no longer causes |<keyword>Opportunity attacks|.", STANCE_ACROBAT_MOVE_AMOUNT),
         }
@@ -6099,7 +6106,8 @@ impl Stance {
     }
 }
 
-const STANCE_BERSERK_AP_AMOUNT: u32 = 3;
+const STANCE_BERSERK_AP_AMOUNT: u32 = 2;
+const STANCE_BERSERK_MOVE_AMOUNT: u32 = 3;
 const STANCE_CONTEMPLATION_AP_AMOUNT: u32 = 2;
 const STANCE_ACROBAT_MOVE_AMOUNT: u32 = 4;
 
@@ -6439,7 +6447,7 @@ pub enum HandType {
 
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum AbilityAnimation {
-    MeleeWeaponAttack,
+    MeleeAttack,
     ShieldAttack,
     RangedWeaponAttackLine,
     SpinAttack,
@@ -6755,6 +6763,7 @@ pub enum AbilityId {
     HuldraInflictHorrors,
     DraugClaw,
     DraugHaunt,
+    SpiderBite,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -7374,7 +7383,7 @@ impl Attributes {
     }
 
     fn max_stamina(&self) -> u32 {
-        (self.strength.get() + self.agility.get()).saturating_sub(2)
+        (self.strength.get() + self.agility.get()).saturating_sub(1)
     }
 
     fn capacity(&self) -> u32 {

@@ -1210,13 +1210,13 @@ impl GameGrid {
             AbilityAnimation::Dash => {
                 panic!("animate_initiating_ability shouldn't be called for Dash");
             }
-            AbilityAnimation::MeleeWeaponAttack => {
-                self.animate_melee_weapon_attack(actor.id(), delay, destination.unwrap(), false);
+            AbilityAnimation::MeleeAttack => {
+                self.animate_melee_attack(actor.id(), delay, destination.unwrap(), false);
                 // The ability should resolve in the middle of the character's animation, before they retract from the target
                 0.1
             }
             AbilityAnimation::ShieldAttack => {
-                self.animate_melee_weapon_attack(actor.id(), delay, destination.unwrap(), true);
+                self.animate_melee_attack(actor.id(), delay, destination.unwrap(), true);
                 // The ability should resolve in the middle of the character's animation, before they retract from the target
                 0.1
             }
@@ -1781,7 +1781,7 @@ impl GameGrid {
             });
             (projectile_duration - 0.1).max(0.0)
         } else {
-            self.animate_melee_weapon_attack(attacker.id(), delay, target_pos, false);
+            self.animate_melee_attack(attacker.id(), delay, target_pos, false);
             0.1
         };
 
@@ -1926,7 +1926,7 @@ impl GameGrid {
         duration * 0.5
     }
 
-    fn animate_melee_weapon_attack(
+    fn animate_melee_attack(
         &mut self,
         attacker_id: CharacterId,
         delay: f32,
@@ -2002,9 +2002,12 @@ impl GameGrid {
                 ]),
             ));
         } else {
-            let weapon = attacker.weapon(HandType::MainHand).unwrap();
+            let weapon_sprite = attacker
+                .weapon(HandType::MainHand)
+                .map(|w| w.sprite)
+                .flatten();
             // TODO: Generalize this into a weapon animation concept (instead of hard-coding here): thrust / overhead / ...
-            if weapon.sprite == Some(EquipmentSpriteId::Spear) {
+            if weapon_sprite == Some(EquipmentSpriteId::Spear) {
                 // thrust forward
                 timelines.push((
                     SpriteProperty::WeaponXOffsetCellW,
@@ -6264,8 +6267,8 @@ impl GameGrid {
         let sprite_h = character_sprite_height(character.sprite);
         let texture_h = 32.0;
 
-        let y = y - self.cell_w() * 2.0;
-        let y = (y + (texture_h - sprite_h as f32) / texture_h * self.cell_w()).round();
+        let y = y - self.cell_w() * 2.5;
+        let y = (y + (texture_h - sprite_h as f32) / texture_h * self.rect_w as f32).round();
 
         let margin = 2.0;
         let health_w = (self.cell_w() * CELLS_PER_ENTITY as f32 - 10.0).min(90.0);
@@ -7756,7 +7759,7 @@ fn ability_anticipation(ability: &Ability, aiming: bool) -> AnticipationKind {
         AbilityAnimation::ThrowGrenade(color) => AnticipationKind::Throw { color },
         AbilityAnimation::SpinAttack => AnticipationKind::MeleeWeaponAttack,
         AbilityAnimation::RangedWeaponAttackLine => AnticipationKind::RangedAttack { aiming },
-        AbilityAnimation::MeleeWeaponAttack => AnticipationKind::MeleeWeaponAttack,
+        AbilityAnimation::MeleeAttack => AnticipationKind::MeleeWeaponAttack,
         AbilityAnimation::ShieldAttack => AnticipationKind::ShieldAttack,
         AbilityAnimation::CastSpell { .. } => AnticipationKind::CastSpell {
             color: ability.audio_visuals.animation_color,

@@ -776,28 +776,6 @@
       "name": null
     },
     {
-      "type_": "GhoulMelee",
-      "pos": [
-        31,
-        19
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": "BadSmallShield",
-      "name": null
-    },
-    {
-      "type_": "GhoulMelee",
-      "pos": [
-        22,
-        20
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
       "type_": "Clara",
       "pos": [
         27,
@@ -853,17 +831,6 @@
       "name": null
     },
     {
-      "type_": "GhoulMelee",
-      "pos": [
-        45,
-        29
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
       "type_": "Scoundrel",
       "pos": [
         14,
@@ -877,8 +844,8 @@
     {
       "type_": "Scoundrel",
       "pos": [
-        27,
-        16
+        45,
+        21
       ],
       "health": null,
       "main_hand": null,
@@ -886,10 +853,43 @@
       "name": null
     },
     {
-      "type_": "Scoundrel",
+      "type_": "Spider",
       "pos": [
-        45,
-        21
+        22,
+        20
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Spider",
+      "pos": [
+        27,
+        17
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Spider",
+      "pos": [
+        34,
+        20
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Spider",
+      "pos": [
+        44,
+        31
       ],
       "health": null,
       "main_hand": null,
