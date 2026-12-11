@@ -31,6 +31,7 @@ use crate::{
     pathfind::Surface,
     resources::{
         BeamFxId, CharacterSpriteId, EquipmentIconId, EquipmentSpriteId, FlipbookId, IconId,
+        StatusId,
     },
     sounds::SoundId,
     tooltip::Keyword,
@@ -653,7 +654,7 @@ const FIRE_ARROW_ABILITY: Ability = arrow_ability(
     AbilityId::Arrow,
     "Fire arrow",
     formatc!(
-        "Attack the first enemy hit. Deals |<value>{FIRE_ARROW_DMG}| \
+        "Attack an unobstructed target. Deals |<value>{FIRE_ARROW_DMG}| \
     |<fire>|<keyword>fire damage| in the impact area and sets the ground on fire."
     ),
     RollInstruction::RollDuringAttack { advantage: 0 },
@@ -685,9 +686,10 @@ const EXPLODING_ARROW_DMG: u32 = 3;
 const EXPLODING_ARROW_ABILITY: Ability = arrow_ability(
     AbilityId::Arrow,
     "Exploding arrow",
-    formatcp!(
-        "Attack the first enemy hit. Deals |<value>{EXPLODING_ARROW_DMG}| \
-    |<fire>|<keyword>fire damage| in the impact area and |<keyword>Pushes| targets back."
+    formatc!(
+        "Attack an unobstructed target. Deals |<value>{EXPLODING_ARROW_DMG}| \
+    |<fire>|<keyword>fire damage| in the impact area and |<status>{status:?}| |<keyword>Pushes| targets back.",
+    status = StatusId::Pushed
     ),
     RollInstruction::RollDuringAttack { advantage: 0 },
     AbilityTarget::Projectile {
@@ -1130,7 +1132,10 @@ fn leak<T>(a: T) -> &'static T {
 
 pub const SHIELD_BASH_KNOCKBACK: AbilityEnhancement = AbilityEnhancement {
     name: "Knockback",
-    description: "Attempt to |<keyword>Push| the target.",
+    description: formatc!(
+        "Attempt to |<status>{:?}| |<keyword>Push| the target.",
+        StatusId::Pushed
+    ),
     icon: IconId::Knockback,
     cost: Cost {
         ap: 0,
@@ -1490,7 +1495,10 @@ pub const SWEEP_ATTACK_PRECISE: AbilityEnhancement = AbilityEnhancement {
 };
 pub const SWEEP_ATTACK_PUSH: AbilityEnhancement = AbilityEnhancement {
     name: "Push",
-    description: "|<keyword>Push| targets away from you.",
+    description: formatc!(
+        "|<status>{:?}| |<keyword>Push| targetFATTs away from you.",
+        StatusId::Pushed
+    ),
     icon: IconId::Knockback,
     cost: Cost {
         ap: 0,

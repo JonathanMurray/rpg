@@ -42,7 +42,7 @@ use crate::{
     game_ui::draw_rectangle_lines2,
     pathfind::Surface,
     resources::{
-        draw_icon, IconId, SIMPLE_FONT, UI_ACTION_BUTTON_BG_TEXTURE,
+        draw_icon, IconId, StatusId, SIMPLE_FONT, UI_ACTION_BUTTON_BG_TEXTURE,
         UI_ACTION_BUTTON_SMALL_BG_TEXTURE, UI_ACTION_BUTTON_SMALL_TEXTURE,
         UI_ACTION_BUTTON_TEXTURE,
     },
@@ -548,8 +548,11 @@ pub fn describe_apply_effect(effect: ApplyEffect, t: &mut Tooltip) {
             t.keywords.push(Keyword::Cond(condition, None));
         }
         ApplyEffect::Pushed(amount) => {
-            t.technical_description
-                .push(format!("  |<keyword>Pushed| |<value>{}|", amount));
+            t.technical_description.push(format!(
+                "  |<status>{:?}| |<keyword>Pushed| |<value>{}|",
+                StatusId::Pushed,
+                amount
+            ));
             t.keywords.push(Keyword::Pushed);
         }
         ApplyEffect::Escape => {

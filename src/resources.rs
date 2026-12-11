@@ -1,5 +1,6 @@
 use std::{collections::HashMap, f32::consts::PI, hash::Hash, sync::OnceLock};
 
+use const_format::ConstDebug;
 use macroquad::{
     color::{Color, BLACK, MAGENTA, RED, WHITE},
     math::{Rect, Vec2},
@@ -243,7 +244,7 @@ pub fn character_sprite_height(sprite_id: CharacterSpriteId) -> u32 {
     }
 }
 
-#[derive(Hash, PartialEq, Eq, Copy, Clone, Debug, Deserialize, Serialize)]
+#[derive(Hash, PartialEq, Eq, Copy, Clone, Debug, ConstDebug, Deserialize, Serialize)]
 pub enum StatusId {
     PlaceholderNegative,
     PlaceholderPositive,
@@ -279,6 +280,7 @@ pub enum StatusId {
     Blade,
     Frost,
     Boot,
+    Pushed,
 }
 
 #[derive(Hash, PartialEq, Eq, Copy, Clone, Debug)]
@@ -1779,6 +1781,7 @@ pub fn draw_status_icon(status: StatusId, x: f32, y: f32, dest_size: Option<(f32
         StatusId::Blade => (0, 4),
         StatusId::Frost => (1, 4),
         StatusId::Boot => (4, 4),
+        StatusId::Pushed => (4, 5),
         StatusId::NaturesBlessing => (5, 4),
         StatusId::Arrow => (0, 5),
         StatusId::Agony => (1, 5),
