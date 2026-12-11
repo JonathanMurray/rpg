@@ -1364,6 +1364,9 @@ impl UserInterface {
                         AbilityAnimation::ThrowGrenade { .. } => {
                             self.sound_player.play(SoundId::MetalTool);
                         }
+                        AbilityAnimation::ThrowWeapon { .. } => {
+                            self.sound_player.play(SoundId::MetalTool);
+                        }
                         _ => {}
                     }
                 }

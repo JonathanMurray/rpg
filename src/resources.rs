@@ -537,6 +537,7 @@ pub enum EquipmentIconId {
     ArcanePotion,
     ToxicGrenade,
     LiquidFire,
+    Shiv,
 
     PlaceholderOffhand,
     PlaceholderMainhand,
@@ -1505,6 +1506,7 @@ pub fn draw_eq_icon(icon: EquipmentIconId, x: f32, y: f32, dest_size: Option<(f3
         EquipmentIconId::HealthPotion => (5, 4),
         EquipmentIconId::ToxicGrenade => (6, 4),
         EquipmentIconId::LiquidFire => (7, 4),
+        EquipmentIconId::Shiv => (9, 0),
         EquipmentIconId::ManaPotion => (0, 4),
         EquipmentIconId::AdrenalinPotion => (1, 4),
         EquipmentIconId::EnergyPotion => (2, 4),

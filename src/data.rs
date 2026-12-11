@@ -7,7 +7,8 @@ use std::{
 use const_format::{formatc, formatcp};
 use macroquad::{
     color::{
-        Color, BLACK, BLUE, BROWN, DARKGRAY, GRAY, GREEN, LIME, PURPLE, RED, SKYBLUE, WHITE, YELLOW,
+        Color, BLACK, BLUE, BROWN, DARKGRAY, GRAY, GREEN, LIGHTGRAY, LIME, MAGENTA, PURPLE, RED,
+        SKYBLUE, WHITE, YELLOW,
     },
     miniquad::conf::Icon,
 };
@@ -933,6 +934,70 @@ const fn grenade_ability(
             character_target_effect: Some(FlipbookWithDuration::new(FlipbookId::FireBomb, 0.5)),
             charge_fx: Some(AbilityChargeFx {
                 particle_shape: ParticleShape::Circle,
+            }),
+            ..AudioVisuals::default()
+        },
+        ..Ability::default()
+    }
+}
+
+pub const SHIV: Consumable = Consumable {
+    name: "Shiv",
+    icon: EquipmentIconId::Shiv,
+    ability: &SHIV_ABILITY,
+    ..Consumable::default()
+};
+
+pub const SHIV_DMG: DamageRange = DamageRange::new(2, 3);
+
+const SHIV_ABILITY: Ability = throwing_weapon_ability(
+    AbilityId::Shiv,
+    "Shiv",
+    formatc!("Deal |<value>{SHIV_DMG}| damage."),
+    AbilityTarget::Character {
+        acquisition: TargetAcquisition::Enemies,
+        reach: AbilityReach::Range(Range::f32(7.5)),
+        effect: AbilityTargetEffect::Spell(SpellTargetEffect {
+            defense_type: Some(DefenseType::Evasion),
+            damage: Some(AbilityDamage::Dynamic(SHIV_DMG, DamageType::Regular)),
+            ..SpellTargetEffect::default()
+        }),
+        circle_effect: None,
+        environment_effect: None,
+    },
+    WHITE,
+);
+
+const fn throwing_weapon_ability(
+    id: AbilityId,
+    name: &'static str,
+    description: &'static str,
+    target: AbilityTarget,
+    color: Color,
+) -> Ability {
+    Ability {
+        id,
+        name,
+        description,
+        icon: IconId::MeleeAttack,
+        // Extremely low AP cost to incentivize usage
+        // The real gameplay cost is the consumable itself
+        cost: Cost {
+            ap: 1,
+            stamina: 0,
+            mana: 0,
+        },
+        // TODO: Should be ranged attack modifier, even if melee weapon is equipped (?)
+        roll: Some(RollInstruction::attack_ability()),
+        target: target,
+        audio_visuals: AudioVisuals {
+            animation_color: color,
+            animation: AbilityAnimation::ThrowWeapon(WHITE),
+            initiate_sound: Some(SoundId::ShootArrow),
+            resolve_sound: Some(SoundId::HitArrow),
+            character_target_effect: Some(FlipbookWithDuration::new(FlipbookId::Blood, 0.5)),
+            charge_fx: Some(AbilityChargeFx {
+                particle_shape: ParticleShape::Rect,
             }),
             ..AudioVisuals::default()
         },

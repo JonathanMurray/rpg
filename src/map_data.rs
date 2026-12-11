@@ -22,7 +22,7 @@ use crate::{
         HULDRA_INFECT, HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL,
         KILL_SELF, LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIQUID_FIRE, LUNGE_ATTACK, MANA_POTION,
         NATURES_BLESSING, NECROTIC_BAND, OLD_FIREBALL, PENETRATING_ARROWS, RAPIER, ROBE, RUBY,
-        SAPHIRE, SHACKLED_MIND_EXPOSE, SLASHING_RAPIER, SMALL_SHIELD, SPEAR, SPIDER_BITE,
+        SAPHIRE, SHACKLED_MIND_EXPOSE, SHIV, SLASHING_RAPIER, SMALL_SHIELD, SPEAR, SPIDER_BITE,
         SPIKE_SHIELD, SPIKE_TRAP, STAFF, STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY,
         SWEEP_ATTACK_PUSH, TEST_CHANNEL_NO_TARGET, TEST_CHANNEL_WITH_TARGET, TOXIC_GRENADE,
         WAR_AXE, WAR_HAMMER, ZERO_BOW, ZERO_SWORD,
@@ -733,7 +733,9 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
     test_fighter.learn_ability(&SWEEP_ATTACK);
     test_fighter.health.lose(10);
     test_fighter.try_gain_equipment(EquipmentEntry::Weapon(BOW));
-    test_fighter.try_gain_equipment(EquipmentEntry::Consumable(EXPLODING_ARROW_CONSUMABLE));
+    test_fighter.try_gain_equipment(EquipmentEntry::Consumable(SHIV));
+    test_fighter.try_gain_equipment(EquipmentEntry::Consumable(SHIV));
+    test_fighter.try_gain_equipment(EquipmentEntry::Consumable(SHIV));
     test_fighter
 }
 

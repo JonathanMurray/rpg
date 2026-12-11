@@ -1215,6 +1215,33 @@ impl GameGrid {
                 // The ability should resolve in the middle of the character's animation, before they retract from the target
                 0.1
             }
+            AbilityAnimation::ThrowWeapon(color) => {
+                let target_pos = destination.unwrap();
+                self.animate_melee_attack(actor.id(), delay, target_pos, false);
+
+                let projectile_duration =
+                    (0.02 * distance_between(actor_pos, target_pos)).max(0.15);
+                let aim_duration = 0.0;
+                self.add_effect(EffectData {
+                    start_time: delay + aim_duration,
+                    end_time: delay + aim_duration + projectile_duration,
+                    kind: EffectKind::Graphics(
+                        EffectPosition::StraightProjectile {
+                            from: pos_f32(actor_pos),
+                            to: pos_f32(target_pos),
+                        },
+                        EffectGraphics::Circle {
+                            radius: 3.0,
+                            end_radius: None,
+                            fill: Some(color),
+                            stroke: Some((BLACK, 3.0)),
+                            fade: false,
+                        },
+                    ),
+                });
+
+                aim_duration + projectile_duration
+            }
             AbilityAnimation::ShieldAttack => {
                 self.animate_melee_attack(actor.id(), delay, destination.unwrap(), true);
                 // The ability should resolve in the middle of the character's animation, before they retract from the target
@@ -7756,6 +7783,7 @@ impl GameGrid {
 
 fn ability_anticipation(ability: &Ability, aiming: bool) -> AnticipationKind {
     let kind = match ability.audio_visuals.animation {
+        AbilityAnimation::ThrowWeapon(color) => AnticipationKind::MeleeWeaponAttack,
         AbilityAnimation::ThrowGrenade(color) => AnticipationKind::Throw { color },
         AbilityAnimation::SpinAttack => AnticipationKind::MeleeWeaponAttack,
         AbilityAnimation::RangedWeaponAttackLine => AnticipationKind::RangedAttack { aiming },

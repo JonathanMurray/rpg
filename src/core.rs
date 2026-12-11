@@ -6455,6 +6455,7 @@ pub enum AbilityAnimation {
     ConsumePotion,
     Dash,
     ThrowGrenade(Color),
+    ThrowWeapon(Color),
 }
 
 #[derive(Debug, Copy, Clone, PartialEq)]
@@ -6743,6 +6744,7 @@ pub enum AbilityId {
 
     Arrow,
     Grenade,
+    Shiv,
     ManaPotion,
     HealthPotion,
     AdrenalinPotion,
