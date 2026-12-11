@@ -1358,7 +1358,7 @@ pub const CAREFUL_AIM: AttackEnhancement = AttackEnhancement {
     icon: IconId::CarefulAim,
     cost: Cost {
         ap: 1,
-        stamina: 0,
+        stamina: 1,
         mana: 0,
     },
     effect: AttackEnhancementEffect {

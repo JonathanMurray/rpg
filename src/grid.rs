@@ -142,8 +142,36 @@ const CROSSHAIR_ARROW_THIN: f32 = 4.0;
 
 #[derive(Debug, Clone)]
 pub struct TargetEffectPreview {
-    pub character_id: CharacterId,
-    pub prediction: TargetPrediction,
+    character_id: CharacterId,
+    prediction: TargetPrediction,
+    initial_animation_countdown: f32,
+}
+
+const TARGET_EFFECT_PREVIEW_ANIMATION_DURATION: f32 = 0.6;
+
+impl TargetEffectPreview {
+    pub fn new(character_id: CharacterId, prediction: TargetPrediction) -> Self {
+        Self {
+            character_id,
+            prediction,
+            initial_animation_countdown: TARGET_EFFECT_PREVIEW_ANIMATION_DURATION,
+        }
+    }
+
+    fn update(&mut self, elapsed: f32) {
+        self.initial_animation_countdown = (self.initial_animation_countdown - elapsed).max(0.0);
+    }
+
+    fn initial_animation_t(&self) -> Option<f32> {
+        if self.initial_animation_countdown > 0.0 {
+            Some(
+                (TARGET_EFFECT_PREVIEW_ANIMATION_DURATION - self.initial_animation_countdown)
+                    / TARGET_EFFECT_PREVIEW_ANIMATION_DURATION,
+            )
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -2542,6 +2570,10 @@ impl GameGrid {
         self.action_usability_problem = action_usability_problem;
         self.selected_player_character_id = selected_player_character_id;
 
+        for preview in self.target_effect_previews.values_mut() {
+            preview.update(elapsed);
+        }
+
         for effect in &mut self.effects {
             if effect.is_text() {
                 effect.age += actual_elapsed;
@@ -3603,6 +3635,8 @@ impl GameGrid {
         let mouse_relative = (mouse_x - x, mouse_y - y);
         let mouse_grid_pos = self.mouse_grid_pos();
 
+        let cell_w = self.cell_w();
+
         let is_mouse_within_grid = self.is_within_grid(mouse_grid_pos);
         let mut reactor_id = None;
 
@@ -4022,11 +4056,11 @@ impl GameGrid {
             } else if should_highlight_character_occupations {
                 self.draw_character_occupation_highlight(character);
             }
-            if self.target_effect_previews.contains_key(&character.id()) {
+            if let Some(preview) = self.target_effect_previews.get(&character.id()) {
                 self.draw_circular_character_highlight(
                     character.id(),
                     CHARACTER_DAMAGE_PREVIEW_COLOR,
-                    //cell_w * 0.25,
+                    preview.initial_animation_t(),
                 );
             }
         }
@@ -6653,18 +6687,41 @@ impl GameGrid {
         &self,
         character_id: CharacterId,
         mut color: Color,
-        //margin: f32,
+        initial_animation_t: Option<f32>,
     ) {
         let (x, y) = self.character_screen_pos(&self.characters[&character_id]);
-        //let r = oscillate(0.7, self.cell_w() * 1.3, self.cell_w() * 1.5) - margin;
-        let r = self.cell_w() * oscillate_plateau(0.4, 0.0, 0.2, 0.6, 0.8);
-        let alpha_factor = oscillate(1.0, 0.5, 1.0);
-        color.3 *= alpha_factor;
         let x = x + self.cell_w() / 2.0;
         let y = y + self.cell_w() / 2.0;
-        //draw_circle(x,y, r, color);
+
         let thickness = self.cell_w() * 0.2;
-        draw_circle_lines(x, y, r, thickness, color);
+
+        let mut draw_regular = 1.0;
+
+        let expand_duration = 0.3;
+        let end_duration = 1.0 - expand_duration;
+
+        if let Some(animation_t) = initial_animation_t {
+            let mut r = self.cell_w() as f32 * 0.6;
+            let mut initial_color = color;
+            if animation_t < expand_duration {
+                r *= animation_t / expand_duration;
+                draw_regular = 0.0;
+            } else {
+                let alpha_factor = 1.0 - (animation_t - expand_duration) / end_duration;
+                initial_color.3 *= alpha_factor;
+                draw_regular = (animation_t - expand_duration) / end_duration;
+            }
+
+            draw_circle_lines(x, y, r, thickness * 1.8, initial_color);
+        }
+
+        if draw_regular > 0.0 {
+            let r = self.cell_w() * oscillate_plateau(0.2, 0.0, 0.1, 0.5, 0.6);
+            let alpha_factor = draw_regular * oscillate(1.0, 0.5, 1.0);
+            color.3 *= alpha_factor;
+
+            draw_circle_lines(x, y, r, thickness, color);
+        }
     }
 
     fn draw_hovered_neutral_outline(&self, hovered_char: &Character) {

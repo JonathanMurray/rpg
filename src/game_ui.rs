@@ -1142,9 +1142,9 @@ impl UserInterface {
                 self.game_grid.clear_target_effect_previews();
                 for (ch_id, damage) in &prediction.area_targets {
                     self.game_grid
-                        .set_target_effect_preview(TargetEffectPreview {
-                            character_id: *ch_id,
-                            prediction: TargetPrediction {
+                        .set_target_effect_preview(TargetEffectPreview::new(
+                            *ch_id,
+                            TargetPrediction {
                                 damage: *damage,
                                 // TODO
                                 is_buff: false,
@@ -1152,13 +1152,13 @@ impl UserInterface {
                                 effective_armor_value: None,
                                 crit_miss_chance: None,
                             },
-                        });
+                        ));
                 }
                 self.game_grid
-                    .set_target_effect_preview(TargetEffectPreview {
-                        character_id: *target_id,
-                        prediction: TargetPrediction::from(prediction),
-                    });
+                    .set_target_effect_preview(TargetEffectPreview::new(
+                        *target_id,
+                        TargetPrediction::from(prediction),
+                    ));
             }
 
             None => {
@@ -1209,10 +1209,7 @@ impl UserInterface {
 
             for (target_id, prediction) in prediction.targets {
                 self.game_grid
-                    .set_target_effect_preview(TargetEffectPreview {
-                        character_id: target_id,
-                        prediction,
-                    });
+                    .set_target_effect_preview(TargetEffectPreview::new(target_id, prediction));
             }
         }
     }
@@ -1548,10 +1545,7 @@ impl UserInterface {
         }
 
         self.game_grid
-            .set_target_effect_preview(TargetEffectPreview {
-                character_id: defender_char.id(),
-                prediction,
-            });
+            .set_target_effect_preview(TargetEffectPreview::new(defender_char.id(), prediction));
     }
 
     fn maybe_refresh_equipment_state(&mut self) {
