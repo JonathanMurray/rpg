@@ -964,6 +964,7 @@ impl Sidebar {
                                 dest_size: Some((ICON_W, ICON_W).into()),
                                 ..Default::default()
                             },
+                            WHITE,
                         );
                         /*
                         draw_texture_ex(

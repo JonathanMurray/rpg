@@ -3072,6 +3072,11 @@ impl GameGrid {
         (self.rect_w as f32, self.rect_w as f32)
     }
 
+    fn character_sprite_offset(&self) -> (f32, f32) {
+        let cell_w = self.cell_w();
+        (-cell_w, -cell_w * 2.2)
+    }
+
     fn draw_character(
         &self,
         character: &Character,
@@ -3085,10 +3090,11 @@ impl GameGrid {
         };
 
         let (mut x, mut y) = self.character_screen_pos(character);
-        let cell_w = self.cell_w();
-        x -= cell_w;
-        y -= cell_w * 2.2;
+        let sprite_offset = self.character_sprite_offset();
+        x += sprite_offset.0;
+        y += sprite_offset.1;
 
+        let cell_w = self.cell_w();
         let (mut shadow_x, mut shadow_y) = (x, y);
 
         let mut held_object = None;
@@ -3468,6 +3474,7 @@ impl GameGrid {
                 sprite_variant,
                 highlight,
                 character_params,
+                WHITE,
             );
 
             if let Some(sphere) = held_object {
@@ -6954,6 +6961,7 @@ impl GameGrid {
             SpriteVariant::Idle,
             SpriteHighlight::Regular,
             character_params,
+            WHITE,
         );
 
         /*
@@ -7341,6 +7349,27 @@ impl GameGrid {
         );
 
         self.draw_cornered_outline((x, y), Color::new(0.9, 0.9, 0.9, 0.9), 2.0, 0.1, true);
+
+        let penultimate = path[path.len() - 2].position;
+        let will_be_facing_east = if destination.0 == penultimate.0 {
+            mover.is_facing_east()
+        } else {
+            destination.0 > penultimate.0
+        };
+
+        let sprite_offset = self.character_sprite_offset();
+        draw_character_sprite(
+            (x + sprite_offset.0, y + sprite_offset.1),
+            mover.sprite,
+            SpriteVariant::Idle,
+            SpriteHighlight::Bright,
+            DrawTextureParams {
+                dest_size: Some(self.default_entity_draw_size().into()),
+                flip_x: will_be_facing_east,
+                ..Default::default()
+            },
+            WHITE.with_alpha(oscillate(2.0, 0.3, 0.6)),
+        );
 
         let mut text = "|<confirm>| Move".to_string();
 

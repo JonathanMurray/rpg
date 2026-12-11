@@ -370,10 +370,10 @@
       "name": null
     },
     {
-      "type_": "Ogre",
+      "type_": "Clara",
       "pos": [
-        19,
-        28
+        16,
+        34
       ],
       "health": null,
       "main_hand": null,
@@ -381,9 +381,9 @@
       "name": null
     },
     {
-      "type_": "Clara",
+      "type_": "Scoundrel",
       "pos": [
-        16,
+        19,
         34
       ],
       "health": null,
@@ -396,17 +396,6 @@
       "pos": [
         22,
         25
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Alice",
-      "pos": [
-        22,
-        31
       ],
       "health": null,
       "main_hand": null,

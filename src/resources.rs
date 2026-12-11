@@ -1,7 +1,7 @@
 use std::{collections::HashMap, f32::consts::PI, hash::Hash, sync::OnceLock};
 
 use macroquad::{
-    color::{BLACK, MAGENTA, RED, WHITE},
+    color::{Color, BLACK, MAGENTA, RED, WHITE},
     math::{Rect, Vec2},
     miniquad::StencilFaceState,
     shapes::{draw_circle, draw_rectangle},
@@ -435,6 +435,7 @@ pub fn draw_character_sprite(
     variant: SpriteVariant,
     highlight: SpriteHighlight,
     mut params: DrawTextureParams,
+    texture_color: Color,
 ) {
     let texture = match highlight {
         SpriteHighlight::Regular => &CHARACTERS_TEXTURE,
@@ -478,7 +479,7 @@ pub fn draw_character_sprite(
     source.x += col_idx as f32 * source_size;
     params.source = Some(source);
 
-    draw_texture_ex(texture, screen_pos.0, screen_pos.1, WHITE, params);
+    draw_texture_ex(texture, screen_pos.0, screen_pos.1, texture_color, params);
 }
 
 #[derive(Hash, PartialEq, Eq, Copy, Clone, Debug)]

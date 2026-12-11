@@ -395,7 +395,7 @@
         13,
         20
       ],
-      "health": 28,
+      "health": 25,
       "main_hand": null,
       "shield": null
     },
@@ -415,7 +415,7 @@
         20,
         20
       ],
-      "health": null,
+      "health": 12,
       "main_hand": null,
       "shield": null
     },
@@ -435,7 +435,7 @@
         10,
         40
       ],
-      "health": null,
+      "health": 8,
       "main_hand": null,
       "shield": null
     }
