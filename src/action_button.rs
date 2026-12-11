@@ -49,7 +49,7 @@ use crate::{
     tooltip::{draw_tooltip, Keyword, Side, TooltipPositionPreference},
     util::{
         oscillate, oscillate_loop, plus_minus, COL_GOLD, COL_GREEN_0, COL_GREEN_2, COL_GREEN_3,
-        COL_RED,
+        COL_RED, COL_RED_BRIGHT,
     },
 };
 
@@ -1526,8 +1526,9 @@ impl Drawable for ActionButton {
         match self.selected.get() {
             ButtonSelected::Yes => {
                 let duration = 0.8;
-                let thickness = oscillate_loop(duration, 4.0, 6.0);
-                let margin = oscillate_loop(duration, 0.0, 2.0);
+
+                let thickness = oscillate_loop(duration, 4.0, 9.0);
+                let margin = oscillate_loop(duration, 0.0, 3.0);
                 let alpha = oscillate_loop(duration, 1.0, 0.6);
                 draw_rectangle_lines2(
                     x - margin,
@@ -1536,6 +1537,18 @@ impl Drawable for ActionButton {
                     h + margin * 2.0,
                     thickness,
                     COL_GREEN_3.with_alpha(alpha),
+                );
+
+                let thickness = oscillate_loop(duration, 6.0, 4.0);
+                let margin = oscillate_loop(duration, 2.0, 0.0);
+                let alpha = oscillate_loop(duration, 0.4, 0.7);
+                draw_rectangle_lines2(
+                    x - margin,
+                    y - margin,
+                    w + margin * 2.0,
+                    h + margin * 2.0,
+                    thickness,
+                    WHITE.with_alpha(alpha),
                 );
             }
             ButtonSelected::Partially => {
