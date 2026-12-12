@@ -49,7 +49,9 @@
     "(31, 22)": "Wall",
     "(28, 22)": "Wall"
   },
-  "terrain_objects": {},
+  "terrain_objects": {
+    "(22, 31)": "BarrelsObstacle"
+  },
   "background": {
     "(-2, 4)": "Floor2",
     "(-2, 7)": "Floor2",
@@ -328,7 +330,8 @@
     "(40, 16)": "Floor9"
   },
   "decorations": {
-    "(31, 16)": "Torch"
+    "(31, 16)": "Torch",
+    "(31, 34)": "Staircase"
   },
   "surfaces": {
     "(10, 28)": {
@@ -394,8 +397,8 @@
     {
       "type_": "Bob",
       "pos": [
-        19,
-        33
+        31,
+        31
       ],
       "health": null,
       "main_hand": null,

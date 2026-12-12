@@ -2731,7 +2731,7 @@ pub const DASH: Ability = Ability {
     id: AbilityId::Dash,
     name: "Dash",
     description:
-        "Move swiftly in a straight line.\nDoes not trigger |<reaction>| opportunity attacks.",
+        "Move swiftly in a straight line.\nDoes not trigger |<reaction>| opportunity attacks, and can cross some terrain.",
     icon: IconId::Dash,
     cost: Cost {
         ap: 1,

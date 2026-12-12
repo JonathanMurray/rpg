@@ -985,29 +985,28 @@ impl GameGrid {
                     },
                 ));
             }
-            MovementType::Dash => {
-                let jump_height = 1.5;
+            MovementType::Dash { jump } => {
+                let mut timelines = vec![(
+                    SpriteProperty::CharacterRotateForward,
+                    PropertyTimeline(vec![PropertyUpdate::linear(0.0, PI * 0.05)]),
+                )];
+                if jump {
+                    let jump_height = 1.5;
+                    timelines.push((
+                        SpriteProperty::CharacterYOffsetCellW { jump: true },
+                        PropertyTimeline(vec![
+                            // Leave ground quickly
+                            PropertyUpdate::pow(0.5, -jump_height, 0.5),
+                            // Start falling back down slowly
+                            PropertyUpdate::pow(1.0, 0.0, 2.0),
+                        ]),
+                    ));
+                }
                 self.character_animations.push(CharacterAnimation::new(
                     character_id,
                     0.0,
                     duration,
-                    CharacterAnimationKind::TransformSprite {
-                        timelines: vec![
-                            (
-                                SpriteProperty::CharacterRotateForward,
-                                PropertyTimeline(vec![PropertyUpdate::linear(0.0, PI * 0.05)]),
-                            ),
-                            (
-                                SpriteProperty::CharacterYOffsetCellW { jump: true },
-                                PropertyTimeline(vec![
-                                    // Leave ground quickly
-                                    PropertyUpdate::pow(0.5, -jump_height, 0.5),
-                                    // Start falling back down slowly
-                                    PropertyUpdate::pow(1.0, 0.0, 2.0),
-                                ]),
-                            ),
-                        ],
-                    },
+                    CharacterAnimationKind::TransformSprite { timelines },
                 ));
             }
             MovementType::Falling => {

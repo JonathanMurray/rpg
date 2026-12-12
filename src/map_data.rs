@@ -723,8 +723,6 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
     test_fighter.set_shield(SMALL_SHIELD);
     test_fighter.armor_piece.set(Some(LEATHER_ARMOR));
 
-    test_fighter.stamina.lose(4);
-
     // TODO: lunge attack, not working properly? Weird targetting and resulted in a
     // stackoverflow when trying to commit it
     test_fighter.learn_ability(shield_bash());

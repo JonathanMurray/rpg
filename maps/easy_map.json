@@ -464,17 +464,19 @@
       ],
       "health": 11,
       "main_hand": null,
-      "shield": null
+      "shield": null,
+      "name": null
     },
     {
       "type_": "GhoulMelee",
       "pos": [
-        7,
+        8,
         25
       ],
       "health": 7,
       "main_hand": "BadDagger",
-      "shield": null
+      "shield": null,
+      "name": null
     },
     {
       "type_": "Alice",
@@ -495,7 +497,8 @@
       ],
       "health": 7,
       "main_hand": null,
-      "shield": null
+      "shield": null,
+      "name": null
     },
     {
       "type_": "Lootgoblin",

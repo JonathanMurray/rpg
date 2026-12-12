@@ -1976,7 +1976,7 @@ impl UserInterface {
                     .animate_character_speaking(mover_id, 0.0, duration, "Aaahh");
                 self.sound_player.play(SoundId::ThrowGrenade);
             }
-            MovementType::Dash => {
+            MovementType::Dash { .. } => {
                 self.sound_player.play(SoundId::Dash);
             }
             MovementType::Regular | MovementType::AbilityEngage => {
@@ -2011,7 +2011,7 @@ impl UserInterface {
 
         let surface = self.game_grid.pathfind_grid.surface(to);
 
-        if movement_type == MovementType::Dash {
+        if matches!(movement_type, MovementType::Dash { .. }) {
             // Dash makes an immediate jump between two positions that aren't necessarily adjacent,
             let dist = distance_between(from, to);
             // Dash should appear significantly faster than regular movement

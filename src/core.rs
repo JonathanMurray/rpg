@@ -2240,8 +2240,27 @@ impl CoreGame {
 
                         let positions = vec![actor.pos(), tl.destination];
 
+                        let mut jump = false;
+
+                        let mut seen_elevation = game.pathfind_grid.elevation(tl.line[0]);
+                        for pos in &tl.line {
+                            let elevation = game.pathfind_grid.elevation(*pos);
+                            let jumping_elevation = elevation != seen_elevation;
+
+                            let occupation = game.pathfind_grid.occupation(pos);
+                            let jumping_over_terrain =
+                                matches!(occupation, Some(Occupation::Terrain(..)));
+
+                            if jumping_elevation || jumping_over_terrain {
+                                // Animate the dash as a jump
+                                jump = true;
+                                break;
+                            }
+                            seen_elevation = elevation;
+                        }
+
                         if let Err(e) = game
-                            .perform_movement(actor_id, positions, MovementType::Dash)
+                            .perform_movement(actor_id, positions, MovementType::Dash { jump })
                             .await
                         {
                             dbg!(e);
@@ -4487,7 +4506,7 @@ pub enum MovementType {
     AbilityEngage,
     KnockedBack,
     Falling,
-    Dash,
+    Dash { jump: bool },
 }
 
 #[derive(Copy, Clone, Debug, PartialEq)]
