@@ -1626,7 +1626,7 @@ impl CoreGame {
         area_center: Option<Position>,
         receiver: &Character,
         applied_effects: &mut Vec<AppliedEffect>,
-        name: Option<&'static str>,
+        from_enhancement: bool,
     ) -> String {
         let mut reduced_to_nothing = false;
         modify_effect_by_hit_type(&mut effect, hit_type, &mut reduced_to_nothing);
@@ -1641,8 +1641,8 @@ impl CoreGame {
             }
         }
 
-        if let Some(name) = name {
-            format!("{} |<faded>({})|", log_line, name)
+        if from_enhancement {
+            format!("{} (|<enhancement>| |<faded>enhancement|)", log_line)
         } else {
             log_line
         }
@@ -2796,7 +2796,7 @@ impl CoreGame {
                     area_center,
                     target,
                     &mut applied_effects,
-                    None,
+                    false,
                 );
                 if !log_line.is_empty() {
                     detail_lines.push(log_line);
@@ -2814,18 +2814,18 @@ impl CoreGame {
             } else {
                 e.target_on_hit
             };
-            //dbg!(effects);
+            dbg!(effects);
             for effect in effects.iter().copied() {
                 //dbg!(&effect);
                 if let Some(game) = real_game {
-                    let log_line = game.do_apply_effect_according_to_hit_type_and_target(
+                    let log_line: String = game.do_apply_effect_according_to_hit_type_and_target(
                         hit_type,
                         effect,
                         Some(caster),
                         area_center,
                         target,
                         &mut applied_effects,
-                        Some(enhancement.name),
+                        true,
                     );
                     detail_lines.push(log_line);
                 } else {
@@ -2990,21 +2990,14 @@ impl CoreGame {
 
         let (roll_advantage_reasons, advantage) = prepared_roll.calc.advantage();
 
-        let (flat_amount_explanation, flat_amount) = prepared_roll.calc.flat_amount();
+        let (flat_amount_explanation, _flat_amount) = prepared_roll.calc.flat_amount();
 
         let roll = mode
             .simulated_d20_and_damage_factor()
             .unwrap_or(prepared_roll.result);
 
-        let base_evasion = defender.evasion();
-
-        let attack_modifier = attacker.attack_modifier(hand_type);
-
         let mut armor_value = defender.protection_from_armor();
         let mut damage_prevention = None;
-
-        let mut total_bonus_evasion = 0;
-        let mut evasion_str = "".to_string();
 
         let mut reaction_thorns = None;
 
@@ -3043,16 +3036,7 @@ impl CoreGame {
 
         let attacker_weapon = attacker.weapon(hand_type).unwrap();
 
-        let effective_evasion = base_evasion + total_bonus_evasion;
-
         if game.is_some() {
-            if total_bonus_evasion > 0 {
-                detail_lines.push(format!(
-                    "|<evasion>| Evasion: {} {} = |<value>{}|",
-                    base_evasion, evasion_str, effective_evasion
-                ));
-            }
-
             detail_lines.push(flat_amount_explanation);
         }
 
@@ -3066,8 +3050,6 @@ impl CoreGame {
 
             detail_lines.push(format!("Rolled: |<value>{}|", roll.d20));
         }
-
-        let roll_result = roll.d20 as i32 + flat_amount;
 
         let mut armor_penetrators = vec![];
 
@@ -3906,7 +3888,7 @@ pub enum ActorRollAttribute {
 pub struct ActionCalculation {
     actor: (ActorRollAttribute, u32),
     defender: Option<(DefenseType, i32)>,
-    components: Vec<(&'static str, ActionCalculationComponent)>,
+    components: Vec<(Cow<'static, str>, ActionCalculationComponent)>,
 }
 
 impl ActionCalculation {
@@ -3942,12 +3924,12 @@ impl ActionCalculation {
         (explanation, result)
     }
 
-    fn advantage(&self) -> (Vec<&'static str>, i32) {
+    fn advantage(&self) -> (Vec<Cow<'static, str>>, i32) {
         let mut result = 0;
-        let mut reasons: Vec<&'static str> = vec![];
+        let mut reasons: Vec<Cow<'static, str>> = vec![];
         for (label, component) in &self.components {
             if let ActionCalculationComponent::Advantage(n) = *component {
-                reasons.push(label);
+                reasons.push(label.clone());
                 result += n;
             }
         }
@@ -3988,7 +3970,6 @@ impl ActionCalculationComponent {
             ActionCalculationComponent::DamageSensitivity(s) => match s {
                 DamageSensitivity::Vulnerable(_) => Goodness::Good,
                 DamageSensitivity::Resistant(_) => Goodness::Bad,
-                DamageSensitivity::Immune(_) => Goodness::Bad,
             },
             ActionCalculationComponent::DamageMultiplierPercentage(_) => Goodness::Good,
         }
@@ -4006,7 +3987,8 @@ fn calculate_action(
     main_damage_type: Option<DamageType>,
     pathfind_grid: &PathfindGrid,
 ) -> ActionCalculation {
-    let components = RefCell::new(vec![]);
+    let components: RefCell<Vec<(Cow<'static, str>, ActionCalculationComponent)>> =
+        RefCell::new(vec![]);
     let flat_comp = |label, n| {
         components
             .borrow_mut()
@@ -4047,7 +4029,7 @@ fn calculate_action(
 
     let encumbrance_penalty = actor.get_condition_stacks(Condition::Encumbered) as i32;
     if encumbrance_penalty > 0 {
-        flat_comp("Encumbered", -encumbrance_penalty);
+        flat_comp("Encumbered".into(), -encumbrance_penalty);
     }
 
     match actor_attribute {
@@ -4059,36 +4041,36 @@ fn calculate_action(
             );
 
             if let ActionReach::YesButDisadvantage(reason) = reach {
-                adv_comp(reason, -1);
+                adv_comp(reason.into(), -1);
             }
 
             for e in attack_enhancements {
                 if e.effect.roll_advantage != 0 {
-                    adv_comp(e.name, e.effect.roll_advantage);
+                    adv_comp(e.name.into(), e.effect.roll_advantage);
                 }
                 if e.effect.roll_modifier != 0 {
-                    flat_comp(e.name, e.effect.roll_modifier);
+                    flat_comp(e.name.into(), e.effect.roll_modifier);
                 }
             }
 
             actor.attack_modifier_from_conditions(flat_comp);
 
             if actor.has_condition(&Condition::Raging) && actor.has_equipped_melee_weapon() {
-                adv_comp(Condition::Raging.name(), 1);
+                adv_comp(Condition::Raging.name().into(), 1);
             }
             if actor.has_condition(&Condition::BloodRage) {
-                dmg_mult_comp(Condition::BloodRage.name(), 25);
+                dmg_mult_comp(Condition::BloodRage.name().into(), 25);
             }
             if defender.has_condition(&Condition::Bleeding) {
                 actor.for_equip_effects(|name, equip| {
                     if equip.attack_advantage_against_bleeding_target {
-                        adv_comp(name, 1);
+                        adv_comp(name.into(), 1);
                     }
                 });
             }
 
             if actor.has_condition(&Condition::Bloodlust) {
-                crit_comp(Condition::Bloodlust.name(), 4);
+                crit_comp(Condition::Bloodlust.name().into(), 4);
             }
 
             if let Some(DefenseType::Evasion) = defense_type {
@@ -4099,7 +4081,7 @@ fn calculate_action(
                         // have higher evasion than their tooltip said. Or maybe the bow should give
                         // attacker advantage rather?
                         if effect.deflection > 0 {
-                            flat_comp(label, -(effect.deflection as i32));
+                            flat_comp(label.into(), -(effect.deflection as i32));
                         }
                     });
                 }
@@ -4109,16 +4091,16 @@ fn calculate_action(
             for enhancement in ability_enhancements {
                 if let Some(e) = enhancement.spell_effect {
                     if e.bonus_advantage > 0 {
-                        adv_comp(enhancement.name, e.bonus_advantage as i32);
+                        adv_comp(enhancement.name.into(), e.bonus_advantage as i32);
                     }
                     if e.roll_bonus > 0 {
-                        flat_comp(enhancement.name, e.roll_bonus as i32)
+                        flat_comp(enhancement.name.into(), e.roll_bonus as i32)
                     }
                 }
             }
 
             if actor.has_condition(&Condition::ArcaneBlessing) {
-                adv_comp("Arcane blessing", 1);
+                adv_comp("Arcane blessing".into(), 1);
             }
 
             actor.spell_modifier_from_conditions(flat_comp);
@@ -4127,7 +4109,8 @@ fn calculate_action(
 
     if let Some(dmg_type) = main_damage_type {
         if let Some(dmg_sensitivity) = defender.damage_sensitivity(dmg_type) {
-            sensitiv_comp(dmg_sensitivity.label(), dmg_sensitivity);
+            let label = format!("|<status>{:?}|", dmg_sensitivity.cond().status_id());
+            sensitiv_comp(label.into(), dmg_sensitivity);
         }
     }
 
@@ -4138,27 +4121,27 @@ fn calculate_action(
             let from_high_ground = pathfind_grid.elevation(actor.pos()).is_some();
             let to_high_ground = pathfind_grid.elevation(defender.pos()).is_some();
             if from_high_ground && !to_high_ground {
-                adv_comp("High-ground", 1);
+                adv_comp("High-ground".into(), 1);
             } else if to_high_ground && !from_high_ground {
-                adv_comp("High-ground", -1);
+                adv_comp("High-ground".into(), -1);
             }
 
             if actor.has_condition(&Condition::Blinded) {
-                miss_comp("Blinded", 4);
+                miss_comp("Blinded".into(), 4);
             }
 
             if defender.has_condition(&Condition::StanceWind) {
-                miss_comp(Condition::StanceWind.name(), 5);
+                miss_comp(Condition::StanceWind.name().into(), 5);
             }
 
             if is_target_flanked(actor.pos(), defender) {
-                crit_comp("Flanked", 4);
+                crit_comp("Flanked".into(), 4);
             }
         }
     }
 
     if let Some((label, n)) = custom_advantage {
-        adv_comp(label, n);
+        adv_comp(label.into(), n);
     }
 
     let actor_value = actor.base_roll_attribute(actor_attribute);
@@ -4383,7 +4366,7 @@ pub fn pushed_vector(source_pos: Position, receiver_pos: Position, amount: u32) 
     }
 }
 
-fn roll_description(advantage: i32, advantage_reasons: &[&str]) -> String {
+fn roll_description(advantage: i32, advantage_reasons: &[Cow<str>]) -> String {
     let mut description = match advantage.cmp(&0) {
         Ordering::Less => format!("Rolling {} dice with disadvantage...", advantage.abs() + 1),
         Ordering::Equal => " Rolling 1 die...".to_string(),
@@ -4475,7 +4458,7 @@ fn roll_damage_amount(damage: DamageRange, damage_factor: f32) -> (u32, String) 
 pub struct AttackPrediction {
     pub min_damage: u32,
     pub max_damage: u32,
-    pub details: Vec<(&'static str, Goodness)>,
+    pub details: Vec<(Cow<'static, str>, Goodness)>,
     pub area_targets: Vec<(CharacterId, Option<DamageInterval>)>,
     pub effective_armor_value: u32,
     pub crit_miss_chance: CritMissChance,
@@ -4491,7 +4474,7 @@ pub struct AbilityPrediction {
 pub struct TargetPrediction {
     pub damage: Option<DamageInterval>,
     pub is_buff: bool,
-    pub details: Vec<(&'static str, Goodness)>,
+    pub details: Vec<(Cow<'static, str>, Goodness)>,
     pub effective_armor_value: Option<u32>,
     pub crit_miss_chance: Option<CritMissChance>,
 }
@@ -4586,7 +4569,7 @@ pub fn predict_ability(
 
         for (target_id, result) in event.affected_targets() {
             if simulated_roll.d20 == 1 {
-                let mut details: Vec<(&'static str, Goodness)> = vec![];
+                let mut details: Vec<(Cow<'static, str>, Goodness)> = vec![];
 
                 if let Some(roll_type) = ability.roll {
                     let defender = characters.get(target_id);
@@ -4672,7 +4655,7 @@ pub fn predict_attack(
 
     let mut details = vec![];
     for (label, component) in &prepared_roll.calc.components {
-        details.push((*label, component.goodness()));
+        details.push((label.clone(), component.goodness()));
     }
 
     let mut area_targets = vec![];
@@ -5639,6 +5622,8 @@ pub enum Condition {
     ArcaneBlessing,
     SpellFinesse,
     Frosty,
+    Unstable,
+
     StanceFury,
     StanceBulwark,
     StanceAggressive,
@@ -5690,6 +5675,7 @@ impl Condition {
             ArcaneBlessing => "Arcane blessing",
             SpellFinesse => "Spell finesse",
             Frosty => "Frosty",
+            Unstable => "Unstable",
 
             PreparedBurningArrow => "Burning arrow",
 
@@ -5764,6 +5750,7 @@ impl Condition {
             ArcaneBlessing => "|<keyword>Advantage| on your next |<blue_dice>| |<stat>Spell| roll.",
             SpellFinesse => "After spending mana on a spell enhancement, regain |<value>1| |<mana>| mana.",
             Frosty =>  formatc!("|<value>-1| |<ap>| AP per turn.\nResistant: |<value>-{RESISTANT_DMG_PENALTY_PERC}%| |<fire>||<faded>fire dmg|."),
+            Unstable => formatc!("Receives |<value>+{VULNERABLE_DMG_BONUS_PERC}%| damage from the next attack."),
 
             PreparedBurningArrow => formatc!("Your next attack will deal |<value>{PREPARED_BURNING_ARROW_DMG_AMOUNT}| |<fire>||<keyword>fire damage| in an area and set the ground on fire."),
 
@@ -5824,6 +5811,7 @@ impl Condition {
             ArcaneBlessing => true,
             SpellFinesse => true,
             Frosty => false,
+            Unstable => false,
 
             ChannelingAbility => true,
 
@@ -5979,6 +5967,7 @@ impl Condition {
             BloodRage => StatusId::Rage,
             Raging => StatusId::Rage,
             Frosty => StatusId::Frost,
+            Unstable => StatusId::Unstable,
             Ferocity => StatusId::Blade,
             EmpoweredAttack => StatusId::Blade,
             Bloodlust => StatusId::Bloodlust,
@@ -9206,11 +9195,11 @@ impl Character {
         res
     }
 
-    fn spell_modifier_from_conditions(&self, mut f: impl FnMut(&'static str, i32)) -> u32 {
+    fn spell_modifier_from_conditions(&self, mut f: impl FnMut(Cow<'static, str>, i32)) -> u32 {
         let mut res = 0;
         for (condition, state) in &self.conditions.borrow().map {
             if let Some(modifier) = condition.spell_modifier(state) {
-                f(condition.name(), modifier as i32);
+                f(condition.name().into(), modifier as i32);
                 res += modifier;
             }
         }
@@ -9270,12 +9259,12 @@ impl Character {
     pub fn defense_from_conditions_f(
         &self,
         defense_type: DefenseType,
-        mut f: impl FnMut(&'static str, i32),
+        mut f: impl FnMut(Cow<'static, str>, i32),
     ) -> i32 {
         let mut res: i32 = 0;
         for (cond, state) in &self.conditions.borrow().map {
             if let Some(modifier) = cond.defense_modifier(defense_type, state) {
-                f(cond.name(), modifier);
+                f(cond.name().into(), modifier);
                 res += modifier;
             }
         }
@@ -9363,11 +9352,11 @@ impl Character {
         res
     }
 
-    fn attack_modifier_from_conditions(&self, mut f: impl FnMut(&'static str, i32)) -> i32 {
+    fn attack_modifier_from_conditions(&self, mut f: impl FnMut(Cow<'static, str>, i32)) -> i32 {
         let mut res = 0;
         for (cond, _state) in &self.conditions.borrow().map {
             if let Some(modifier) = cond.attack_modifier() {
-                f(cond.name(), modifier);
+                f(cond.name().into(), modifier);
                 res += modifier;
             }
         }
@@ -9410,15 +9399,15 @@ impl Character {
             DamageType::Regular => {}
             DamageType::Fire => {
                 if self.has_condition(&Condition::Wet) {
-                    return Some(DamageSensitivity::Resistant("Wet"));
+                    return Some(DamageSensitivity::Resistant(Condition::Wet));
                 }
                 if self.has_condition(&Condition::Frosty) {
-                    return Some(DamageSensitivity::Resistant("Frosty"));
+                    return Some(DamageSensitivity::Resistant(Condition::Frosty));
                 }
             }
             DamageType::Lightning => {
                 if self.has_condition(&Condition::Wet) {
-                    return Some(DamageSensitivity::Vulnerable("Wet"));
+                    return Some(DamageSensitivity::Vulnerable(Condition::Wet));
                 }
             }
         }
@@ -9549,6 +9538,14 @@ impl Cost {
         }
     }
 
+    pub const fn of_mana(mana: u32) -> Self {
+        Self {
+            ap: 0,
+            stamina: 0,
+            mana,
+        }
+    }
+
     pub const fn default() -> Self {
         Cost {
             ap: 0,
@@ -9566,17 +9563,15 @@ impl Cost {
 
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum DamageSensitivity {
-    Vulnerable(&'static str),
-    Resistant(&'static str),
-    Immune(&'static str),
+    Vulnerable(Condition),
+    Resistant(Condition),
 }
 
 impl DamageSensitivity {
-    fn label(&self) -> &'static str {
+    fn cond(&self) -> Condition {
         match self {
-            DamageSensitivity::Vulnerable(label) => label,
-            DamageSensitivity::Resistant(label) => label,
-            DamageSensitivity::Immune(label) => label,
+            DamageSensitivity::Vulnerable(cond) => *cond,
+            DamageSensitivity::Resistant(cond) => *cond,
         }
     }
 }
@@ -9675,21 +9670,31 @@ impl<'a> DamageCalculator<'a> {
 
         if let Some(sensitivity) = receiver.damage_sensitivity(damage_type) {
             match sensitivity {
-                DamageSensitivity::Vulnerable(label) => {
-                    push(format!(" +{VULNERABLE_DMG_BONUS_PERC}% |<faded>({label})|").into());
+                DamageSensitivity::Vulnerable(cond) => {
+                    push(
+                        format!(
+                            " +{}% (|<status>{:?}|)",
+                            VULNERABLE_DMG_BONUS_PERC,
+                            cond.status_id()
+                        )
+                        .into(),
+                    );
                     multiplicative_amount +=
                         (dmg_calculation as f32 * VULNERABLE_DMG_BONUS_PERC as f32 * 0.01).ceil()
                             as i32;
                 }
-                DamageSensitivity::Resistant(label) => {
-                    push(format!(" -{RESISTANT_DMG_PENALTY_PERC}% |<faded>({label})|").into());
+                DamageSensitivity::Resistant(cond) => {
+                    push(
+                        format!(
+                            " -{}% (|<status>{:?}|)",
+                            RESISTANT_DMG_PENALTY_PERC,
+                            cond.status_id()
+                        )
+                        .into(),
+                    );
                     multiplicative_amount -=
                         (dmg_calculation as f32 * RESISTANT_DMG_PENALTY_PERC as f32 * 0.01).ceil()
                             as i32;
-                }
-                DamageSensitivity::Immune(label) => {
-                    push(format!(" -100% |<faded>({label})|").into());
-                    return 0;
                 }
             }
         }
@@ -9698,6 +9703,31 @@ impl<'a> DamageCalculator<'a> {
             if giver.has_condition(&Condition::BloodRage) {
                 push(" +25% |<faded>(Blood rage)|".into());
                 multiplicative_amount += (dmg_calculation as f32 * 0.25).ceil() as i32;
+            }
+        }
+
+        if matches!(damage_source, DamageSource::Attack { .. }) {
+            if receiver.has_condition(&Condition::Unstable) {
+                push(
+                    format!(
+                        " +{}% (|<status>{:?}|)",
+                        VULNERABLE_DMG_BONUS_PERC,
+                        Condition::Unstable.status_id()
+                    )
+                    .into(),
+                );
+                multiplicative_amount +=
+                    (dmg_calculation as f32 * VULNERABLE_DMG_BONUS_PERC as f32 * 0.01).ceil()
+                        as i32;
+
+                if real_game.is_some() {
+                    receiver.defer_effect(
+                        "Increased attack damage",
+                        ApplyEffect::LoseCondition {
+                            condition: Condition::Unstable,
+                        },
+                    );
+                }
             }
         }
 

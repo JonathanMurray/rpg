@@ -261,6 +261,7 @@ pub enum StatusId {
     Slowed,
     Hastened,
     Agony,
+    Unstable,
     Arrow,
     Hourglass,
     Cogwheel,
@@ -351,6 +352,7 @@ pub enum IconId {
     Bloodlust,
     LightningBolt,
     Execute,
+    Unstable,
 
     DraugClaw,
     DraugHaunt,
@@ -1563,6 +1565,7 @@ fn icon_cell(icon: IconId) -> (i32, i32) {
         IconId::Block => (8, 7),
         IconId::Brace => (5, 2),
         IconId::LightningBolt => (6, 2),
+        IconId::Unstable => (8, 5),
         IconId::DraugClaw => (7, 2),
         IconId::DraugHaunt => (8, 2),
         IconId::SpiderBite => (10, 2),
@@ -1789,6 +1792,7 @@ pub fn draw_status_icon(status: StatusId, x: f32, y: f32, dest_size: Option<(f32
         StatusId::Agony => (1, 5),
         StatusId::Hourglass => (2, 5),
         StatusId::Cogwheel => (3, 5),
+        StatusId::Unstable => (5, 5),
     };
     let icon_w = 10.0;
     let dest_size = dest_size

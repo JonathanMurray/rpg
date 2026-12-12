@@ -2917,7 +2917,7 @@ pub const FIRE_BOLT: Ability = Ability {
     name: "Fire bolt",
     description: formatc!(
         "Shoot a projectile that deals |<value>{FIRE_BOLT_TARGET_DMG}| |<fire>|<keyword>fire damage| \
-    to the first target hit, and |<value>4| |<fire>|<keyword>fire damage| in a small area."
+    to one target, and |<value>4| |<fire>|<keyword>fire damage| in a small area."
     ),
     icon: IconId::Fireball,
     cost: Cost {
@@ -3095,6 +3095,18 @@ pub const LIGHTNING_BOLT_REACH: AbilityEnhancement = AbilityEnhancement {
     ..AbilityEnhancement::default()
 };
 
+pub const LIGHTNING_BOLT_UNSTABLE: AbilityEnhancement = AbilityEnhancement {
+    name: "Unstable",
+    description: formatc!("Inflict |<condition>{:?}|.", Condition::Unstable),
+    icon: IconId::Unstable,
+    cost: Cost::of_mana(1),
+    spell_effect: Some(SpellEnhancementEffect {
+        area_on_hit: &[apply_condition(Condition::Unstable)],
+        ..SpellEnhancementEffect::default()
+    }),
+    ..AbilityEnhancement::default()
+};
+
 const LIGHTNING_BOLT_DMG: DamageRange = DamageRange::new(5, 9);
 pub const LIGHTNING_BOLT: Ability = Ability {
     id: AbilityId::LightningBolt,
@@ -3119,7 +3131,7 @@ pub const LIGHTNING_BOLT: Ability = Ability {
             create_surface: None,
         },
     },
-    possible_enhancements: &[&LIGHTNING_BOLT_REACH],
+    possible_enhancements: &[&LIGHTNING_BOLT_REACH, &LIGHTNING_BOLT_UNSTABLE],
     audio_visuals: AudioVisuals {
         animation_color: YELLOW,
         animation: AbilityAnimation::CastSpell(SpellTravelAnimation::Beam(BeamFxId::Lightning)),

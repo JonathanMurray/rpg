@@ -20,9 +20,9 @@ use rpg::core::{
 use rpg::data::{
     quick_attack, ARCANE_BOW, ARCANE_POTION, BATTLEMAGE_SIGIL, CHANGE_STANCE, CRIPPLING_SHOT,
     DRAUG_NECKLACE, EXPLODING_ARROW_CONSUMABLE, HUNGERING_BLADE, INSPIRE_BLOODLUST, LEATHER_ARMOR,
-    LIGHTNING_BOLT, LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS, NATURES_BLESSING,
-    NATURES_BLESSING_ENERGIZE, NECROTIC_BAND, PIERCING_SHOT, STAFF_OF_PRESERVATION, SWEEP_ATTACK,
-    SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
+    LIGHTNING_BOLT, LIGHTNING_BOLT_UNSTABLE, LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS,
+    NATURES_BLESSING, NATURES_BLESSING_ENERGIZE, NECROTIC_BAND, PIERCING_SHOT,
+    STAFF_OF_PRESERVATION, SWEEP_ATTACK, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
 };
 use rpg::drawing::{draw_loading_text, draw_loading_text_progress};
 use rpg::game_over_scene::run_game_over_scene;
@@ -257,9 +257,10 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                         PlayerId::Clara,
                         CharacterGrowth::of(
                             vec![ButtonAction::AbilityEnhancement(&MASSIVE_RADIUS)],
-                            vec![EquipmentEntry::Consumable(ConsumableStack::single(
-                                &ARCANE_POTION,
-                            ))],
+                            vec![
+                                EquipmentEntry::Consumable(ConsumableStack::single(&MANA_POTION)),
+                                EquipmentEntry::Consumable(ConsumableStack::single(&ARCANE_POTION)),
+                            ],
                         ),
                     ),
                 ],
@@ -274,12 +275,8 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                     (
                         PlayerId::Clara,
                         CharacterGrowth::of(
-                            vec![],
-                            vec![
-                                EquipmentEntry::Consumable(ConsumableStack::single(&MANA_POTION)),
-                                EquipmentEntry::Trinket(BATTLEMAGE_SIGIL),
-                                EquipmentEntry::Weapon(STAFF_OF_PRESERVATION),
-                            ],
+                            vec![ButtonAction::AbilityEnhancement(&LIGHTNING_BOLT_UNSTABLE)],
+                            vec![EquipmentEntry::Weapon(STAFF_OF_PRESERVATION)],
                         ),
                     ),
                     (

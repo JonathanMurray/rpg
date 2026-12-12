@@ -8237,7 +8237,7 @@ fn has_non_empty_movement_path(ui_state: &UiState) -> bool {
 pub fn draw_prediction(
     mid_pos: (f32, f32),
     headers: &[String],
-    details: &[(&'static str, Goodness)],
+    details: &[(Cow<'static, str>, Goodness)],
 ) {
     let header_font = BIG_FONT.get().unwrap();
     let details_font = BIG_FONT.get().unwrap();
