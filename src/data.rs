@@ -21,7 +21,7 @@ use crate::{
         ActorRollAttribute, ApplyCondition, ApplyEffect, AreaEffect, AreaShape, ArmorPiece, Arrow,
         AttackAttribute, AttackEnhancement, AttackEnhancementEffect, AttackEnhancementOnHitEffect,
         AttackHitEffect, AudioVisuals, CircleEffect, Circumstance, Condition, Consumable, Cost,
-        DamageRange, DamageSource, DamageType, DefenseType, EnvironmentEffect, EquipEffect,
+        DamageRange, DamageSource, DamageType, DashMoveThroughOthers, DefenseType, EquipEffect,
         EquipmentRequirement, FlipbookWithDuration, Fraction, HandType, OnAttackedReaction,
         OnAttackedReactionEffect, OnAttackedReactionId, OnAttackedReactionTarget, OnHitReaction,
         OnHitReactionEffect, Range, RollInstruction, Shield, SpellEnhancementEffect,
@@ -2752,16 +2752,27 @@ pub const DASH: Ability = Ability {
     ..Ability::default()
 };
 
+const DASH_COLLISION_DMG: u32 = 3;
+
 pub const DASH_RAM: AbilityEnhancement = AbilityEnhancement {
     name: "Ram",
-    description: "Dash can pass through enemies",
+    description: formatc!(
+        "Pass through other characters. Enemies standing in your path \
+        take |<value>{DASH_COLLISION_DMG}| damage and become |<condition>{cond:?}|.",
+        cond = Condition::Dazed
+    ),
     icon: IconId::LungeAttack,
-    cost: Cost {
-        ap: 0,
-        stamina: 1,
-        mana: 0,
-    },
-    improved_dash: true,
+    cost: Cost::of_stamina(1),
+    improved_dash: Some(DashMoveThroughOthers {
+        apply_on_collision: &[
+            ApplyEffect::LoseHealth(
+                DASH_COLLISION_DMG,
+                DamageSource::Unknown,
+                DamageType::Regular,
+            ),
+            apply_condition_rounds(Condition::Dazed, 1),
+        ],
+    }),
     ..AbilityEnhancement::default()
 };
 

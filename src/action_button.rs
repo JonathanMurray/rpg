@@ -378,9 +378,11 @@ fn ability_enhancement_tooltip(enhancement: &AbilityEnhancement) -> Tooltip {
 
     t.technical_description.push(ENHANCEMENT_LINE.into());
 
-    if enhancement.improved_dash {
-        t.technical_description
-            .push("Can pass through other characters".into());
+    if let Some(dash) = enhancement.improved_dash {
+        t.technical_description.push("Pass through others".into());
+        for e in dash.apply_on_collision {
+            describe_apply_effect(*e, &mut t);
+        }
     }
 
     if let Some(effect) = enhancement.spell_effect {

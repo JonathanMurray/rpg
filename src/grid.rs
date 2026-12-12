@@ -3906,7 +3906,7 @@ impl GameGrid {
                     }
 
                     for e in selected_enhancements {
-                        if e.improved_dash {
+                        if e.improved_dash.is_some() {
                             movement_stops_at_character = false;
                         }
                     }

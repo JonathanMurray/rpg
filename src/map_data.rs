@@ -676,6 +676,7 @@ pub fn make_starting_party() -> (Rc<Party>, Vec<Character>) {
     bob.set_shield(SMALL_SHIELD);
     bob.armor_piece.set(Some(SHIRT));
     bob.learn_ability(&DASH);
+    bob.learn_ability_enhancement(&DASH_RAM);
     bob.learn_ability(shield_bash());
     bob.learn_ability_enhancement(&SHIELD_BASH_KNOCKBACK);
     //bob.learn_ability_enhancement(&DASH_MOMENTUM);
@@ -764,6 +765,13 @@ pub fn make_test_archer(party: &Rc<Party>) -> Character {
     test_archer.learn_ability_enhancement(&INSPIRE_BLOODLUST);
     test_archer.learn_ability(&DASH);
     test_archer.learn_passive(PassiveSkill::Reaper);
+
+    test_archer.try_gain_equipment(EquipmentEntry::Consumable(ConsumableStack::single(
+        &EXPLODING_ARROW_CONSUMABLE,
+    )));
+    test_archer.try_gain_equipment(EquipmentEntry::Consumable(ConsumableStack::single(
+        &FIRE_ARROW_CONSUMABLE,
+    )));
 
     test_archer
 }

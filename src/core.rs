@@ -1988,7 +1988,7 @@ impl CoreGame {
 
                         if let Some(env_effect) = environment_effect {
                             game.perform_environment_effect(
-                                *env_effect,
+                                env_effect.clone(),
                                 target.pos(),
                                 &mut extra_logs,
                             )
@@ -2025,8 +2025,8 @@ impl CoreGame {
                             ability.roll.as_ref(),
                             enhancements,
                             actor,
-                            target.pos(),
-                            ShapedEffect::from_circle_effect(c.clone()),
+                            AcquisitionArea::Circle(ConcreteCircle::new(target.pos(), c.radius)),
+                            c.area_effect.clone(),
                             &mut extra_logs,
                             mode,
                         )
@@ -2102,8 +2102,8 @@ impl CoreGame {
                             ability.roll.as_ref(),
                             enhancements,
                             actor,
-                            target_pos,
-                            ShapedEffect::from_circle_effect(c.clone()),
+                            AcquisitionArea::Circle(ConcreteCircle::new(target_pos, c.radius)),
+                            c.area_effect.clone(),
                             &mut extra_logs,
                             mode,
                         )
@@ -2143,13 +2143,8 @@ impl CoreGame {
                         ability.roll.as_ref(),
                         enhancements,
                         actor,
-                        target_pos,
-                        // TODO: Pass the list of line cells instead, so that we don't need to rerun line_visitor
-                        // and recompute the cells (which introduces the risk of ending up with a different result somehow)
-                        ShapedEffect {
-                            shape: AreaShape::Line,
-                            area_effect: area_effect.clone(),
-                        },
+                        AcquisitionArea::TargetLine(tl.clone()),
+                        area_effect.clone(),
                         &mut extra_logs,
                         mode,
                     )
@@ -2194,8 +2189,11 @@ impl CoreGame {
                         ability.roll.as_ref(),
                         enhancements,
                         actor,
-                        target_pos,
-                        ShapedEffect::from_circle_effect(circle_effect.clone()),
+                        AcquisitionArea::Circle(ConcreteCircle::new(
+                            target_pos,
+                            circle_effect.radius,
+                        )),
+                        circle_effect.area_effect.clone(),
                         &mut extra_logs,
                         mode,
                     )
@@ -2205,9 +2203,12 @@ impl CoreGame {
                 }
 
                 AbilityTarget::Movement { .. } => {
+                    let tl = selected_target.unwrap_target_line();
+
+                    let improved_dash = enhancements.iter().filter_map(|e| e.improved_dash).next();
+
                     if let Some(game) = real_game {
                         //dbg!(selected_target);
-                        let tl = selected_target.unwrap_target_line();
 
                         let positions = vec![actor.pos(), tl.destination];
 
@@ -2217,8 +2218,42 @@ impl CoreGame {
                         {
                             dbg!(e);
                         }
-                    } else {
-                        //println!("simulating ability with positional target");
+                    }
+
+                    if let Some(dash) = improved_dash {
+                        if !dash.apply_on_collision.is_empty() {
+                            let acquired_targets = Self::acquire_targets(
+                                mode,
+                                actor,
+                                &AcquisitionArea::TargetLine(tl.clone()),
+                                TargetAcquisition::Enemies,
+                            );
+
+                            dbg!(&acquired_targets);
+
+                            let outcomes = Self::perform_ability_area_effect(
+                                EffectSource::Ability(ability.id),
+                                "Dash collision",
+                                None,
+                                &[],
+                                actor,
+                                AcquisitionArea::TargetLine(tl.clone()),
+                                AreaEffect {
+                                    acquisition: TargetAcquisition::Enemies,
+                                    target_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
+                                        defense_type: None,
+                                        damage: None,
+                                        on_hit: dash.apply_on_collision,
+                                    }),
+                                    create_surface: None,
+                                },
+                                &mut extra_logs,
+                                mode,
+                            )
+                            .await;
+
+                            area_outcome = Some(outcomes);
+                        }
                     }
                 }
 
@@ -2266,8 +2301,11 @@ impl CoreGame {
                             ability.roll.as_ref(),
                             enhancements,
                             actor,
-                            actor.position.get(),
-                            ShapedEffect::from_circle_effect(circle_effect.clone()),
+                            AcquisitionArea::Circle(ConcreteCircle::new(
+                                actor.pos(),
+                                circle_effect.radius,
+                            )),
+                            circle_effect.area_effect.clone(),
                             &mut extra_logs,
                             mode,
                         )
@@ -2278,7 +2316,7 @@ impl CoreGame {
                     if let Some(env_effect) = environment_effect {
                         if let Some(game) = real_game {
                             game.perform_environment_effect(
-                                *env_effect,
+                                env_effect.clone(),
                                 actor.pos(),
                                 &mut extra_logs,
                             )
@@ -2365,8 +2403,8 @@ impl CoreGame {
                     self.handle_characters_standing_on_surface().await;
                 }
             }
-            EnvironmentEffect::CreateSurface(new_surface, shape) => {
-                let radius: f32 = match shape {
+            EnvironmentEffect::CreateSurface(new_surface, area) => {
+                let radius: f32 = match area {
                     AreaShape::Circle(range) => range,
                     AreaShape::Line => todo!(),
                 }
@@ -2421,22 +2459,31 @@ impl CoreGame {
         roll_instruction: Option<&RollInstruction>,
         enhancements: &[&AbilityEnhancement],
         caster: &Rc<Character>,
-        area_pos: Position,
-        mut shaped_effect: ShapedEffect,
+        //area_pos: Position,
+        //mut shaped_effect: ShapedEffect,
+        mut acquisition_area: AcquisitionArea,
+        area_effect: AreaEffect,
         detail_lines: &mut Vec<String>,
         mode: ActionPerformanceMode<'_>,
     ) -> AbilityAreaOutcome {
-        if let AreaShape::Circle(radius) = &mut shaped_effect.shape {
-            *radius = Self::modified_radius(*radius, enhancements);
+        let mut concrete_circle = None;
+
+        if let AcquisitionArea::Circle(circle) = &mut acquisition_area {
+            circle.radius = Self::modified_radius(circle.radius, enhancements);
+            concrete_circle = Some(*circle);
         }
 
-        let shape = shaped_effect.shape;
-        let effect = &shaped_effect.area_effect.target_effect;
-        let acquisition = shaped_effect.area_effect.acquisition;
+        let effect = &area_effect.target_effect;
+        let acquisition = area_effect.acquisition;
 
         let mut target_outcomes = vec![];
 
-        let targets = Self::acquire_targets(mode, caster, area_pos, shape, acquisition);
+        let targets = Self::acquire_targets(mode, caster, &acquisition_area, acquisition);
+
+        let area_pos = match &acquisition_area {
+            AcquisitionArea::TargetLine(tl) => tl.destination,
+            AcquisitionArea::Circle(c) => c.center,
+        };
 
         for (i, target_id) in targets.iter().enumerate() {
             let mut target_detail_lines = vec![];
@@ -2498,7 +2545,7 @@ impl CoreGame {
                 if let Some(spell_enhancement_effect) = enhancement.spell_effect {
                     if let Some(surface) = spell_enhancement_effect.area_create_surface {
                         game.perform_environment_effect(
-                            EnvironmentEffect::CreateSurface(surface, shape),
+                            EnvironmentEffect::CreateSurface(surface, acquisition_area.shape()),
                             area_pos,
                             detail_lines,
                         )
@@ -2508,10 +2555,10 @@ impl CoreGame {
             }
         }
 
-        if let Some(surface) = shaped_effect.area_effect.create_surface {
+        if let Some(surface) = area_effect.create_surface {
             if let Some(game) = mode.real_game() {
                 game.perform_environment_effect(
-                    EnvironmentEffect::CreateSurface(surface, shaped_effect.shape),
+                    EnvironmentEffect::CreateSurface(surface, acquisition_area.shape()),
                     area_pos,
                     detail_lines,
                 )
@@ -2519,17 +2566,9 @@ impl CoreGame {
             }
         }
 
-        let circle = match shaped_effect.shape {
-            AreaShape::Circle(radius) => Some(ConcreteCircle {
-                center: area_pos,
-                radius,
-            }),
-            AreaShape::Line => None,
-        };
-
         AbilityAreaOutcome {
             targets: target_outcomes,
-            circle,
+            circle: concrete_circle,
         }
     }
 
@@ -2860,20 +2899,19 @@ impl CoreGame {
     fn acquire_targets(
         mode: ActionPerformanceMode<'_>,
         actor: &Character,
-        area_pos: Position,
-        shape: AreaShape,
+        area: &AcquisitionArea,
         acquisition: TargetAcquisition,
     ) -> Vec<CharacterId> {
         let grid = mode.pathfind_grid();
         let characters = mode.characters();
         let mut targets = vec![];
-        match shape {
-            AreaShape::Circle(radius) => {
+        match area {
+            AcquisitionArea::Circle(circle) => {
                 for other_char in characters.iter() {
                     if is_valid_area_target(actor, other_char, acquisition)
                         && target_char_within_range_squared(
-                            (f32::from(radius)).powf(2.0),
-                            area_pos,
+                            (f32::from(circle.radius)).powf(2.0),
+                            circle.center,
                             other_char.pos(),
                         )
                     {
@@ -2881,10 +2919,9 @@ impl CoreGame {
                     }
                 }
             }
-            AreaShape::Line => {
+            AcquisitionArea::TargetLine(tl) => {
                 // Order the targets from closest to actor to furthest away
-                //dbg!(actor.pos(), area_pos);
-                line_visitor(actor.pos(), area_pos, |x, y| {
+                for (x, y) in tl.line.iter().copied() {
                     if let Some(Occupation::Character(ch_id)) = grid.occupation(&(x, y)) {
                         let other_char = characters.get(ch_id);
                         //dbg!(&other_char.name, (x, y));
@@ -2895,8 +2932,7 @@ impl CoreGame {
                             targets.push(ch_id);
                         }
                     }
-                    false
-                });
+                }
             }
         }
         targets
@@ -3477,8 +3513,11 @@ impl CoreGame {
                     )),
                     &[],
                     attacker,
-                    defender.pos(),
-                    ShapedEffect::from_circle_effect(circle_effect.clone()),
+                    AcquisitionArea::Circle(ConcreteCircle::new(
+                        defender.pos(),
+                        circle_effect.radius,
+                    )),
+                    circle_effect.area_effect.clone(),
                     &mut detail_lines,
                     mode,
                 ))
@@ -3511,8 +3550,8 @@ impl CoreGame {
                 )),
                 &[],
                 attacker,
-                defender.pos(),
-                ShapedEffect::from_circle_effect(circle_effect.clone()),
+                AcquisitionArea::Circle(ConcreteCircle::new(defender.pos(), circle_effect.radius)),
+                circle_effect.area_effect,
                 &mut detail_lines,
                 mode,
             ))
@@ -4993,10 +5032,16 @@ pub struct AbilityAreaOutcome {
     pub circle: Option<ConcreteCircle>,
 }
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq, Hash)]
 pub struct ConcreteCircle {
     pub center: Position,
     pub radius: Range,
+}
+
+impl ConcreteCircle {
+    pub fn new(center: Position, radius: Range) -> Self {
+        Self { center, radius }
+    }
 }
 
 impl AbilityResolvedEvent {
@@ -5143,7 +5188,7 @@ pub enum AbilityTargetOutcome {
 }
 
 #[derive(Debug, Clone)]
-struct HitTarget {
+pub struct HitTarget {
     applied_effects: Vec<AppliedEffect>,
     hit_type: HitType,
     crit_miss_chance: Option<CritMissChance>,
@@ -5480,6 +5525,7 @@ impl AppliedEffect {
 pub enum ApplyEffect {
     LoseActionPoints(u32),
     GainActionPoints(u32),
+    // TODO: Add DealAbilityDamage
     LoseHealth(u32, DamageSource, DamageType),
     GainHealth(u32),
     GainStamina(u32),
@@ -6886,7 +6932,7 @@ pub enum AbilityTarget {
     },
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Hash)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub enum EnvironmentEffect {
     ConvertSurface(Surface, Surface),
     CreateSurface(Surface, AreaShape),
@@ -6956,6 +7002,21 @@ impl AreaEffect {
 pub enum AreaShape {
     Circle(Range),
     Line,
+}
+
+#[derive(Debug, Clone, PartialEq, Hash)]
+pub enum AcquisitionArea {
+    TargetLine(TargetLine),
+    Circle(ConcreteCircle),
+}
+
+impl AcquisitionArea {
+    fn shape(&self) -> AreaShape {
+        match self {
+            AcquisitionArea::TargetLine(..) => AreaShape::Line,
+            AcquisitionArea::Circle(concrete_circle) => AreaShape::Circle(concrete_circle.radius),
+        }
+    }
 }
 
 #[derive(Debug, Copy, Clone, PartialEq)]
@@ -7125,6 +7186,11 @@ impl AttackEnhancement {
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Hash)]
+pub struct DashMoveThroughOthers {
+    pub apply_on_collision: &'static [ApplyEffect],
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Hash)]
 pub struct AbilityEnhancement {
     pub name: &'static str,
     pub description: &'static str,
@@ -7137,7 +7203,7 @@ pub struct AbilityEnhancement {
     pub apply_on_self: &'static [ApplyEffect],
     pub apply_on_self_per_area_target_hit: &'static [ApplyEffect],
 
-    pub improved_dash: bool,
+    pub improved_dash: Option<DashMoveThroughOthers>,
 }
 
 impl AbilityEnhancement {
@@ -7160,7 +7226,7 @@ impl AbilityEnhancement {
             attack_effect: None,
             apply_on_self: &[],
             apply_on_self_per_area_target_hit: &[],
-            improved_dash: false,
+            improved_dash: None,
         }
     }
 }
@@ -9542,6 +9608,14 @@ impl Cost {
             ap: 0,
             stamina: 0,
             mana,
+        }
+    }
+
+    pub const fn of_stamina(stamina: u32) -> Self {
+        Self {
+            ap: 0,
+            stamina,
+            mana: 0,
         }
     }
 
