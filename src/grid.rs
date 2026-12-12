@@ -5620,12 +5620,12 @@ impl GameGrid {
                 if let Some(ApplyEffect::Pushed(amount)) = e.on_target {
                     ability_knockback = Some(Knockback::with_no_pos(amount));
                 }
-                if let Some(AttackEnhancementOnHitEffect::Target(
-                    _def,
-                    ApplyEffect::Pushed(amount),
-                )) = e.on_damage_effect
-                {
-                    ability_knockback = Some(Knockback::with_no_pos(amount));
+                if let Some(AttackEnhancementOnHitEffect::SpellTarget(e)) = e.on_damage_effect {
+                    for e in e.on_hit {
+                        if let ApplyEffect::Pushed(amount) = e {
+                            ability_knockback = Some(Knockback::with_no_pos(*amount));
+                        }
+                    }
                 }
             }
         }

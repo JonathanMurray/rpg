@@ -2485,11 +2485,11 @@ impl CoreGame {
                         target_outcomes.push(DecoratedTargetOutcome::new(
                             caster.id(),
                             vec!["todo: describe 'apply on self per area target hit'?".to_string()],
-                            Box::new(AbilityTargetOutcome::HitTarget {
+                            Box::new(AbilityTargetOutcome::HitTarget(HitTarget {
                                 applied_effects,
                                 hit_type: HitType::Regular,
                                 crit_miss_chance: None,
-                            }),
+                            })),
                         ));
                     }
                 }
@@ -2558,7 +2558,7 @@ impl CoreGame {
     ) -> Box<AbilityTargetOutcome> {
         let outcome = match target_effect {
             AbilityTargetEffect::Spell(spell_target_effect) => {
-                Self::perform_spell_target_effect(
+                let hit_target = Self::perform_spell_target_effect(
                     caster,
                     effect_source,
                     label,
@@ -2570,7 +2570,8 @@ impl CoreGame {
                     area_center,
                     mode,
                 )
-                .await
+                .await;
+                AbilityTargetOutcome::HitTarget(hit_target)
             }
             AbilityTargetEffect::PerformAttack(ability_attack_effect) => {
                 let attack_enhancements: Vec<NamedAttackEffect> = enhancements
@@ -2595,7 +2596,7 @@ impl CoreGame {
                 );
 
                 // Ability attack
-                let mut event = Self::perform_attack(
+                let mut attacked = Self::perform_attack(
                     caster,
                     HandType::MainHand,
                     &attack_enhancements,
@@ -2608,9 +2609,9 @@ impl CoreGame {
                 )
                 .await;
 
-                detail_lines.extend(event.detail_lines.drain(..));
+                detail_lines.extend(attacked.detail_lines.drain(..));
 
-                AbilityTargetOutcome::AttackedEnemy(event)
+                AbilityTargetOutcome::AttackedEnemy(attacked)
             }
         };
 
@@ -2628,7 +2629,7 @@ impl CoreGame {
         detail_lines: &mut Vec<String>,
         area_center: Option<Position>,
         mode: ActionPerformanceMode<'_>,
-    ) -> AbilityTargetOutcome {
+    ) -> HitTarget {
         let real_game = mode.real_game();
 
         let mut roll_result = None;
@@ -2805,13 +2806,6 @@ impl CoreGame {
             }
         }
 
-        if let Some(game) = real_game {
-            if let Some(e) = spell_target_effect.environment_effect {
-                game.perform_environment_effect(e, target.pos(), detail_lines)
-                    .await;
-            }
-        }
-
         for enhancement in enhancements {
             //dbg!(enhancement);
             let e = enhancement.spell_effect.unwrap();
@@ -2855,7 +2849,7 @@ impl CoreGame {
             }
         }
 
-        AbilityTargetOutcome::HitTarget {
+        HitTarget {
             hit_type,
             applied_effects,
             crit_miss_chance,
@@ -3074,7 +3068,6 @@ impl CoreGame {
         }
 
         let roll_result = roll.d20 as i32 + flat_amount;
-        //let final_result = roll_result - effective_evasion as i32;
 
         let mut armor_penetrators = vec![];
 
@@ -3357,45 +3350,38 @@ impl CoreGame {
 
                         for e in enhancements {
                             if let Some(effect) = e.effect.on_damage_effect {
-                                let log_line = match effect {
+                                match effect {
                                     AttackEnhancementOnHitEffect::RegainActionPoint => {
                                         attacker.action_points.gain(1);
-                                        format!("|{}| regained 1 AP", attacker.name_tag())
+                                        detail_lines.push(format!(
+                                            "|{}| regained 1 AP |<faded>({})|",
+                                            attacker.name_tag(),
+                                            e.name
+                                        ));
                                     }
-                                    AttackEnhancementOnHitEffect::Target(
-                                        defense_type,
-                                        apply_effect,
+                                    AttackEnhancementOnHitEffect::SpellTarget(
+                                        spell_target_effect,
                                     ) => {
-                                        let mut resist = false;
-                                        if let Some(defense_type) = defense_type {
-                                            let defense = defender.defense(defense_type);
-                                            detail_lines.push(format!(
-                                                "{} = |<value>{}|",
-                                                defense_type.text_with_icon(),
-                                                defense
-                                            ));
-                                            if roll_result < defense as i32 {
-                                                resist = true;
-                                            }
-                                        }
-                                        if resist {
-                                            "Resist".to_string()
-                                        } else {
-                                            let (applied, log_line) = game.do_apply_effect(
-                                                apply_effect,
-                                                Some(attacker),
-                                                None,
-                                                defender,
-                                            );
-                                            if let Some(apply_effect) = applied {
-                                                applied_to_target.push(apply_effect);
-                                            }
-                                            log_line
+                                        detail_lines.push("".to_string());
+                                        detail_lines.push(format!("|<keyword>{}:|", e.name));
+                                        let hit_target = Self::perform_spell_target_effect(
+                                            attacker,
+                                            EffectSource::Unknown,
+                                            "todo",
+                                            Some(&RollInstruction::attack_ability()),
+                                            &[],
+                                            &spell_target_effect,
+                                            defender,
+                                            &mut detail_lines,
+                                            None,
+                                            ActionPerformanceMode::Real(game),
+                                        )
+                                        .await;
+                                        for applied in hit_target.applied_effects {
+                                            applied_to_target.push(applied);
                                         }
                                     }
                                 };
-
-                                detail_lines.push(format!("{} |<faded>({})|", log_line, e.name))
                             }
 
                             if let Some((x, condition)) = e.effect.inflict_x_condition_per_damage {
@@ -3530,13 +3516,13 @@ impl CoreGame {
             }
         }
 
-        for (condition, circle_effect) in attacker.attack_circle_effects() {
+        for (condition_source, circle_effect) in attacker.attack_circle_effects_from_conditions() {
             //dbg!(&condition, &circle_effect);
             // Need box pin to avoid
             // error[E0733]: recursion in an async fn requires boxing
             let area_target_outcomes = Box::pin(Self::perform_ability_area_effect(
-                EffectSource::Condition,
-                condition.name(),
+                EffectSource::Unknown,
+                condition_source.name(),
                 Some(&&RollInstruction::RollWithAttribute(
                     ActorRollAttribute::Attack,
                 )),
@@ -3550,10 +3536,14 @@ impl CoreGame {
             .await;
 
             let radius = area_target_outcomes.circle.unwrap().radius;
-            circle_outcome = Some((condition.name(), radius, area_target_outcomes.targets));
+            circle_outcome = Some((
+                condition_source.name(),
+                radius,
+                area_target_outcomes.targets,
+            ));
 
             if game.is_some() {
-                attacker.lose_condition(condition);
+                attacker.lose_condition(condition_source);
             }
         }
 
@@ -4923,7 +4913,7 @@ impl CollisionEvent {
 enum EffectSource {
     Ability(AbilityId),
     Arrow,
-    Condition,
+    Unknown,
 }
 
 impl EffectSource {
@@ -4935,8 +4925,7 @@ impl EffectSource {
                 with_attack_roll,
             },
             EffectSource::Arrow => DamageSource::Arrow(hit_type),
-            // TODO: or set the correct condition? (for what purpose?)
-            EffectSource::Condition => DamageSource::Unknown,
+            EffectSource::Unknown => DamageSource::Unknown,
         }
     }
 }
@@ -5165,23 +5154,24 @@ pub struct OffensiveHitReactionOutcome {
 
 #[derive(Debug, Clone)]
 pub enum AbilityTargetOutcome {
-    HitTarget {
-        applied_effects: Vec<AppliedEffect>,
-        hit_type: HitType,
-        crit_miss_chance: Option<CritMissChance>,
-    },
+    HitTarget(HitTarget),
     AttackedEnemy(AttackedEvent),
+}
+
+#[derive(Debug, Clone)]
+struct HitTarget {
+    applied_effects: Vec<AppliedEffect>,
+    hit_type: HitType,
+    crit_miss_chance: Option<CritMissChance>,
 }
 
 impl AbilityTargetOutcome {
     fn actual_damage(&self) -> Option<(u32, DamageType)> {
         match self {
-            AbilityTargetOutcome::HitTarget {
-                applied_effects, ..
-            } => {
+            AbilityTargetOutcome::HitTarget(hit_target) => {
                 let mut dmg = 0;
                 let mut dmg_type = DamageType::Regular;
-                for e in applied_effects {
+                for e in &hit_target.applied_effects {
                     match e {
                         AppliedEffect::LostHealth {
                             damage,
@@ -5211,16 +5201,14 @@ impl AbilityTargetOutcome {
 
     pub fn hit_type(&self) -> HitType {
         match self {
-            AbilityTargetOutcome::HitTarget { hit_type, .. } => *hit_type,
+            AbilityTargetOutcome::HitTarget(hit_target) => hit_target.hit_type,
             AbilityTargetOutcome::AttackedEnemy(attacked_event) => attacked_event.outcome.hit_type,
         }
     }
 
     pub fn crit_miss_chance(&self) -> Option<CritMissChance> {
         match self {
-            AbilityTargetOutcome::HitTarget {
-                crit_miss_chance, ..
-            } => *crit_miss_chance,
+            AbilityTargetOutcome::HitTarget(hit_target) => hit_target.crit_miss_chance,
             AbilityTargetOutcome::AttackedEnemy(attacked_event) => {
                 Some(attacked_event.crit_miss_chance)
             }
@@ -5229,10 +5217,8 @@ impl AbilityTargetOutcome {
 
     pub fn is_entirely_positive(&self) -> bool {
         match self {
-            AbilityTargetOutcome::HitTarget {
-                applied_effects, ..
-            } => {
-                for e in applied_effects {
+            AbilityTargetOutcome::HitTarget(hit_target) => {
+                for e in &hit_target.applied_effects {
                     if !e.is_positive() {
                         return false;
                     }
@@ -5250,10 +5236,8 @@ impl AbilityTargetOutcome {
         result: &mut Vec<(CharacterId, AppliedEffect)>,
     ) {
         match self {
-            AbilityTargetOutcome::HitTarget {
-                applied_effects, ..
-            } => {
-                for e in applied_effects {
+            AbilityTargetOutcome::HitTarget(hit_target) => {
+                for e in &hit_target.applied_effects {
                     result.push((target_id, *e));
                 }
             }
@@ -6765,14 +6749,12 @@ pub enum WeaponType {
     Ranged,
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Hash)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct SpellTargetEffect {
     pub defense_type: Option<DefenseType>,
     // TODO remove and handle as on_hit?
     pub damage: Option<AbilityDamage>,
     pub on_hit: &'static [ApplyEffect],
-    // TODO: remove - not needed?
-    pub environment_effect: Option<EnvironmentEffect>,
 }
 
 impl SpellTargetEffect {
@@ -6781,7 +6763,14 @@ impl SpellTargetEffect {
             defense_type: None,
             damage: None,
             on_hit: &[],
-            environment_effect: None,
+        }
+    }
+
+    pub const fn uncontested_on_hit(on_hit: &'static [ApplyEffect]) -> Self {
+        Self {
+            defense_type: None,
+            damage: None,
+            on_hit,
         }
     }
 }
@@ -6860,7 +6849,7 @@ impl DamageType {
     }
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Hash)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum AbilityDamage {
     Fixed(u32, DamageType),
     Dynamic(DamageRange, DamageType),
@@ -7296,7 +7285,8 @@ impl SpellEnhancementEffect {
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum AttackEnhancementOnHitEffect {
     RegainActionPoint,
-    Target(Option<DefenseType>, ApplyEffect),
+    //Target(Option<DefenseType>, ApplyEffect),
+    SpellTarget(SpellTargetEffect),
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -9405,7 +9395,7 @@ impl Character {
         res
     }
 
-    pub fn attack_circle_effects(&self) -> Vec<(Condition, CircleEffect)> {
+    pub fn attack_circle_effects_from_conditions(&self) -> Vec<(Condition, CircleEffect)> {
         let mut res = vec![];
         for (cond, _state) in &self.conditions.borrow().map {
             if let Some(circle_effect) = cond.attack_circle_effect() {
@@ -10132,7 +10122,7 @@ pub struct Weapon {
     pub weight: u32,
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Hash)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct DamageRange {
     min: u32,
     delta: u32,

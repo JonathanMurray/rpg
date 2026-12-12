@@ -159,9 +159,12 @@ pub const SLASHING: AttackEnhancement = AttackEnhancement {
         mana: 0,
     },
     effect: AttackEnhancementEffect {
-        on_damage_effect: Some(AttackEnhancementOnHitEffect::Target(
-            None,
-            apply_condition_stacks(Condition::Bleeding, 4),
+        on_damage_effect: Some(AttackEnhancementOnHitEffect::SpellTarget(
+            SpellTargetEffect {
+                defense_type: None,
+                damage: None,
+                on_hit: &[apply_condition_stacks(Condition::Bleeding, 4)],
+            },
         )),
         //inflict_x_condition_per_damage: Some((Fraction::new(1, 2), Condition::Bleeding)),
         ..AttackEnhancementEffect::default()
@@ -173,9 +176,11 @@ pub const ENEMY_SLASHING: AttackEnhancement = AttackEnhancement {
     name: "Slashing",
     icon: IconId::Slashing,
     effect: AttackEnhancementEffect {
-        on_damage_effect: Some(AttackEnhancementOnHitEffect::Target(
-            None,
-            apply_condition_stacks(Condition::Bleeding, 2),
+        on_damage_effect: Some(AttackEnhancementOnHitEffect::SpellTarget(
+            SpellTargetEffect::uncontested_on_hit(&[apply_condition_stacks(
+                Condition::Bleeding,
+                2,
+            )]),
         )),
         roll_modifier: -5,
         //inflict_x_condition_per_damage: Some((Fraction::new(1, 2), Condition::Bleeding)),
@@ -441,9 +446,8 @@ const BONK: AttackEnhancement = AttackEnhancement {
         mana: 0,
     },
     effect: AttackEnhancementEffect {
-        on_damage_effect: Some(AttackEnhancementOnHitEffect::Target(
-            None,
-            ApplyEffect::LoseActionPoints(1),
+        on_damage_effect: Some(AttackEnhancementOnHitEffect::SpellTarget(
+            SpellTargetEffect::uncontested_on_hit(&[ApplyEffect::LoseActionPoints(1)]),
         )),
         visual_effect: Some(FlipbookId::Bonk),
         ..AttackEnhancementEffect::default()
@@ -865,7 +869,6 @@ const LIQUID_FIRE_ABILITY: Ability = grenade_ability(
                 defense_type: None,
                 damage: Some(AbilityDamage::Fixed(2, DamageType::Fire)),
                 on_hit: &[],
-                environment_effect: None,
             }),
             Some(Surface::Fire),
         ),
@@ -1184,7 +1187,6 @@ const fn self_buff_target(
             defense_type: None,
             damage: None,
             on_hit: self_effects,
-            environment_effect: None,
         })),
         self_circle,
         environment_effect: None,
@@ -1402,6 +1404,7 @@ pub const SMITE: AttackEnhancement = AttackEnhancement {
     ..AttackEnhancement::default()
 };
 
+/*
 pub const OVERWHELMING: AttackEnhancement = AttackEnhancement {
     name: "Overwhelm",
     description: "", //"Overwhelm the target",
@@ -1421,6 +1424,7 @@ pub const OVERWHELMING: AttackEnhancement = AttackEnhancement {
     },
     ..AttackEnhancement::default()
 };
+ */
 
 pub const CAREFUL_AIM: AttackEnhancement = AttackEnhancement {
     name: "Careful aim",
@@ -1478,12 +1482,16 @@ pub const CRIPPLING_SHOT: AttackEnhancement = AttackEnhancement {
         mana: 0,
     },
     effect: AttackEnhancementEffect {
-        on_damage_effect: Some(AttackEnhancementOnHitEffect::Target(
-            Some(DefenseType::Toughness),
-            apply_condition_rounds(Condition::Hindered, 1),
+        on_damage_effect: Some(AttackEnhancementOnHitEffect::SpellTarget(
+            SpellTargetEffect {
+                defense_type: Some(DefenseType::Toughness),
+                damage: None,
+                on_hit: &[apply_condition_rounds(Condition::Hindered, 1)],
+            },
         )),
         ..AttackEnhancementEffect::default()
     },
+
     weapon_requirement: Some(WeaponType::Ranged),
     ..AttackEnhancement::default()
 };
@@ -1561,7 +1569,7 @@ pub const SWEEP_ATTACK_PRECISE: AbilityEnhancement = AbilityEnhancement {
 pub const SWEEP_ATTACK_PUSH: AbilityEnhancement = AbilityEnhancement {
     name: "Push",
     description: formatc!(
-        "|<status>{:?}| |<keyword>Push| targetFATTs away from you.",
+        "|<status>{:?}| |<keyword>Push| targets away from you.",
         StatusId::Pushed
     ),
     icon: IconId::Knockback,
@@ -1571,9 +1579,12 @@ pub const SWEEP_ATTACK_PUSH: AbilityEnhancement = AbilityEnhancement {
         mana: 0,
     },
     attack_effect: Some(AttackEnhancementEffect {
-        on_damage_effect: Some(AttackEnhancementOnHitEffect::Target(
-            None,
-            ApplyEffect::Pushed(2),
+        on_damage_effect: Some(AttackEnhancementOnHitEffect::SpellTarget(
+            SpellTargetEffect {
+                defense_type: None,
+                damage: None,
+                on_hit: &[ApplyEffect::Pushed(2)],
+            },
         )),
         ..AttackEnhancementEffect::default()
     }),
@@ -1631,9 +1642,12 @@ pub const LUNGE_ATTACK_HEAVY_IMPACT: AbilityEnhancement = AbilityEnhancement {
         mana: 0,
     },
     attack_effect: Some(AttackEnhancementEffect {
-        on_damage_effect: Some(AttackEnhancementOnHitEffect::Target(
-            Some(DefenseType::Toughness),
-            ApplyEffect::LoseActionPoints(1),
+        on_damage_effect: Some(AttackEnhancementOnHitEffect::SpellTarget(
+            SpellTargetEffect {
+                defense_type: Some(DefenseType::Toughness),
+                damage: None,
+                on_hit: &[ApplyEffect::LoseActionPoints(1)],
+            },
         )),
         ..AttackEnhancementEffect::default()
     }),
@@ -1770,7 +1784,6 @@ pub const ENEMY_BRACE: Ability = Ability {
                 stacks: Some(2),
                 duration_rounds: Some(1),
             })],
-            environment_effect: None,
         })),
 
         environment_effect: None,
@@ -2213,7 +2226,6 @@ pub const ENEMY_ESCAPE: Ability = Ability {
             defense_type: None,
             damage: None,
             on_hit: &[ApplyEffect::Escape],
-            environment_effect: None,
         })),
         environment_effect: None,
     },
@@ -2515,7 +2527,6 @@ const fn uncontested_spell_effect(apply: &'static [ApplyEffect]) -> AbilityTarge
         defense_type: None,
         damage: None,
         on_hit: apply,
-        environment_effect: None,
     })
 }
 
@@ -2654,7 +2665,6 @@ pub const ENEMY_EARTHQUAKE: Ability = Ability {
                     defense_type: Some(DefenseType::Toughness),
                     damage: Some(AbilityDamage::Dynamic(EARTHQUAKE_DMG, DamageType::Regular)),
                     on_hit: &[apply_condition_rounds(Condition::Dazed, 1)],
-                    environment_effect: None,
                 }),
                 create_surface: None,
             },
@@ -2983,7 +2993,6 @@ pub const ENEMY_FROST_BEAM: Ability = Ability {
                     DamageType::Regular,
                 )),
                 on_hit: &[apply_condition_rounds(Condition::Frosty, 1)],
-                environment_effect: None,
             }),
             create_surface: None,
         },
@@ -3299,7 +3308,6 @@ const fn potion_ability(
                 defense_type: None,
                 damage: None,
                 on_hit: apply,
-                environment_effect: None,
             })),
             environment_effect: None,
         },

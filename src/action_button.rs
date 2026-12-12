@@ -35,8 +35,8 @@ use crate::{
         BaseAction, Character, CircleEffect, Condition, Cost, DamageType, DefenseType,
         EnvironmentEffect, EquipEffect, EquippedInHands, HandType, OnAttackedReaction,
         OnHitReaction, OnHitReactionEffect, PassiveSkill, Range, RollInstruction, Shield,
-        TargetAcquisition, Weapon, WeaponRange, WeaponType, MOVE_DISTANCE_PER_RESOURCE,
-        OPPORTUNITY_ATTACK_COST,
+        SpellTargetEffect, TargetAcquisition, Weapon, WeaponRange, WeaponType,
+        MOVE_DISTANCE_PER_RESOURCE, OPPORTUNITY_ATTACK_COST,
     },
     drawing::{draw_dashed_rectangle_lines, draw_rounded_rectangle_lines},
     game_ui::draw_rectangle_lines2,
@@ -52,6 +52,9 @@ use crate::{
         COL_RED, COL_RED_BRIGHT,
     },
 };
+
+const ATTACK_ROLL_LINE: &'static str = "|<red_dice>| |<stat>Attack| roll";
+const SPELL_ROLL_LINE: &'static str = "|<blue_dice>| |<stat>Spell| roll";
 
 #[derive(Default, Debug)]
 pub struct Tooltip {
@@ -347,12 +350,16 @@ fn describe_attack_enhancement_effect(effect: &AttackEnhancementEffect, t: &mut 
             AttackEnhancementOnHitEffect::RegainActionPoint => {
                 t.technical_description.push("Regain AP".to_string())
             }
-            AttackEnhancementOnHitEffect::Target(defense_type, apply_effect) => {
+            AttackEnhancementOnHitEffect::SpellTarget(effect) => {
+                if effect.defense_type.is_some() {
+                    t.technical_description.push(ATTACK_ROLL_LINE.into());
+                    t.technical_description.push("".into());
+                }
                 t.technical_description.push(format!(
                     "|<single_target>| |<faded>(target)| {}",
-                    def_suffix(defense_type)
+                    def_suffix(effect.defense_type)
                 ));
-                describe_apply_effect(apply_effect, t);
+                describe_spell_target_effect(t, &effect);
             }
         }
     }
@@ -580,11 +587,9 @@ pub fn ability_tooltip(ability: &Ability, character: Option<&Character>) -> Tool
     if let Some(ability_roll) = ability.roll {
         let s = match ability_roll {
             RollInstruction::RollWithAttribute(ActorRollAttribute::Attack) => {
-                "|<red_dice>| |<stat>Attack|".to_string()
+                ATTACK_ROLL_LINE.into()
             }
-            RollInstruction::RollWithAttribute(ActorRollAttribute::Spell) => {
-                "|<blue_dice>| |<stat>Spell|".to_string()
-            }
+            RollInstruction::RollWithAttribute(ActorRollAttribute::Spell) => SPELL_ROLL_LINE.into(),
             RollInstruction::RollDuringAttack { advantage } => {
                 if advantage < 0 {
                     format!(
@@ -597,7 +602,7 @@ pub fn ability_tooltip(ability: &Ability, character: Option<&Character>) -> Tool
                         advantage
                     )
                 } else {
-                    "|<red_dice>| |<stat>Attack|".to_string()
+                    ATTACK_ROLL_LINE.into()
                 }
             }
         };
@@ -788,7 +793,7 @@ pub fn describe_area_effect(
     t: &mut Tooltip,
 ) {
     let effect = area_effect.target_effect;
-    let def = def_suffix(effect.defense_type());
+
     let targets_str = match area_effect.acquisition {
         TargetAcquisition::Enemies => "|<multi_target>|",
         TargetAcquisition::Any => "|<multi_target>| EVERYONE",
@@ -814,6 +819,7 @@ pub fn describe_area_effect(
             AreaShape::Line => format!("{}", targets_str),
         }
     };
+    let def = def_suffix(effect.defense_type());
     line.push_str(&def);
     t.technical_description.push(line);
     describe_ability_target_effect(character, &effect, t);
@@ -830,28 +836,7 @@ fn describe_ability_target_effect(
 ) {
     match effect {
         AbilityTargetEffect::Spell(effect) => {
-            if let Some(ability_dmg) = effect.damage {
-                let (value, dmg_type) = match ability_dmg {
-                    AbilityDamage::Fixed(n, dmg_type) => (n.to_string(), dmg_type),
-                    AbilityDamage::Dynamic(n, dmg_type) => (n.to_string(), dmg_type),
-                };
-                let line = format!("  |<value>{}| |{}|", value, dmg_type.font_icon());
-                t.technical_description.push(line);
-                match dmg_type {
-                    DamageType::Fire => {
-                        t.keywords.push(Keyword::FireDamage);
-                    }
-                    DamageType::Lightning => t.keywords.push(Keyword::LightningDamage),
-                    _ => {}
-                }
-            }
-
-            for apply_effect in effect.on_hit.iter() {
-                describe_apply_effect(*apply_effect, t);
-            }
-            if let Some(environment_effect) = effect.environment_effect {
-                describe_environment_effect(&environment_effect, t);
-            }
+            describe_spell_target_effect(t, effect);
         }
 
         AbilityTargetEffect::PerformAttack(ability_attack_effect) => {
@@ -901,6 +886,28 @@ fn describe_ability_target_effect(
                 describe_apply_effect(apply_effect, t);
             }
         }
+    }
+}
+
+fn describe_spell_target_effect(t: &mut Tooltip, effect: &SpellTargetEffect) {
+    if let Some(ability_dmg) = effect.damage {
+        let (value, dmg_type) = match ability_dmg {
+            AbilityDamage::Fixed(n, dmg_type) => (n.to_string(), dmg_type),
+            AbilityDamage::Dynamic(n, dmg_type) => (n.to_string(), dmg_type),
+        };
+        let line = format!("  |<value>{}| |{}|", value, dmg_type.font_icon());
+        t.technical_description.push(line);
+        match dmg_type {
+            DamageType::Fire => {
+                t.keywords.push(Keyword::FireDamage);
+            }
+            DamageType::Lightning => t.keywords.push(Keyword::LightningDamage),
+            _ => {}
+        }
+    }
+
+    for apply_effect in effect.on_hit.iter() {
+        describe_apply_effect(*apply_effect, t);
     }
 }
 
@@ -973,7 +980,7 @@ impl ActionTooltip {
                             );
                         }
                     }
-                    let mut technical_description = vec!["|<red_dice>| |<stat>Attack|".to_string()];
+                    let mut technical_description = vec![ATTACK_ROLL_LINE.to_string()];
                     let range = weapon.range.into_range().range_with_icon();
 
                     technical_description.push("".to_string());

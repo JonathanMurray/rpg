@@ -28,8 +28,8 @@ use crate::{
         Character, OnAttackedReaction, OnHitReaction, Party, PassiveSkill, WeaponType,
     },
     data::{
-        quick_attack, BRACE, CRIPPLING_SHOT, LUNGE_ATTACK, MIND_BLAST, OLD_FIREBALL, OVERWHELMING,
-        SCREAM, SHACKLED_MIND, SMITE, SWEEP_ATTACK,
+        quick_attack, BRACE, CRIPPLING_SHOT, LUNGE_ATTACK, MIND_BLAST, OLD_FIREBALL, SCREAM,
+        SHACKLED_MIND, SMITE, SWEEP_ATTACK,
     },
     non_combat_ui::{NonCombatCharacterUi, PortraitRow},
     resources::{EquipmentIconId, PortraitId},
@@ -410,7 +410,7 @@ pub async fn run_victory_loop(
         let mut transition_countdown = None;
 
         let mut candidate_rewards = vec![];
-        for enhancement in vec![quick_attack(), &SMITE, &OVERWHELMING, &CRIPPLING_SHOT] {
+        for enhancement in vec![quick_attack(), &SMITE, &CRIPPLING_SHOT] {
             let label = match enhancement.weapon_requirement {
                 Some(WeaponType::Melee) => "Melee attack",
                 Some(WeaponType::Ranged) => "Ranged attack",
