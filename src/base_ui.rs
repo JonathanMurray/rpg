@@ -582,6 +582,7 @@ pub fn measure_text_with_font_tags(
             }
         } else if consume_prefix_tag("<status>", &mut part) {
             w += FONT_STATUS_W;
+            h = h.max(FONT_SYMBOL_H);
         } else if consume_prefix_tag("<condition>", &mut part) {
             let cond = parse_condition(line, part);
             w += FONT_STATUS_W;

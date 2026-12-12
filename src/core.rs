@@ -4025,6 +4025,7 @@ pub enum ActionCalculationComponent {
 }
 
 impl ActionCalculationComponent {
+    // Goodness is measured from the actor's perspective (e.g. the attacker, or spellcaster)
     fn goodness(&self) -> Goodness {
         let good = |n: i32| {
             if n > 0 {
@@ -4041,7 +4042,8 @@ impl ActionCalculationComponent {
             ActionCalculationComponent::Advantage(n) => good(*n),
             ActionCalculationComponent::Crit(n) => good(*n),
             ActionCalculationComponent::Miss(n) => good(-*n),
-            ActionCalculationComponent::DefenseBonus(n) => good(*n),
+            // From the actor's perspective, reduced defense is good
+            ActionCalculationComponent::DefenseBonus(n) => good(-*n),
             ActionCalculationComponent::DamageSensitivity(s) => match s {
                 DamageSensitivity::Vulnerable(_) => Goodness::Good,
                 DamageSensitivity::Resistant(_) => Goodness::Bad,
