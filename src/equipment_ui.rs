@@ -213,6 +213,13 @@ fn describe_equip_effect(equip: EquipEffect, t: &mut Tooltip) {
         }
         describe_apply_effect(apply_effect, t);
     }
+    if let Some((apply_effect, ..)) = equip.end_of_turn_apply_adjacent_allies {
+        t.technical_description
+            .push("|<trigger>End of turn:".to_string());
+        t.technical_description
+            .push("|<multi_target>|:".to_string());
+        describe_apply_effect(apply_effect, t);
+    }
 }
 
 fn weapon_tooltip(weapon: &Weapon) -> Tooltip {

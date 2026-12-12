@@ -455,11 +455,11 @@ const BONK: AttackEnhancement = AttackEnhancement {
     ..AttackEnhancement::default()
 };
 
-pub const BAD_WAR_HAMMER: Weapon = Weapon {
+pub const OGRE_WAR_HAMMER: Weapon = Weapon {
     name: "War hammer",
     range: WeaponRange::Melee,
     action_point_cost: 3,
-    damage: DamageRange::new(5, 7),
+    damage: DamageRange::new(7, 8),
     grip: WeaponGrip::TwoHanded,
     attack_attribute: AttackAttribute::Strength,
     attack_enhancement: Some(BONK),
@@ -799,6 +799,25 @@ pub const DRAUG_NECKLACE: Trinket = Trinket {
         ..EquipEffect::default()
     },
     icon: EquipmentIconId::DraugNecklace,
+};
+
+const FLUTE_STAMINA_AMOUNT: u32 = 2;
+pub const FLUTE: Trinket = Trinket {
+    name: "Flute of restoration",
+    description: formatc!(
+        "When you end your turn, adjacent allies restore \
+    |<value>{FLUTE_STAMINA_AMOUNT}| |<stamina>|stamina."
+    ),
+    sprite: None,
+    equip: EquipEffect {
+        end_of_turn_apply_adjacent_allies: Some((
+            ApplyEffect::GainStamina(FLUTE_STAMINA_AMOUNT),
+            FlipbookId::Music,
+            SoundId::Flute,
+        )),
+        ..EquipEffect::default()
+    },
+    icon: EquipmentIconId::Flute,
 };
 
 pub const BATTLEMAGE_SIGIL: Trinket = Trinket {
@@ -2140,7 +2159,7 @@ pub const DRAUG_HAUNT: Ability = Ability {
     ..Ability::default()
 };
 
-const CLAW_DMG: DamageRange = DamageRange::new(2, 4);
+const CLAW_DMG: DamageRange = DamageRange::new(3, 4);
 pub const DRAUG_CLAW: Ability = Ability {
     id: AbilityId::DraugClaw,
     name: "Claw",

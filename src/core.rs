@@ -3854,8 +3854,6 @@ impl CoreGame {
                 .characters
                 .iter()
                 .filter(|other| {
-                    // TODO: if "melee" doesn't encompass diagonally adjacent, the spreading feels
-                    // a bit too unlikely
                     other.id != character.id
                         && are_entities_within_melee(other.pos(), character.pos())
                 })
@@ -3867,7 +3865,6 @@ impl CoreGame {
                     CustomShuffle::shuffle(&mut adj_others);
                     let per_receiver = spread_amount / adj_others.len() as u32;
                     let mut remainder = spread_amount % adj_others.len() as u32;
-                    let mut num_receivers = 0;
                     for other in &adj_others {
                         let stacks = if remainder > 0 {
                             // Some unlucky ones get burned more than others...
@@ -3877,7 +3874,6 @@ impl CoreGame {
                             per_receiver
                         };
                         if stacks > 0 {
-                            num_receivers += 1;
                             self.perform_character_receive_condition(
                                 other,
                                 ApplyCondition::stacks(Condition::Burning, stacks),
@@ -3886,10 +3882,6 @@ impl CoreGame {
                             .await;
                         }
                     }
-                    /*
-                    self.log(format!("The fire spread to {} other(s)", num_receivers))
-                        .await;
-                     */
                 }
             }
         }
@@ -3950,6 +3942,31 @@ impl CoreGame {
         for (label, apply_effect) in apply_effects {
             self.perform_apply_effect(apply_effect, character, label)
                 .await;
+        }
+
+        let mut event = None;
+        character.for_equip_effects(|label, e| {
+            if let Some((apply_effect, flipbook_id, sound_id)) = e.end_of_turn_apply_adjacent_allies
+            {
+                for other in self.characters.iter() {
+                    if other.id() != character.id()
+                        && other.player_controlled() == character.player_controlled()
+                        && are_entities_within_melee(character.pos(), other.pos())
+                    {
+                        let label = format!("{} - {}", character.name, label);
+                        other.defer_effect(label, apply_effect);
+                    }
+                }
+                event = Some(GameEvent::AudioVisual {
+                    character_id: character.id(),
+                    flipbook_id,
+                    sound_id,
+                });
+            }
+        });
+
+        if let Some(event) = event {
+            self.ui_handle_event(event).await;
         }
 
         let gained_ap = character.regain_ap_end_of_turn();
@@ -4909,6 +4926,11 @@ pub struct MovedEvent {
 pub enum GameEvent {
     DelayUi {
         duration: f32,
+    },
+    AudioVisual {
+        character_id: CharacterId,
+        flipbook_id: FlipbookId,
+        sound_id: SoundId,
     },
     NewRoundStarted(u32),
     LogLine(String),
@@ -5882,7 +5904,7 @@ impl Condition {
             ReaperApCooldown => "Can not gain more resources from |<keyword>Reaper| this turn.",
             OneQuickDash => "Your next |<keyword>Dash| costs |<value>0| |<ap>|, |<value>1| |<stamina>|.",
             OneFreeBlock => "Your next |<reaction>| |<keyword>Block| is free.",
-            BloodRage => "|<value>+25%| damage (passive skill).",
+            BloodRage => formatc!("|<value>+{BLOOD_RAGE_DMG_BONUS_PERC}%| damage (passive skill)."),
             CriticalCharge => "|<value>+3| |<blue_dice>| |<stat>Spell| (passive skill).",
             ThrillOfBattle => "|<value>+5| |<mixed_dice>| |<stat>Attack/Spell| (passive skill).",
             Adrenalin => "|<value>+1| |<ap>| AP per turn.",
@@ -6239,6 +6261,7 @@ const FROSTY_AP_PENALTY: u32 = 1;
 const HASTENED_AP_BONUS: u32 = 1;
 const NATURES_BLESSING_ATK_DMG_BONUS: u32 = 2;
 const AGONY_DMG: u32 = 2;
+const BLOOD_RAGE_DMG_BONUS_PERC: u32 = 50;
 
 const PREPARED_BURNING_ARROW_DMG_AMOUNT: u32 = 1;
 const SHIELD_BEARER_BLOCK_AMOUNT: u32 = 2;
@@ -9885,8 +9908,10 @@ impl<'a> DamageCalculator<'a> {
 
         if let Some(giver) = giver {
             if giver.has_condition(&Condition::BloodRage) {
-                push(" +25% |<faded>(Blood rage)|".into());
-                multiplicative_amount += (dmg_calculation as f32 * 0.25).ceil() as i32;
+                push(format!(" +{BLOOD_RAGE_DMG_BONUS_PERC}% |<faded>(Blood rage)|").into());
+                multiplicative_amount +=
+                    (dmg_calculation as f32 * BLOOD_RAGE_DMG_BONUS_PERC as f32 * 0.01).ceil()
+                        as i32;
             }
         }
 
@@ -10290,6 +10315,7 @@ pub struct EquipEffect {
     pub on_attack_damage_apply: Option<ApplyEffect>,
     pub start_of_turn_apply_self: Option<ApplyEffect>,
     pub start_of_turn_maybe_apply_self: Option<(Circumstance, ApplyEffect)>,
+    pub end_of_turn_apply_adjacent_allies: Option<(ApplyEffect, FlipbookId, SoundId)>,
 }
 
 impl EquipEffect {
@@ -10306,6 +10332,7 @@ impl EquipEffect {
             on_attack_damage_apply: None,
             start_of_turn_apply_self: None,
             start_of_turn_maybe_apply_self: None,
+            end_of_turn_apply_adjacent_allies: None,
         }
     }
 }
@@ -10878,7 +10905,10 @@ impl PassiveSkill {
             WeaponProficiency => "|<critical_hit>| |<trigger>On critical hit:| Attacks penetrate |<value>2| |<shield>| armor.".into(),
             CriticalCharge => "|<value>+3| |<blue_dice>| |<stat>Spell|, while at/below |<value>50%| |<mana>| mana.".into(),
             Reaper => "|<trigger>On kill:| gain |<value>2| |<stamina>| stamina and |<value>2| |<ap>| AP |<faded>(once per turn)|.".into(),
-            BloodRage => "|<value>+25%| attack damage, while at/below |<value>50%| |<heart>| health. Immune to |<keyword>Near-death|.".into(),
+            BloodRage => format!(
+                "|<value>+{BLOOD_RAGE_DMG_BONUS_PERC}%| attack damage, \
+                while at/below |<value>50%| |<heart>| health. Immune to |<keyword>Near-death|."
+            ).into(),
             ThrillOfBattle => "|<value>+3| |<mixed_dice>||<stat>Attack/Spell|, while adjacent to more than one enemy. Immune to |<keyword>Flanked|.".into(),
             Honorless => "Attacks deal |<value>+1| damage against |<keyword>Flanked| targets.".into(),
             Vigilant => "Can |<reaction>| opportunity attack an enemy, even while engaging with another enemy.".into(),

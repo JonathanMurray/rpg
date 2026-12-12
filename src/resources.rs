@@ -555,6 +555,7 @@ pub enum EquipmentIconId {
     AssassinsVial,
     Saphire,
     Ruby,
+    Flute,
 }
 
 #[derive(Hash, PartialEq, Eq, Copy, Clone, Debug, Serialize, Deserialize)]
@@ -1525,6 +1526,7 @@ pub fn draw_eq_icon(icon: EquipmentIconId, x: f32, y: f32, dest_size: Option<(f3
         EquipmentIconId::BattleMageSigil => (4, 5),
         EquipmentIconId::AssassinsVial => (5, 5),
         EquipmentIconId::Saphire => (6, 5),
+        EquipmentIconId::Flute => (7, 5),
         EquipmentIconId::Ruby => (6, 6),
     };
     let icon_w = 20.0;
@@ -1684,6 +1686,7 @@ pub enum FlipbookId {
     Fire,
     ShrinkingBlackCloud,
     IceGlitter,
+    Music,
 }
 
 impl FlipbookAnimation {
@@ -1704,6 +1707,7 @@ impl FlipbookAnimation {
             FlipbookId::Fire => 12,
             FlipbookId::ShrinkingBlackCloud => 13,
             FlipbookId::IceGlitter => 14,
+            FlipbookId::Music => 15,
         };
         let source_size = (32.0, 32.0);
 
@@ -1712,6 +1716,7 @@ impl FlipbookAnimation {
             FlipbookId::FireBomb => 3.0,
             FlipbookId::RisingSmoke => 3.0,
             FlipbookId::Fire => 3.0,
+            FlipbookId::Music => 3.0,
             FlipbookId::ShrinkingBlackCloud => 1.0,
             _ => 2.0,
         };

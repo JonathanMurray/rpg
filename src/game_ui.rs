@@ -1605,6 +1605,18 @@ impl UserInterface {
                     LogStyle::RoundStart,
                 );
             }
+            GameEvent::AudioVisual {
+                character_id,
+                flipbook_id,
+                sound_id,
+            } => {
+                self.sound_player.play(sound_id);
+                let char_pos = self.characters.get(character_id).pos_f32();
+                let grid_pos = (char_pos.0, char_pos.1 - 1.0);
+                self.game_grid
+                    .animate_flipbook_at_pos(grid_pos, 1.0, flipbook_id);
+                self.animation_stopwatch.set_to_at_least(0.2);
+            }
             GameEvent::DelayUi { duration } => {
                 self.animation_stopwatch.set_to_at_least(duration);
                 //self.game_grid

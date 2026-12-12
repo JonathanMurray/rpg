@@ -19,9 +19,9 @@ use rpg::core::{
 
 use rpg::data::{
     quick_attack, ARCANE_BOW, ARCANE_POTION, BATTLEMAGE_SIGIL, CHANGE_STANCE, CRIPPLING_SHOT,
-    DRAUG_NECKLACE, EXPLODING_ARROW_CONSUMABLE, HUNGERING_BLADE, INSPIRE_BLOODLUST, LEATHER_ARMOR,
-    LIGHTNING_BOLT, LIGHTNING_BOLT_UNSTABLE, LIQUID_FIRE, MANA_POTION, MASSIVE_RADIUS,
-    NATURES_BLESSING, NATURES_BLESSING_ENERGIZE, NECROTIC_BAND, PIERCING_SHOT,
+    DRAUG_NECKLACE, EXPLODING_ARROW_CONSUMABLE, FLUTE, HUNGERING_BLADE, INSPIRE_BLOODLUST,
+    LEATHER_ARMOR, LIGHTNING_BOLT, LIGHTNING_BOLT_UNSTABLE, LIQUID_FIRE, MANA_POTION,
+    MASSIVE_RADIUS, NATURES_BLESSING, NATURES_BLESSING_ENERGIZE, NECROTIC_BAND, PIERCING_SHOT,
     STAFF_OF_PRESERVATION, SWEEP_ATTACK, SWEEP_ATTACK_PUSH, TOXIC_GRENADE,
 };
 use rpg::drawing::{draw_loading_text, draw_loading_text_progress};
@@ -270,7 +270,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                 vec![
                     (
                         PlayerId::Alice,
-                        CharacterGrowth::of(vec![], vec![EquipmentEntry::Trinket(DRAUG_NECKLACE)]),
+                        CharacterGrowth::of(vec![], vec![EquipmentEntry::Trinket(FLUTE)]),
                     ),
                     (
                         PlayerId::Clara,

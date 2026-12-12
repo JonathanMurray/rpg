@@ -2359,7 +2359,7 @@ impl GameGrid {
         self.animate_flipbook_at_pos(pos, duration, id);
     }
 
-    fn animate_flipbook_at_pos(&mut self, grid_pos: (f32, f32), duration: f32, id: FlipbookId) {
+    pub fn animate_flipbook_at_pos(&mut self, grid_pos: (f32, f32), duration: f32, id: FlipbookId) {
         self.add_effect(EffectData {
             start_time: 0.0,
             end_time: duration,

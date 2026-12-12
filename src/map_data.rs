@@ -13,15 +13,15 @@ use crate::{
     },
     data::{
         quick_attack, ADRENALIN_POTION, ARCANE_BOW, ARCANE_RING, ASSASSINS_VIAL, BAD_BOW,
-        BAD_DAGGER, BAD_RAPIER, BAD_SMALL_SHIELD, BAD_SWORD, BAD_WAR_HAMMER, BATTLEMAGE_SIGIL,
-        BOSS_AXE, BRACE, CHAIN_MAIL, CHANGE_STANCE, CHEAT_BOW, COLD_ARROW_CONSUMABLE, DASH,
-        DASH_MOMENTUM, DASH_RAM, DRAUG_CLAW, DRAUG_HAUNT, DRAUG_NECKLACE, DRUID_COAT, ENEMY_BRACE,
-        ENEMY_BURNING_ARROW, ENEMY_EARTHQUAKE, ENEMY_ESCAPE, ENEMY_FROST_BEAM, ENEMY_RALLY,
-        ENEMY_TACKLE, ENERGY_POTION, ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST,
-        EXPLODING_ARROW_CONSUMABLE, FIRE_ARROW_CONSUMABLE, FIRE_BOLT, HULDRA_BLOOD_MAGIC,
-        HULDRA_INFECT, HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL,
-        KILL_SELF, LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIGHTNING_BOLT_UNSTABLE, LIQUID_FIRE,
-        LUNGE_ATTACK, MANA_POTION, NATURES_BLESSING, NECROTIC_BAND, OLD_FIREBALL,
+        BAD_DAGGER, BAD_RAPIER, BAD_SMALL_SHIELD, BAD_SWORD, BATTLEMAGE_SIGIL, BOSS_AXE, BRACE,
+        CHAIN_MAIL, CHANGE_STANCE, CHEAT_BOW, COLD_ARROW_CONSUMABLE, DASH, DASH_MOMENTUM, DASH_RAM,
+        DRAUG_CLAW, DRAUG_HAUNT, DRAUG_NECKLACE, DRUID_COAT, ENEMY_BRACE, ENEMY_BURNING_ARROW,
+        ENEMY_EARTHQUAKE, ENEMY_ESCAPE, ENEMY_FROST_BEAM, ENEMY_RALLY, ENEMY_TACKLE, ENERGY_POTION,
+        ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST, EXPLODING_ARROW_CONSUMABLE,
+        FIRE_ARROW_CONSUMABLE, FIRE_BOLT, FLUTE, HULDRA_BLOOD_MAGIC, HULDRA_INFECT,
+        HUNGERING_BLADE, HUNTERS_CHARM, ICE_BOLT, INSPIRE_BLOODLUST, KILL, KILL_SELF,
+        LIGHTNING_BOLT, LIGHTNING_BOLT_REACH, LIGHTNING_BOLT_UNSTABLE, LIQUID_FIRE, LUNGE_ATTACK,
+        MANA_POTION, NATURES_BLESSING, NECROTIC_BAND, OGRE_WAR_HAMMER, OLD_FIREBALL,
         PENETRATING_ARROWS, RAPIER, ROBE, RUBY, SAPHIRE, SHACKLED_MIND_EXPOSE, SHIV,
         SLASHING_RAPIER, SMALL_SHIELD, SPEAR, SPIDER_BITE, SPIKE_SHIELD, SPIKE_TRAP, STAFF,
         STAFF_OF_PRESERVATION, STANCE_BULWARK, STANCE_FURY, SWEEP_ATTACK_PUSH,
@@ -554,9 +554,9 @@ pub fn create_character(
                 Attributes::new(9, 4, 3, 1),
                 pos,
             );
-            ogre.health.change_max_value_to(43);
+            ogre.health.change_max_value_to(70);
             ogre.armor_piece.set(Some(CHAIN_MAIL));
-            ogre.set_weapon(HandType::MainHand, BAD_WAR_HAMMER);
+            ogre.set_weapon(HandType::MainHand, OGRE_WAR_HAMMER);
             ogre.learn_ability(&ENEMY_TACKLE);
             ogre.learn_passive(PassiveSkill::BloodRage);
             ogre
@@ -722,6 +722,7 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
     test_fighter.set_weapon(HandType::MainHand, SWORD);
     test_fighter.set_shield(SMALL_SHIELD);
     test_fighter.armor_piece.set(Some(LEATHER_ARMOR));
+    test_fighter.trinket.set(Some(FLUTE));
 
     // TODO: lunge attack, not working properly? Weird targetting and resulted in a
     // stackoverflow when trying to commit it
@@ -810,6 +811,8 @@ fn make_test_mage(party: &Rc<Party>) -> Character {
     clara.learn_ability_enhancement(&MASSIVE_RADIUS);
     clara.trinket.set(Some(BATTLEMAGE_SIGIL));
     //clara.learn_ability(MIND_BLAST);
+
+    clara.stamina.lose(4);
 
     clara
 }
