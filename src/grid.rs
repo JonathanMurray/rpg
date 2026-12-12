@@ -53,10 +53,10 @@ use crate::{
         AbilityEnhancement, AbilityId, AbilityReach, AbilityTarget, AbilityVisualReaction,
         ActionReach, ActionTarget, AppliedEffect, ApplyCondition, ApplyEffect, AreaShape,
         AttackAction, AttackEnhancement, AttackEnhancementOnHitEffect, AudioVisuals, BaseAction,
-        Character, CharacterFacing, CircleEffect, ConcreteCircle, Condition, FlipbookWithDuration,
-        Goodness, HitType, Knockback, MovementType, PlayerId, Position, PushVector,
-        SpellTravelAnimation, SpriteVariant, TargetAcquisition, TargetPoint, TargetPrediction,
-        MOVE_DISTANCE_PER_RESOURCE,
+        Character, CharacterFacing, CircleEffect, ConcreteCircle, Condition, DynamicText,
+        FlipbookWithDuration, Goodness, HitType, Knockback, MovementType, PlayerId, Position,
+        PushVector, SpellTravelAnimation, SpriteVariant, TargetAcquisition, TargetPoint,
+        TargetPrediction, MOVE_DISTANCE_PER_RESOURCE,
     },
     drawing::{
         draw_cornered_rectangle_lines, draw_cross, draw_crosshair, draw_dashed_line_ex,
@@ -8218,7 +8218,7 @@ fn has_non_empty_movement_path(ui_state: &UiState) -> bool {
 pub fn draw_prediction(
     mid_pos: (f32, f32),
     headers: &[String],
-    details: &[(Cow<'static, str>, Goodness)],
+    details: &[(DynamicText, Goodness)],
 ) {
     let header_font = BIG_FONT.get().unwrap();
     let details_font = BIG_FONT.get().unwrap();
@@ -8257,7 +8257,7 @@ pub fn draw_prediction(
         let mut details_relative_y_interval = [f32::MAX, f32::MIN];
 
         for (line, _goodness) in details.iter() {
-            let dim = measure_text(line, Some(details_font), detail_font_size, 1.0);
+            let dim = measure_text(line.text, Some(details_font), detail_font_size, 1.0);
             details_w += dim.width + detail_pad * 2.0;
             if dim.height.is_finite() {
                 if dim.offset_y > details_max_offset {
@@ -8299,6 +8299,8 @@ pub fn draw_prediction(
         let mut params = header_params.clone();
         params.font = Some(details_font);
         params.font_size = detail_font_size;
+
+        let line = line.text;
 
         let dim = measure_text(line, Some(details_font), params.font_size, 1.0);
 

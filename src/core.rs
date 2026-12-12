@@ -3960,10 +3960,35 @@ pub enum ActorRollAttribute {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct DynamicText {
+    pub text: &'static str,
+    pub symbol: Option<String>,
+}
+
+impl Display for DynamicText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(symbol) = &self.symbol {
+            f.write_str(symbol)
+        } else {
+            f.write_str(self.text)
+        }
+    }
+}
+
+impl From<&'static str> for DynamicText {
+    fn from(value: &'static str) -> Self {
+        Self {
+            text: value,
+            symbol: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct ActionCalculation {
     actor: (ActorRollAttribute, u32),
     defender: Option<(DefenseType, i32)>,
-    components: Vec<(Cow<'static, str>, ActionCalculationComponent)>,
+    components: Vec<(DynamicText, ActionCalculationComponent)>,
 }
 
 impl ActionCalculation {
@@ -3980,7 +4005,7 @@ impl ActionCalculation {
         for (label, component) in &self.components {
             if let ActionCalculationComponent::FlatBonus(n) = *component {
                 result += n;
-                explanation.push_str(&format!(" {} |<faded>({})|", plus_minus(n), label));
+                explanation.push_str(&format!(" {} |<faded>({})|", plus_minus(n), label.text));
             }
         }
 
@@ -4004,7 +4029,7 @@ impl ActionCalculation {
         let mut reasons: Vec<Cow<'static, str>> = vec![];
         for (label, component) in &self.components {
             if let ActionCalculationComponent::Advantage(n) = *component {
-                reasons.push(label.clone());
+                reasons.push(label.text.into());
                 result += n;
             }
         }
@@ -4064,8 +4089,7 @@ fn calculate_action(
     main_damage_type: Option<DamageType>,
     pathfind_grid: &PathfindGrid,
 ) -> ActionCalculation {
-    let components: RefCell<Vec<(Cow<'static, str>, ActionCalculationComponent)>> =
-        RefCell::new(vec![]);
+    let components: RefCell<Vec<(DynamicText, ActionCalculationComponent)>> = RefCell::new(vec![]);
     let flat_comp = |label, n| {
         components
             .borrow_mut()
@@ -4186,8 +4210,13 @@ fn calculate_action(
 
     if let Some(dmg_type) = main_damage_type {
         if let Some(dmg_sensitivity) = defender.damage_sensitivity(dmg_type) {
-            let label = format!("|<status>{:?}|", dmg_sensitivity.cond().status_id());
-            sensitiv_comp(label.into(), dmg_sensitivity);
+            let cond = dmg_sensitivity.cond();
+            let symbol = format!("|<status>{:?}|", cond.status_id());
+            let dynamic_text = DynamicText {
+                text: cond.name(),
+                symbol: Some(symbol),
+            };
+            sensitiv_comp(dynamic_text, dmg_sensitivity);
         }
     }
 
@@ -4533,7 +4562,7 @@ fn roll_damage_amount(damage: DamageRange, damage_factor: f32) -> (u32, String) 
 pub struct AttackPrediction {
     pub min_damage: u32,
     pub max_damage: u32,
-    pub details: Vec<(Cow<'static, str>, Goodness)>,
+    pub details: Vec<(DynamicText, Goodness)>,
     pub area_targets: Vec<(CharacterId, Option<DamageInterval>)>,
     pub effective_armor_value: u32,
     pub crit_miss_chance: CritMissChance,
@@ -4549,7 +4578,7 @@ pub struct AbilityPrediction {
 pub struct TargetPrediction {
     pub damage: Option<DamageInterval>,
     pub is_buff: bool,
-    pub details: Vec<(Cow<'static, str>, Goodness)>,
+    pub details: Vec<(DynamicText, Goodness)>,
     pub effective_armor_value: Option<u32>,
     pub crit_miss_chance: Option<CritMissChance>,
 }
@@ -4644,7 +4673,7 @@ pub fn predict_ability(
 
         for (target_id, result) in event.affected_targets() {
             if simulated_roll.d20 == 1 {
-                let mut details: Vec<(Cow<'static, str>, Goodness)> = vec![];
+                let mut details: Vec<(DynamicText, Goodness)> = vec![];
 
                 if let Some(roll_type) = ability.roll {
                     let defender = characters.get(target_id);
@@ -9323,7 +9352,7 @@ impl Character {
         res
     }
 
-    fn spell_modifier_from_conditions(&self, mut f: impl FnMut(Cow<'static, str>, i32)) -> u32 {
+    fn spell_modifier_from_conditions(&self, mut f: impl FnMut(DynamicText, i32)) -> u32 {
         let mut res = 0;
         for (condition, state) in &self.conditions.borrow().map {
             if let Some(modifier) = condition.spell_modifier(state) {
@@ -9387,7 +9416,7 @@ impl Character {
     pub fn defense_from_conditions_f(
         &self,
         defense_type: DefenseType,
-        mut f: impl FnMut(Cow<'static, str>, i32),
+        mut f: impl FnMut(DynamicText, i32),
     ) -> i32 {
         let mut res: i32 = 0;
         for (cond, state) in &self.conditions.borrow().map {
@@ -9480,7 +9509,7 @@ impl Character {
         res
     }
 
-    fn attack_modifier_from_conditions(&self, mut f: impl FnMut(Cow<'static, str>, i32)) -> i32 {
+    fn attack_modifier_from_conditions(&self, mut f: impl FnMut(DynamicText, i32)) -> i32 {
         let mut res = 0;
         for (cond, _state) in &self.conditions.borrow().map {
             if let Some(modifier) = cond.attack_modifier() {
