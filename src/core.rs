@@ -26,7 +26,7 @@ use crate::d20::{self, probability_of_d20_reaching, roll_d20_with_advantage, Dic
 use crate::data::{quick_attack, FIRE_BOLT, UNDEFINED_ABILITY};
 use crate::game_ui::UsabilityProblem;
 use crate::game_ui_connection::{ActionOrSwitchTo, DebugEvent, GameUserInterfaceConnection};
-use crate::grid::{ControlPoint, ParticleShape};
+use crate::grid::{ControlPoint, ParticleShape, PointTargetKind};
 use crate::init_fight_map::GameInitState;
 use crate::pathfind::{
     Collision, Elevation, Occupation, PathfindGrid, Surface, SurfaceBrushSize, TargetLine,
@@ -1608,7 +1608,7 @@ impl CoreGame {
 
         for character in self.characters.iter() {
             if let Some(a) = character.channeled_ability.borrow_mut().as_mut() {
-                if let ActionTarget::Projectile(tl) = &mut a.use_ability.target {
+                if let ActionTarget::TargetLine { tl, .. } = &mut a.use_ability.target {
                     // A projectile's line is affected by obstructing characters, and therefore needs to be
                     // recalculated when characters move. This recalculation affects both how it's being displayed
                     // on the grid (as a preview), as well as the ability's eventual execution.
@@ -2043,7 +2043,7 @@ impl CoreGame {
                     impact_effect,
                     impact_circle,
                 } => {
-                    let target_line = selected_target.unwrap_projectile();
+                    let target_line = selected_target.unwrap_target_line();
 
                     let target_pos = target_line.destination;
 
@@ -2117,7 +2117,7 @@ impl CoreGame {
                     range: _,
                     area_effect,
                 } => {
-                    let tl = selected_target.unwrap_line();
+                    let tl = selected_target.unwrap_target_line();
 
                     let target_pos = tl.destination;
 
@@ -2207,8 +2207,9 @@ impl CoreGame {
                 AbilityTarget::Movement { .. } => {
                     if let Some(game) = real_game {
                         //dbg!(selected_target);
-                        let destination = selected_target.unwrap_position();
-                        let positions = vec![actor.pos(), destination];
+                        let tl = selected_target.unwrap_target_line();
+
+                        let positions = vec![actor.pos(), tl.destination];
 
                         if let Err(e) = game
                             .perform_movement(actor_id, positions, MovementType::Dash)
@@ -6307,8 +6308,10 @@ impl Action {
 pub enum ActionTarget {
     Character(CharacterId, Option<Vec<Position>>),
     Position(Position),
-    Line(TargetLine),
-    Projectile(TargetLine),
+    TargetLine {
+        tl: TargetLine,
+        kind: PointTargetKind,
+    },
     None,
 }
 
@@ -6334,17 +6337,10 @@ impl ActionTarget {
         }
     }
 
-    pub fn unwrap_projectile(&self) -> &TargetLine {
+    pub fn unwrap_target_line(&self) -> &TargetLine {
         match self {
-            Self::Projectile(tl) => tl,
+            Self::TargetLine { tl, .. } => tl,
             unexpected => panic!("Not projectile target: {:?}", unexpected),
-        }
-    }
-
-    pub fn unwrap_line(&self) -> &TargetLine {
-        match self {
-            Self::Line(tl) => tl,
-            unexpected => panic!("Not line target: {:?}", unexpected),
         }
     }
 }
@@ -6587,7 +6583,7 @@ impl Ability {
                 ..
             } => {
                 let circle_pos = match target {
-                    ActionTarget::Projectile(target_line) => Some(target_line.destination),
+                    ActionTarget::TargetLine { tl, .. } => Some(tl.destination),
                     _ => None,
                 };
                 if let Some(amount) = impact_effect.push_amount() {
@@ -7140,6 +7136,8 @@ pub struct AbilityEnhancement {
 
     pub apply_on_self: &'static [ApplyEffect],
     pub apply_on_self_per_area_target_hit: &'static [ApplyEffect],
+
+    pub improved_dash: bool,
 }
 
 impl AbilityEnhancement {
@@ -7162,6 +7160,7 @@ impl AbilityEnhancement {
             attack_effect: None,
             apply_on_self: &[],
             apply_on_self_per_area_target_hit: &[],
+            improved_dash: false,
         }
     }
 }

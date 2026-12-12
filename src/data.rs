@@ -2738,7 +2738,7 @@ pub const DASH: Ability = Ability {
         stamina: 2,
         mana: 0,
     },
-    possible_enhancements: &[&DASH_MOMENTUM],
+    possible_enhancements: &[&DASH_MOMENTUM, &DASH_RAM],
     target: AbilityTarget::Movement {
         range: Range::f32(7.5),
     },
@@ -2750,6 +2750,19 @@ pub const DASH: Ability = Ability {
         ..AudioVisuals::default()
     },
     ..Ability::default()
+};
+
+pub const DASH_RAM: AbilityEnhancement = AbilityEnhancement {
+    name: "Ram",
+    description: "Dash can pass through enemies",
+    icon: IconId::LungeAttack,
+    cost: Cost {
+        ap: 0,
+        stamina: 1,
+        mana: 0,
+    },
+    improved_dash: true,
+    ..AbilityEnhancement::default()
 };
 
 pub const DASH_MOMENTUM: AbilityEnhancement = AbilityEnhancement {

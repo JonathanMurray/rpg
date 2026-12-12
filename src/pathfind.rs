@@ -1042,7 +1042,9 @@ impl PathfindGrid {
 
         let stops_at_character = matches!(
             kind,
-            PointTargetKind::Movement | PointTargetKind::Projectile
+            PointTargetKind::Movement {
+                stop_at_character: true
+            } | PointTargetKind::Projectile
         );
         let obstructs = |occupation: Option<Occupation>,
                          obstructing_character: &mut Option<CharacterId>| {
@@ -1094,12 +1096,12 @@ impl PathfindGrid {
         });
 
         TargetLine {
-            based_on_relative_target_pos: relative_target_pos,
             line,
             destination: last_allowed.unwrap(),
             reached_full_range,
             obstructing_character,
-            based_on_range: range,
+            based_on_relative_target_pos: relative_target_pos,
+            based_on_range_and_kind: (range, kind),
             invalidated: false,
         }
     }
@@ -1114,9 +1116,6 @@ pub enum Collision {
 
 #[derive(Debug, Clone, PartialEq, Hash)]
 pub struct TargetLine {
-    // The position that was aimed at relative to the actor, when calculating the line. We record this, so that it can
-    // be used to recalculate the line accurately, if needed.
-    pub based_on_relative_target_pos: (i32, i32),
     // All the relevant positions; possibly including one obstructed cell beyond the destination
     pub line: Vec<Position>,
     // The last position in the line that wasn't obstructed
@@ -1125,8 +1124,13 @@ pub struct TargetLine {
     pub obstructing_character: Option<CharacterId>,
     // If the line ended naturally, rather than due to obstruction
     pub reached_full_range: bool,
-    // The range that was used to calculate the line
-    pub based_on_range: Range,
+
+    // The position that was aimed at relative to the actor, when calculating the line. We record this, so that it can
+    // be used to recalculate the line accurately, if needed.
+    pub based_on_relative_target_pos: (i32, i32),
+
+    // The input that was used to calculate the line
+    pub based_on_range_and_kind: (Range, PointTargetKind),
 
     // A channeled projectile's target line can be invalidated when characters move around,
     // to force re-calculation. Its previous trajectory may no longer be correct.

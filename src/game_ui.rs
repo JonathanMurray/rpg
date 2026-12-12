@@ -49,7 +49,7 @@ use crate::{
     },
     grid::{
         EffectData, EffectGraphics, EffectKind, EffectPosition, GameGrid, GridOutcome, NewState,
-        TargetEffectPreview, TextEffect,
+        PointTargetKind, TargetEffectPreview, TextEffect,
     },
     init_fight_map::GameInitState,
     pathfind::{Elevation, Occupation, PathfindGrid, Surface, TerrainType},
@@ -152,10 +152,7 @@ impl UiState {
                         _ => panic!(),
                     };
                 }
-                ConfiguredAction::UseAbility { target, .. } => {
-                    println!("Previous ui target: {:?}", target);
-                    *target = new_target
-                }
+                ConfiguredAction::UseAbility { target, .. } => *target = new_target,
 
                 unexpected => panic!("Action has no target: {:?}", unexpected),
             },
@@ -284,12 +281,19 @@ fn can_use_ability(
             check_reach_and_line_of_sight(TargetPoint::Pos(*target_pos))
         }
 
-        ActionTarget::Projectile(tl) => {
-            assert!(matches!(ability.target, AbilityTarget::Projectile { .. }));
-            check_reach_and_line_of_sight(TargetPoint::Pos(*&tl.destination))
-        }
-        ActionTarget::Line(tl) => {
-            assert!(matches!(ability.target, AbilityTarget::Line { .. }));
+        ActionTarget::TargetLine { tl, kind } => {
+            match kind {
+                PointTargetKind::Line => {
+                    assert!(matches!(ability.target, AbilityTarget::Line { .. }))
+                }
+                PointTargetKind::Projectile => {
+                    assert!(matches!(ability.target, AbilityTarget::Projectile { .. }))
+                }
+                PointTargetKind::Movement { .. } => {
+                    assert!(matches!(ability.target, AbilityTarget::Movement { .. }))
+                }
+                unhandled => todo!("Unhandled target line target type: {:?}", unhandled),
+            }
             check_reach_and_line_of_sight(TargetPoint::Pos(*&tl.destination))
         }
 
@@ -1055,8 +1059,7 @@ impl UserInterface {
                             Some(self.characters.get(*character_id).pos())
                         }
                         ActionTarget::Position(pos) => Some(*pos),
-                        ActionTarget::Projectile(tl) => Some(tl.destination),
-                        ActionTarget::Line(tl) => Some(tl.destination),
+                        ActionTarget::TargetLine { tl, .. } => Some(tl.destination),
                         ActionTarget::None => None,
                     },
                     _ => None,

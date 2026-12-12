@@ -3687,8 +3687,7 @@ impl GameGrid {
                         target:
                             t @ (ActionTarget::Character(..)
                             | ActionTarget::Position(..)
-                            | ActionTarget::Projectile { .. }
-                            | ActionTarget::Line(..)),
+                            | ActionTarget::TargetLine { .. }),
                         ..
                     } => {
                         outcome.switched_players_action_target = true;
@@ -3892,6 +3891,7 @@ impl GameGrid {
                 } => {
                     let mut increased_radius_tenths = 0;
                     let mut increased_range_tenths = 0;
+                    let mut movement_stops_at_character = true;
 
                     for effect in selected_enhancements.iter().filter_map(|e| e.spell_effect) {
                         if effect.increased_radius_tenths > 0 {
@@ -3902,6 +3902,12 @@ impl GameGrid {
                         if effect.increased_range_tenths > 0 {
                             increased_range_tenths =
                                 increased_range_tenths + effect.increased_range_tenths;
+                        }
+                    }
+
+                    for e in selected_enhancements {
+                        if e.improved_dash {
+                            movement_stops_at_character = false;
                         }
                     }
 
@@ -4014,7 +4020,9 @@ impl GameGrid {
                                 should_highlight_character_occupations = true;
                             }
                             MouseState::RequiresPointTarget {
-                                kind: PointTargetKind::Movement,
+                                kind: PointTargetKind::Movement {
+                                    stop_at_character: movement_stops_at_character,
+                                },
                                 range: *range,
                             }
                         }
@@ -4134,26 +4142,40 @@ impl GameGrid {
 
                 let actor = &self.characters[&self.active_character_id];
 
+                let refresh_target_line = |tl: &mut TargetLine| {
+                    // Compare what the tl was built from, against the current actual constraints
+                    if tl.based_on_range_and_kind != (range, kind) {
+                        println!(
+                            "Recalculating target line; input changed from {:?} to {:?}",
+                            tl.based_on_range_and_kind,
+                            (range, kind)
+                        );
+
+                        *tl = self.pathfind_grid.calculate_target_line(
+                            range,
+                            actor,
+                            pos_add(actor.pos(), tl.based_on_relative_target_pos),
+                            kind,
+                        );
+                        true
+                    } else {
+                        false
+                    }
+                };
+
                 match kind {
                     PointTargetKind::PositionCircle => {}
-                    PointTargetKind::Line => {
-                        if let ActionTarget::Line(mut tl) = ui_state.players_action_target() {
-                            if tl.based_on_range != range {
-                                println!(
-                                    "Recalculating target line; range changed from {:?} to {:?}",
-                                    tl.based_on_range, range
-                                );
-
-                                tl = self.pathfind_grid.calculate_target_line(
-                                    range,
-                                    actor,
-                                    pos_add(actor.pos(), tl.based_on_relative_target_pos),
+                    PointTargetKind::Line | PointTargetKind::Projectile => {
+                        if let ActionTarget::TargetLine { mut tl, kind } =
+                            ui_state.players_action_target()
+                        {
+                            if refresh_target_line(&mut tl) {
+                                ui_state.set_target(ActionTarget::TargetLine {
+                                    tl: tl.clone(),
                                     kind,
-                                );
-                                ui_state.set_target(ActionTarget::Line(tl.clone()));
+                                });
                                 outcome.switched_players_action_target = true;
                             }
-
                             self.draw_target_line(&tl, true);
                             shown_target_line = Some(tl);
                         } else if can_use_mouse_pos {
@@ -4168,23 +4190,21 @@ impl GameGrid {
                             shown_target_line = Some(tl);
                         }
                     }
-                    PointTargetKind::Projectile => {
-                        if let ActionTarget::Projectile(mut tl) = ui_state.players_action_target() {
-                            if tl.based_on_range != range {
-                                println!(
-                                    "Recalculating target line; range changed from {:?} to {:?}",
-                                    tl.based_on_range, range
-                                );
-                                tl = self.pathfind_grid.calculate_target_line(
-                                    range,
-                                    actor,
-                                    pos_add(actor.pos(), tl.based_on_relative_target_pos),
-                                    PointTargetKind::Projectile,
-                                );
-                                ui_state.set_target(ActionTarget::Projectile(tl.clone()));
+
+                    PointTargetKind::Movement { .. } => {
+                        // Show clearly the terrain boundaries, when using Dash
+                        self.draw_occupation(OccupationFilter::Terrain);
+
+                        if let ActionTarget::TargetLine { mut tl, kind } =
+                            ui_state.players_action_target()
+                        {
+                            if refresh_target_line(&mut tl) {
+                                ui_state.set_target(ActionTarget::TargetLine {
+                                    tl: tl.clone(),
+                                    kind,
+                                });
                                 outcome.switched_players_action_target = true;
                             }
-
                             self.draw_target_line(&tl, true);
                             shown_target_line = Some(tl);
                         } else if can_use_mouse_pos {
@@ -4192,35 +4212,15 @@ impl GameGrid {
                                 range,
                                 actor,
                                 mouse_grid_pos,
-                                PointTargetKind::Projectile,
+                                kind,
                             );
+
                             self.draw_target_line(&tl, false);
                             shown_target_line = Some(tl);
                         }
-                    }
-                    PointTargetKind::Movement => {
-                        // Show clearly the terrain boundaries, when using Dash
-                        self.draw_occupation(OccupationFilter::Terrain);
-                        let mut has_locked_target = false;
-                        let mut target_pos = if can_use_mouse_pos {
-                            Some(mouse_grid_pos)
-                        } else {
-                            None
-                        };
-                        if let ActionTarget::Position(to) = ui_state.players_action_target() {
-                            target_pos = Some(to);
-                            has_locked_target = true;
-                        }
-                        if let Some(to) = target_pos {
-                            let tl = self.pathfind_grid.calculate_target_line(
-                                range,
-                                &self.characters[&self.active_character_id],
-                                to,
-                                PointTargetKind::Movement,
-                            );
-                            self.draw_target_line(&tl, has_locked_target);
+
+                        if let Some(tl) = &shown_target_line {
                             let destination = tl.destination;
-                            shown_target_line = Some(tl);
                             if self.pathfind_grid.is_free(
                                 Occupation::Character(self.active_character_id),
                                 destination,
@@ -4234,8 +4234,12 @@ impl GameGrid {
                                     false,
                                 );
                             } else {
+                                // In case a valid target had been set previously, and then been made invalid, we need to clear it here.
+                                // E.g. you insert a valid destination for enhanced Dash ability which allows going through other characters;
+                                // then you unselect the enhancement; at that point the locked target is no longer valid.
+                                ui_state.set_target(ActionTarget::None);
+
                                 mouse_pos_target_problem = Some("Blocked");
-                                //println!("blocked!");
                             }
                         }
                     }
@@ -4495,9 +4499,7 @@ impl GameGrid {
                 MouseState::RequiresPointTarget { kind, .. } => {
                     let already_has_point_target = matches!(
                         ui_state.players_action_target(),
-                        ActionTarget::Position { .. }
-                            | ActionTarget::Projectile { .. }
-                            | ActionTarget::Line(..)
+                        ActionTarget::Position { .. } | ActionTarget::TargetLine { .. }
                     );
                     if already_has_point_target
                     /*&& is_mouse_within_grid */
@@ -4564,7 +4566,7 @@ impl GameGrid {
                                     CursorTextColor::Info,
                                 ));
                             }
-                            PointTargetKind::Movement => {
+                            PointTargetKind::Movement { .. } => {
                                 if let Some(text) = mouse_pos_target_problem {
                                     front_cursor_text = Some(CursorText::new(
                                         text,
@@ -4646,30 +4648,22 @@ impl GameGrid {
                         dbg!(ui_state.players_action_target());
                         if ui_state.players_action_target() == ActionTarget::None {
                             // Had no target => set target
+                            dbg!(mouse_pos_target_problem);
                             if mouse_pos_target_problem.is_none() {
                                 println!("Set target");
                                 let target = match kind {
-                                    PointTargetKind::Projectile { .. } => {
-                                        let target_line = shown_target_line.as_ref().unwrap();
-                                        //dbg!(target_line);
-                                        ActionTarget::Projectile(target_line.clone())
-                                    }
-                                    PointTargetKind::Line => {
-                                        let target_line = shown_target_line.as_ref().unwrap();
-                                        //dbg!(target_line);
-                                        ActionTarget::Line(target_line.clone())
+                                    PointTargetKind::Projectile { .. }
+                                    | PointTargetKind::Line
+                                    | PointTargetKind::Movement { .. } => {
+                                        let tl = shown_target_line.as_ref().unwrap().clone();
+                                        ActionTarget::TargetLine { tl, kind }
                                     }
                                     _ => {
-                                        let target_pos = shown_target_line
-                                            .map(|t| t.destination)
-                                            .unwrap_or(mouse_grid_pos);
-                                        println!(
-                                            "Set target to line destination: {:?}",
-                                            target_pos
-                                        );
-                                        ActionTarget::Position(target_pos)
+                                        assert_eq!(shown_target_line, None);
+                                        ActionTarget::Position(mouse_grid_pos)
                                     }
                                 };
+
                                 ui_state.set_target(target);
                                 outcome.switched_players_action_target = true;
                             }
@@ -5014,7 +5008,7 @@ impl GameGrid {
                     },
                 );
             }
-            ActionTarget::Projectile(tl) => {
+            ActionTarget::TargetLine { tl, kind } => {
                 let cannot_reach = matches!(
                     range_indicator,
                     Some((_, _, RangeIndicatorType::CannotReach, _))
@@ -5029,21 +5023,7 @@ impl GameGrid {
                     },
                 );
             }
-            ActionTarget::Line(tl) => {
-                let cannot_reach = matches!(
-                    range_indicator,
-                    Some((_, _, RangeIndicatorType::CannotReach, _))
-                );
-                let target_pos = tl.destination;
-                action_target_crosshairs.insert(
-                    self.active_character_id,
-                    ActionTargetCrosshair {
-                        target: target_pos,
-                        character_target: false,
-                        valid_target: !cannot_reach,
-                    },
-                );
-            }
+
             ActionTarget::None => {}
         }
 
@@ -5130,14 +5110,17 @@ impl GameGrid {
                         .get(&target_ch)
                         .map(|target_ch| target_ch.pos()),
                     ActionTarget::Position(pos) => Some(*pos),
-                    ActionTarget::Line(target_line) => Some(target_line.destination),
-                    ActionTarget::Projectile(target_line) => {
+                    ActionTarget::TargetLine {
+                        tl: target_line,
+                        kind,
+                    } => {
                         if target_line.invalidated {
+                            let range = target_line.based_on_range_and_kind.0;
                             *target_line = self.pathfind_grid.calculate_target_line(
-                                target_line.based_on_range,
+                                range,
                                 char,
                                 pos_add(char.pos(), target_line.based_on_relative_target_pos),
-                                PointTargetKind::Projectile,
+                                *kind,
                             );
                         }
 
@@ -5240,8 +5223,7 @@ impl GameGrid {
                             );
                         };
                     }
-                    ActionTarget::Line(..) => panic!("line with AoE"),
-                    ActionTarget::Projectile(tl) => {
+                    ActionTarget::TargetLine { tl, .. } => {
                         assert!(
                             !tl.invalidated,
                             "target line should have been recalculated if invalidated"
@@ -5325,8 +5307,7 @@ impl GameGrid {
                 .get(&target_ch)
                 .map(|target_ch| target_ch.pos()),
             ActionTarget::Position(pos) => Some(*pos),
-            ActionTarget::Line(target_line) => Some(target_line.destination),
-            ActionTarget::Projectile(target_line) => Some(target_line.destination),
+            ActionTarget::TargetLine { tl, .. } => Some(tl.destination),
             ActionTarget::None => None,
         }
     }
@@ -5400,8 +5381,7 @@ impl GameGrid {
                                 self.characters.get(ch_id).unwrap().pos()
                             }
                             ActionTarget::Position(pos) => *pos,
-                            ActionTarget::Line(target_line) => target_line.destination,
-                            ActionTarget::Projectile(target_line) => target_line.destination,
+                            ActionTarget::TargetLine { tl, .. } => tl.destination,
                             ActionTarget::None => mouse_grid_pos,
                         };
                         if ability.targets_single_character()
@@ -6164,8 +6144,9 @@ impl GameGrid {
                             Some(TargetPoint::Char(&self.characters[target_char_id]))
                         }
                         ActionTarget::Position(pos) => Some(TargetPoint::Pos(*pos)),
-                        ActionTarget::Projectile(tl) => Some(TargetPoint::Pos(tl.destination)),
-                        ActionTarget::Line(tl) => Some(TargetPoint::Pos(tl.destination)),
+                        ActionTarget::TargetLine { tl, .. } => {
+                            Some(TargetPoint::Pos(tl.destination))
+                        }
                         ActionTarget::None => {
                             let mut pos = None;
                             if let Some(hovered_id) = self.hovered_character {
@@ -8213,12 +8194,12 @@ enum MouseState {
     None,
 }
 
-#[derive(PartialEq, Copy, Clone, Debug)]
+#[derive(PartialEq, Copy, Clone, Debug, Hash)]
 pub enum PointTargetKind {
     PositionCircle,
     Line,
     Projectile,
-    Movement,
+    Movement { stop_at_character: bool },
 }
 
 fn has_non_empty_movement_path(ui_state: &UiState) -> bool {

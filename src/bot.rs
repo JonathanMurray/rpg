@@ -623,7 +623,10 @@ fn maybe_ability_action(
                     );
                     return Some(ability_action(
                         ability,
-                        ActionTarget::Projectile(target_line),
+                        ActionTarget::TargetLine {
+                            tl: target_line,
+                            kind: PointTargetKind::Projectile,
+                        },
                     ));
                 }
                 AbilityTarget::PositionCircle { .. } => {
@@ -642,7 +645,13 @@ fn maybe_ability_action(
                             target.pos(),
                             PointTargetKind::Line,
                         );
-                        return Some(ability_action(ability, ActionTarget::Line(target_line)));
+                        return Some(ability_action(
+                            ability,
+                            ActionTarget::TargetLine {
+                                tl: target_line,
+                                kind: PointTargetKind::Line,
+                            },
+                        ));
                     }
                 }
                 AbilityTarget::Character { .. } => {

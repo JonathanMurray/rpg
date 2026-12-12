@@ -378,6 +378,11 @@ fn ability_enhancement_tooltip(enhancement: &AbilityEnhancement) -> Tooltip {
 
     t.technical_description.push(ENHANCEMENT_LINE.into());
 
+    if enhancement.improved_dash {
+        t.technical_description
+            .push("Can pass through other characters".into());
+    }
+
     if let Some(effect) = enhancement.spell_effect {
         if effect.roll_bonus > 0 {
             t.technical_description

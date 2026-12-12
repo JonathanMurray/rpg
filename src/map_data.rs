@@ -15,7 +15,7 @@ use crate::{
         quick_attack, ADRENALIN_POTION, ARCANE_BOW, ARCANE_RING, ASSASSINS_VIAL, BAD_BOW,
         BAD_DAGGER, BAD_RAPIER, BAD_SMALL_SHIELD, BAD_SWORD, BAD_WAR_HAMMER, BATTLEMAGE_SIGIL,
         BOSS_AXE, BRACE, CHAIN_MAIL, CHANGE_STANCE, CHEAT_BOW, COLD_ARROW_CONSUMABLE, DASH,
-        DASH_MOMENTUM, DRAUG_CLAW, DRAUG_HAUNT, DRAUG_NECKLACE, DRUID_COAT, ENEMY_BRACE,
+        DASH_MOMENTUM, DASH_RAM, DRAUG_CLAW, DRAUG_HAUNT, DRAUG_NECKLACE, DRUID_COAT, ENEMY_BRACE,
         ENEMY_BURNING_ARROW, ENEMY_EARTHQUAKE, ENEMY_ESCAPE, ENEMY_FROST_BEAM, ENEMY_RALLY,
         ENEMY_TACKLE, ENERGY_POTION, ENSLAVED_RAPIER, ENSLAVED_SWORD, EXECUTE, EXECUTE_BLOODLUST,
         EXPLODING_ARROW_CONSUMABLE, FIRE_ARROW_CONSUMABLE, FIRE_BOLT, HULDRA_BLOOD_MAGIC,
@@ -730,7 +730,7 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
     test_fighter.learn_ability_enhancement(&SHIELD_BASH_KNOCKBACK);
     test_fighter.learn_ability(&CHANGE_STANCE);
     test_fighter.learn_ability(&DASH);
-    test_fighter.learn_ability_enhancement(&DASH_MOMENTUM);
+    test_fighter.learn_ability_enhancement(&DASH_RAM);
     test_fighter.learn_attack_enhancement(*quick_attack());
     test_fighter.learn_ability(&SWEEP_ATTACK);
     test_fighter.health.lose(10);

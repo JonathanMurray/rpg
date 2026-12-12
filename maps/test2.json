@@ -359,32 +359,10 @@
   "control_points": {},
   "characters": [
     {
-      "type_": "Alice",
-      "pos": [
-        10,
-        34
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
       "type_": "Bruiser",
       "pos": [
         16,
         34
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Clara",
-      "pos": [
-        22,
-        28
       ],
       "health": null,
       "main_hand": null,
@@ -407,6 +385,17 @@
       "pos": [
         13,
         28
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Bob",
+      "pos": [
+        19,
+        33
       ],
       "health": null,
       "main_hand": null,
