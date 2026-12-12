@@ -845,7 +845,7 @@
       "type_": "Scoundrel",
       "pos": [
         45,
-        21
+        22
       ],
       "health": null,
       "main_hand": null,
@@ -888,8 +888,19 @@
     {
       "type_": "Spider",
       "pos": [
-        44,
-        31
+        46,
+        25
+      ],
+      "health": null,
+      "main_hand": null,
+      "shield": null,
+      "name": null
+    },
+    {
+      "type_": "Spider",
+      "pos": [
+        33,
+        5
       ],
       "health": null,
       "main_hand": null,

@@ -13,7 +13,9 @@ use macroquad::{
 };
 
 use rpg::action_button::ButtonAction;
-use rpg::core::{ArrowStack, BaseAction, Character, EquipmentEntry, Party, PlayerId};
+use rpg::core::{
+    ArrowStack, BaseAction, Character, ConsumableStack, EquipmentEntry, Party, PlayerId,
+};
 
 use rpg::data::{
     quick_attack, ARCANE_BOW, ARCANE_POTION, BATTLEMAGE_SIGIL, CHANGE_STANCE, CRIPPLING_SHOT,
@@ -173,7 +175,9 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                                 ButtonAction::AttackEnhancement(CRIPPLING_SHOT),
                                 ButtonAction::Action(BaseAction::UseAbility(&NATURES_BLESSING)),
                             ],
-                            vec![EquipmentEntry::Consumable(EXPLODING_ARROW_CONSUMABLE)],
+                            vec![EquipmentEntry::Consumable(ConsumableStack::single(
+                                &EXPLODING_ARROW_CONSUMABLE,
+                            ))],
                         ),
                     ),
                 ],
@@ -238,7 +242,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                             vec![ButtonAction::AbilityEnhancement(&SWEEP_ATTACK_PUSH)],
                             vec![
                                 EquipmentEntry::Weapon(HUNGERING_BLADE),
-                                EquipmentEntry::Consumable(TOXIC_GRENADE),
+                                EquipmentEntry::Consumable(ConsumableStack::single(&TOXIC_GRENADE)),
                             ],
                         ),
                     ),
@@ -253,7 +257,9 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                         PlayerId::Clara,
                         CharacterGrowth::of(
                             vec![ButtonAction::AbilityEnhancement(&MASSIVE_RADIUS)],
-                            vec![EquipmentEntry::Consumable(ARCANE_POTION)],
+                            vec![EquipmentEntry::Consumable(ConsumableStack::single(
+                                &ARCANE_POTION,
+                            ))],
                         ),
                     ),
                 ],
@@ -270,7 +276,7 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                         CharacterGrowth::of(
                             vec![],
                             vec![
-                                EquipmentEntry::Consumable(MANA_POTION),
+                                EquipmentEntry::Consumable(ConsumableStack::single(&MANA_POTION)),
                                 EquipmentEntry::Trinket(BATTLEMAGE_SIGIL),
                                 EquipmentEntry::Weapon(STAFF_OF_PRESERVATION),
                             ],
@@ -278,7 +284,12 @@ async fn run_demo(resources: &GameResources, sound_player: SoundPlayer, fight_id
                     ),
                     (
                         PlayerId::Bob,
-                        CharacterGrowth::of(vec![], vec![EquipmentEntry::Consumable(LIQUID_FIRE)]),
+                        CharacterGrowth::of(
+                            vec![],
+                            vec![EquipmentEntry::Consumable(ConsumableStack::single(
+                                &LIQUID_FIRE,
+                            ))],
+                        ),
                     ),
                 ],
             ),

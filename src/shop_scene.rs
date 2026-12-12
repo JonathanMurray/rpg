@@ -19,7 +19,7 @@ use crate::{
 
 use crate::{
     base_ui::{draw_text_crisp, Drawable, TextLine},
-    core::{ArrowStack, Character, EquipmentEntry, Party},
+    core::{ArrowStack, Character, ConsumableStack, EquipmentEntry, Party},
     data::{
         ADRENALIN_POTION, ARCANE_POTION, BOW, CHAIN_MAIL, DAGGER, ENERGY_POTION, HEALTH_POTION,
         LEATHER_ARMOR, MANA_POTION, MEDIUM_SHIELD, PENETRATING_ARROWS, RAPIER, SMALL_SHIELD, SWORD,
@@ -238,11 +238,26 @@ pub fn generate_shop_contents() -> Vec<ShopEntry> {
         (EquipmentEntry::Armor(CHAIN_MAIL), 12),
         (EquipmentEntry::Shield(SMALL_SHIELD), 5),
         (EquipmentEntry::Shield(MEDIUM_SHIELD), 5),
-        (EquipmentEntry::Consumable(HEALTH_POTION), 4),
-        (EquipmentEntry::Consumable(MANA_POTION), 4),
-        (EquipmentEntry::Consumable(ADRENALIN_POTION), 6),
-        (EquipmentEntry::Consumable(ENERGY_POTION), 6),
-        (EquipmentEntry::Consumable(ARCANE_POTION), 4),
+        (
+            EquipmentEntry::Consumable(ConsumableStack::single(&HEALTH_POTION)),
+            4,
+        ),
+        (
+            EquipmentEntry::Consumable(ConsumableStack::single(&MANA_POTION)),
+            4,
+        ),
+        (
+            EquipmentEntry::Consumable(ConsumableStack::single(&ADRENALIN_POTION)),
+            6,
+        ),
+        (
+            EquipmentEntry::Consumable(ConsumableStack::single(&ENERGY_POTION)),
+            6,
+        ),
+        (
+            EquipmentEntry::Consumable(ConsumableStack::single(&ARCANE_POTION)),
+            4,
+        ),
     ];
 
     select_n_random(candidate_items, 5)

@@ -8,8 +8,8 @@ use crate::{
     bot::{BotAction, BotBehaviour, FighterBehaviour, MageBehaviour},
     core::{
         Ability, ArrowStack, Attributes, Bot, Character, CharacterId, CharacterKind, Condition,
-        EquipmentEntry, EquipmentSlotRole::MainHand, HandType, Party, PassiveSkill, PlayerId,
-        Position, Shield, Weapon,
+        ConsumableStack, EquipmentEntry, EquipmentSlotRole::MainHand, HandType, Party,
+        PassiveSkill, PlayerId, Position, Shield, Weapon,
     },
     data::{
         quick_attack, ADRENALIN_POTION, ARCANE_BOW, ARCANE_RING, ASSASSINS_VIAL, BAD_BOW,
@@ -654,7 +654,9 @@ pub fn make_starting_party() -> (Rc<Party>, Vec<Character>) {
     alice.set_weapon(HandType::MainHand, BOW);
     alice.try_gain_equipment(EquipmentEntry::Weapon(DAGGER));
 
-    alice.try_gain_equipment(EquipmentEntry::Consumable(FIRE_ARROW_CONSUMABLE));
+    alice.try_gain_equipment(EquipmentEntry::Consumable(ConsumableStack::single(
+        &FIRE_ARROW_CONSUMABLE,
+    )));
 
     alice.armor_piece.set(Some(SHIRT));
     alice.learn_ability(&DASH);
@@ -676,7 +678,6 @@ pub fn make_starting_party() -> (Rc<Party>, Vec<Character>) {
     bob.learn_ability(shield_bash());
     bob.learn_ability_enhancement(&SHIELD_BASH_KNOCKBACK);
     //bob.learn_ability_enhancement(&DASH_MOMENTUM);
-    bob.try_gain_equipment(EquipmentEntry::Consumable(HEALTH_POTION));
 
     //bob.learn_ability(&CHANGE_STANCE);
     //bob.learn_attack_enhancement(*quick_attack());
@@ -733,9 +734,8 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
     test_fighter.learn_ability(&SWEEP_ATTACK);
     test_fighter.health.lose(10);
     test_fighter.try_gain_equipment(EquipmentEntry::Weapon(BOW));
-    test_fighter.try_gain_equipment(EquipmentEntry::Consumable(SHIV));
-    test_fighter.try_gain_equipment(EquipmentEntry::Consumable(SHIV));
-    test_fighter.try_gain_equipment(EquipmentEntry::Consumable(SHIV));
+    test_fighter.try_gain_equipment(EquipmentEntry::Consumable(ConsumableStack::single(&SHIV)));
+    test_fighter.try_gain_equipment(EquipmentEntry::Consumable(ConsumableStack::new(&SHIV, 4)));
     test_fighter
 }
 
@@ -752,8 +752,6 @@ pub fn make_test_archer(party: &Rc<Party>) -> Character {
     test_archer.set_weapon(HandType::MainHand, BOW);
     test_archer.armor_piece.set(Some(SHIRT));
 
-    test_archer.try_gain_equipment(EquipmentEntry::Consumable(EXPLODING_ARROW_CONSUMABLE));
-    test_archer.try_gain_equipment(EquipmentEntry::Consumable(COLD_ARROW_CONSUMABLE));
     test_archer.health.lose(10);
 
     test_archer.trinket.set(Some(NECROTIC_BAND));
@@ -809,9 +807,5 @@ fn make_test_mage(party: &Rc<Party>) -> Character {
 
     // TODO
 
-    clara.try_gain_equipment(EquipmentEntry::Consumable(MANA_POTION));
-    clara.try_gain_equipment(EquipmentEntry::Consumable(ARCANE_POTION));
-    clara.try_gain_equipment(EquipmentEntry::Consumable(LIQUID_FIRE));
-    clara.try_gain_equipment(EquipmentEntry::Consumable(TOXIC_GRENADE));
     clara
 }

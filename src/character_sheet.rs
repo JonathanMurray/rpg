@@ -235,7 +235,7 @@ impl CharacterSheet {
         is_active_character: bool,
     ) -> CharacterSheetOutcome {
         if let Some(msg) = self.equipment_changed.read() {
-            dbg!(msg);
+            //dbg!(msg);
             println!("CHAR EQUIPMENT CHANGED. UPDATING CHARACTER SHEET...");
 
             if matches!(msg, ChangedEquipmentMessage::AffectedEquipped) {
@@ -348,7 +348,7 @@ impl CharacterSheet {
                         .unwrap()
                         .equipment;
                     let ability = match equipment_entry {
-                        EquipmentEntry::Consumable(consumable) => consumable.ability,
+                        EquipmentEntry::Consumable(stack) => stack.consumable.ability,
                         unexpected => panic!("Unexpected: {:?}", unexpected),
                     };
 

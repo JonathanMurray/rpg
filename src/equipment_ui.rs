@@ -30,8 +30,8 @@ use crate::{
     character_sheet::MoneyText,
     core::{
         ApplyEffect, AreaShape, ArmorPiece, ArrowStack, AttackHitEffect, Character, Circumstance,
-        Condition, Consumable, Cost, EquipEffect, EquipmentEntry, EquipmentSlotRole, HandType,
-        Shield, Trinket, Weapon, WeaponGrip, WeaponRange,
+        Condition, Consumable, ConsumableStack, Cost, EquipEffect, EquipmentEntry,
+        EquipmentSlotRole, HandType, Shield, Trinket, Weapon, WeaponGrip, WeaponRange,
     },
     drawing::{draw_dashed_line, draw_dashed_rectangle_lines},
     game_ui::draw_rectangle_lines2,
@@ -53,7 +53,7 @@ pub fn equipment_tooltip(entry: &EquipmentEntry, character: Option<&Character>) 
         EquipmentEntry::Armor(armor) => armor_tooltip(armor),
         EquipmentEntry::Arrows(stack) => arrow_tooltip(stack),
         EquipmentEntry::Trinket(trinket) => trinket_tooltip(trinket),
-        EquipmentEntry::Consumable(consumable) => consumable_tooltip(consumable, character),
+        EquipmentEntry::Consumable(stack) => consumable_tooltip(stack, character),
     };
 
     tooltip.validate_strings();
@@ -99,7 +99,8 @@ fn trinket_tooltip(trinket: &Trinket) -> Tooltip {
     t
 }
 
-fn consumable_tooltip(consumable: &Consumable, character: Option<&Character>) -> Tooltip {
+fn consumable_tooltip(stack: &ConsumableStack, character: Option<&Character>) -> Tooltip {
+    let consumable = stack.consumable;
     let a = consumable.ability;
     let mut tooltip = ability_tooltip(a, character);
     tooltip.description = Some(
@@ -622,8 +623,11 @@ impl EquipmentSection {
             if is_hovered {
                 if is_mouse_button_pressed(MouseButton::Right) {
                     if let Some(content) = &slot.content {
-                        if let EquipmentEntry::Consumable(consumable) = content.equipment {
-                            if self.character.fullfils_consumable_requirement(&consumable) {
+                        if let EquipmentEntry::Consumable(stack) = content.equipment {
+                            if self
+                                .character
+                                .fullfils_consumable_requirement(stack.consumable)
+                            {
                                 requested_consumption =
                                     Some(EquipmentConsumption { equipment_idx: idx });
                                 self.sound_player.play(SoundId::ClickButton);
@@ -659,19 +663,9 @@ impl EquipmentSection {
                                     *to_idx = Some(idx);
                                 } else {
                                     println!("PERFORM DRAG");
-
-                                    for i in [0, 1] {
-                                        let entry_a = slots[i]
-                                            .content
-                                            .as_ref()
-                                            .map(|content| content.equipment);
-                                        let role_b = slots[(i + 1) % 2].role();
-
-                                        self.character.set_equipment(entry_a, role_b);
-                                    }
-
+                                    self.character
+                                        .swap_equipment_slots(slots[0].role, slots[1].role);
                                     self.sound_player.play(SoundId::DropEquipment);
-
                                     drag = None;
                                 }
                             }
@@ -1014,6 +1008,7 @@ impl Drawable for EquipmentSlot {
 
             let quantity = match content.equipment {
                 EquipmentEntry::Arrows(arrow_stack) => Some(arrow_stack.quantity),
+                EquipmentEntry::Consumable(stack) => Some(stack.quantity),
                 _ => None,
             };
 
@@ -1024,18 +1019,19 @@ impl Drawable for EquipmentSlot {
                 let text_dim = measure_text(&text, Some(&self.font), font_size, 1.0);
                 let x0 = x + margin;
                 let y0 = y + margin;
-                let padding = 2.0;
+                let hor_pad = 4.0;
+                let vert_pad = 2.0;
                 draw_rectangle(
                     x0,
                     y0,
-                    text_dim.width + padding * 2.0,
-                    text_dim.height + padding * 2.0,
-                    Color::new(0.0, 0.0, 0.0, 0.4),
+                    text_dim.width + hor_pad * 2.0,
+                    text_dim.height + vert_pad * 2.0,
+                    Color::new(0.0, 0.0, 0.0, 0.8),
                 );
                 draw_text_crisp(
                     &text,
-                    x0 + padding,
-                    y0 + padding + text_dim.offset_y,
+                    x0 + hor_pad,
+                    y0 + vert_pad + text_dim.offset_y,
                     TextParams {
                         font: Some(&self.font),
                         font_size,

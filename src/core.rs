@@ -211,7 +211,7 @@ impl CoreGame {
 
                 self.perform_end_of_turn_active_character().await;
                 self.active_character().is_part_of_active_group.set(false);
-                println!("active char ended their turn");
+                //println!("active char ended their turn");
                 self.active_character_id = self.characters.next_id();
                 self.set_character_part_of_active_group(self.active_character())
                     .await;
@@ -392,7 +392,7 @@ impl CoreGame {
                     .all(|ch| ch.has_taken_a_turn_this_round.get());
 
                 if new_round {
-                    println!("NEW ROUND STARTED!");
+                    //println!("NEW ROUND STARTED!");
 
                     for character in self.characters.iter() {
                         character.on_new_round();
@@ -1041,15 +1041,10 @@ impl CoreGame {
                         }
 
                         if let Some(idx) = use_ability.equipment_index_to_consume {
-                            let slot_role = EquipmentSlotRole::Inventory(idx);
-                            let consumable = match actor.equipment(slot_role).unwrap() {
-                                EquipmentEntry::Consumable(consumable) => consumable,
-                                unexpected => unreachable!("Not consumable: {:?}", unexpected),
-                            };
-                            actor.set_equipment(None, slot_role);
+                            let consumable = actor.spend_consumable_in_inventory(idx);
                             self.ui_handle_event(GameEvent::ConsumableWasUsed {
                                 user: actor.id(),
-                                consumable,
+                                consumable: *consumable,
                             })
                             .await;
                         }
@@ -1603,7 +1598,7 @@ impl CoreGame {
                         num_adjacent_enemies += 1;
                     }
                 }
-                dbg!(num_adjacent_enemies);
+                //dbg!(num_adjacent_enemies);
                 character
                     .conditions
                     .borrow_mut()
@@ -2211,7 +2206,7 @@ impl CoreGame {
 
                 AbilityTarget::Movement { .. } => {
                     if let Some(game) = real_game {
-                        dbg!(selected_target);
+                        //dbg!(selected_target);
                         let destination = selected_target.unwrap_position();
                         let positions = vec![actor.pos(), destination];
 
@@ -2301,8 +2296,8 @@ impl CoreGame {
                             game.do_apply_effect(*apply_effect, Some(actor), None, actor);
 
                         if let Some(applied) = applied {
-                            println!("TODO: log applied self effect?");
-                            dbg!(applied, line);
+                            //println!("TODO: log applied self effect?");
+                            //dbg!(applied, line);
                             self_applied.push(applied);
                         }
                     }
@@ -2376,10 +2371,6 @@ impl CoreGame {
                 }
                 .into();
 
-                println!(
-                    "will attempt to create surface at {:?}: {:?} {:?}",
-                    position, new_surface, shape
-                );
                 let sq_radius = radius.powf(2.0);
                 let r = radius.ceil() as i32;
                 let mut positions = vec![];
@@ -3540,7 +3531,7 @@ impl CoreGame {
         }
 
         for (condition, circle_effect) in attacker.attack_circle_effects() {
-            dbg!(&condition, &circle_effect);
+            //dbg!(&condition, &circle_effect);
             // Need box pin to avoid
             // error[E0733]: recursion in an async fn requires boxing
             let area_target_outcomes = Box::pin(Self::perform_ability_area_effect(
@@ -4213,7 +4204,7 @@ fn calculate_crit_miss_chance(
     let mut miss_threshold = base_miss_threshold;
 
     for (label, component) in &calc.components {
-        dbg!((label, component));
+        //dbg!((label, component));
         match component {
             ActionCalculationComponent::Crit(n) => {
                 crit_threshold -= n;
@@ -7729,7 +7720,7 @@ impl Character {
         let mut abilities_on_cd = self.abilities_on_cooldown.borrow_mut();
         assert!(!abilities_on_cd.contains(&ability.id));
         if ability.once_per_turn {
-            println!("Setting on cooldown: {:?}", ability.id);
+            //println!("Setting on cooldown: {:?}", ability.id);
             abilities_on_cd.insert(ability.id);
         }
     }
@@ -7760,7 +7751,7 @@ impl Character {
     }
 
     fn defer_effect(&self, label: impl Into<Cow<'static, str>>, effect: ApplyEffect) {
-        dbg!(&self.name, effect);
+        //dbg!(&self.name, effect);
         self.deferred_effects.borrow_mut().push(DeferredEffect {
             label: label.into(),
             wait_until_after_death_animations: false,
@@ -8413,8 +8404,25 @@ impl Character {
         self.on_changed_equipment(ChangedEquipmentMessage::AffectedEquipped);
     }
 
+    pub fn spend_consumable_in_inventory(&self, inventory_idx: usize) -> &Consumable {
+        let entry = self.inventory[inventory_idx].get().unwrap();
+        let EquipmentEntry::Consumable(mut stack) = entry else {
+            panic!("Not consumable: {:?}", entry);
+        };
+        assert!(stack.quantity > 0);
+        stack.quantity -= 1;
+        if stack.quantity == 0 {
+            self.inventory[inventory_idx].set(None);
+        } else {
+            self.inventory[inventory_idx].set(Some(EquipmentEntry::Consumable(stack)));
+        }
+
+        self.on_changed_equipment(ChangedEquipmentMessage::OnlyAffectedInventory);
+
+        stack.consumable
+    }
+
     pub fn set_equipment(&self, entry: Option<EquipmentEntry>, slot_role: EquipmentSlotRole) {
-        //dbg!(entry, slot_role);
         match slot_role {
             EquipmentSlotRole::MainHand => match entry {
                 Some(EquipmentEntry::Weapon(weapon)) => {
@@ -8473,6 +8481,25 @@ impl Character {
                 self.set_equipment(
                     Some(EquipmentEntry::Arrows(ArrowStack::new(
                         to_arrow.arrow,
+                        quantity,
+                    ))),
+                    to,
+                );
+                self.set_equipment(None, from);
+                return;
+            }
+        }
+        if let (
+            Some(EquipmentEntry::Consumable(from_stack)),
+            Some(EquipmentEntry::Consumable(to_stack)),
+        ) = (from_content, to_content)
+        {
+            if from_stack.consumable == to_stack.consumable {
+                // Merge the stacks
+                let quantity = from_stack.quantity + to_stack.quantity;
+                self.set_equipment(
+                    Some(EquipmentEntry::Consumable(ConsumableStack::new(
+                        to_stack.consumable,
                         quantity,
                     ))),
                     to,
@@ -9428,7 +9455,6 @@ impl Character {
         ends_at: Option<u32>,
     ) -> bool {
         if self.has_passive(PassiveSkill::Undead) && condition == Condition::Bleeding {
-            println!("Undead immune to bleeding");
             return false;
         }
 
@@ -10423,7 +10449,29 @@ pub enum EquipmentEntry {
     Armor(ArmorPiece),
     Arrows(ArrowStack),
     Trinket(Trinket),
-    Consumable(Consumable),
+    Consumable(ConsumableStack),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ConsumableStack {
+    pub consumable: &'static Consumable,
+    pub quantity: u32,
+}
+
+impl ConsumableStack {
+    pub fn single(consumable: &'static Consumable) -> Self {
+        Self {
+            consumable,
+            quantity: 1,
+        }
+    }
+
+    pub fn new(consumable: &'static Consumable, quantity: u32) -> Self {
+        Self {
+            consumable,
+            quantity,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -10465,7 +10513,7 @@ impl EquipmentEntry {
             EquipmentEntry::Armor(armor) => armor.name,
             EquipmentEntry::Arrows(stack) => stack.arrow.name,
             EquipmentEntry::Trinket(trinket) => trinket.name,
-            EquipmentEntry::Consumable(consumable) => consumable.name,
+            EquipmentEntry::Consumable(stack) => stack.consumable.name,
         }
     }
 
@@ -10476,7 +10524,7 @@ impl EquipmentEntry {
             EquipmentEntry::Armor(armor) => armor.icon,
             EquipmentEntry::Arrows(stack) => stack.arrow.icon,
             EquipmentEntry::Trinket(trinket) => trinket.icon,
-            EquipmentEntry::Consumable(consumable) => consumable.icon,
+            EquipmentEntry::Consumable(stack) => stack.consumable.icon,
         }
     }
 
@@ -10487,7 +10535,7 @@ impl EquipmentEntry {
             EquipmentEntry::Armor(armor) => armor.weight,
             EquipmentEntry::Arrows(..) => 0,
             EquipmentEntry::Trinket(..) => 0,
-            EquipmentEntry::Consumable(consumable) => consumable.weight,
+            EquipmentEntry::Consumable(stack) => stack.consumable.weight * stack.quantity,
         }
     }
 

@@ -213,9 +213,6 @@ pub fn generate_chest_content() -> Vec<ChestEntry> {
     let candidate_chest_rewards = vec![
         EquipmentEntry::Armor(CHAIN_MAIL),
         EquipmentEntry::Shield(MEDIUM_SHIELD),
-        EquipmentEntry::Consumable(ARCANE_POTION),
-        EquipmentEntry::Consumable(ENERGY_POTION),
-        EquipmentEntry::Consumable(ADRENALIN_POTION),
     ];
     let mut rng = rand::rng();
     vec![ChestEntry {
