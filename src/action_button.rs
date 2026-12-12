@@ -514,6 +514,19 @@ pub fn describe_apply_effect(effect: ApplyEffect, t: &mut Tooltip) {
         ApplyEffect::GainMana(n) => t
             .technical_description
             .push(format!("  |<value>{}| |<mana>|", n)),
+        ApplyEffect::DealDamage(ability_dmg) => match ability_dmg {
+            AbilityDamage::Fixed(n, damage_type) => {
+                t.technical_description
+                    .push(format!("  |<value>{}| {}", n, damage_type.dmg_str()));
+            }
+            AbilityDamage::Dynamic(damage_range, damage_type) => {
+                t.technical_description.push(format!(
+                    "  |<value>{}| {}",
+                    damage_range,
+                    damage_type.dmg_str()
+                ));
+            }
+        },
         ApplyEffect::LoseHealth(n, source, dmg_type) => t
             .technical_description
             .push(format!("  |<value>- {}| |<heart>|", n)),

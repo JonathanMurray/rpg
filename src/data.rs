@@ -2752,7 +2752,7 @@ pub const DASH: Ability = Ability {
     ..Ability::default()
 };
 
-const DASH_COLLISION_DMG: u32 = 3;
+const DASH_COLLISION_DMG: DamageRange = DamageRange::new(3, 4);
 
 pub const DASH_RAM: AbilityEnhancement = AbilityEnhancement {
     name: "Ram",
@@ -2765,11 +2765,10 @@ pub const DASH_RAM: AbilityEnhancement = AbilityEnhancement {
     cost: Cost::of_stamina(1),
     improved_dash: Some(DashMoveThroughOthers {
         apply_on_collision: &[
-            ApplyEffect::LoseHealth(
+            ApplyEffect::DealDamage(AbilityDamage::Dynamic(
                 DASH_COLLISION_DMG,
-                DamageSource::Unknown,
                 DamageType::Regular,
-            ),
+            )),
             apply_condition_rounds(Condition::Dazed, 1),
         ],
     }),

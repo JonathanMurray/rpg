@@ -1628,8 +1628,7 @@ impl CoreGame {
         applied_effects: &mut Vec<AppliedEffect>,
         from_enhancement: bool,
     ) -> String {
-        let mut reduced_to_nothing = false;
-        modify_effect_by_hit_type(&mut effect, hit_type, &mut reduced_to_nothing);
+        modify_effect_by_hit_type(&mut effect, hit_type);
         let (applied, log_line) = self.do_apply_effect(effect, giver, area_center, receiver);
         if let Some(applied) = applied {
             applied_effects.push(applied);
@@ -1656,6 +1655,21 @@ impl CoreGame {
         receiver: &Character,
     ) -> (Option<AppliedEffect>, String) {
         let mut actual_effect = None;
+
+        let mut do_lose_health = |damage, source, damage_type| {
+            let damage =
+                DamageCalculator::generic(receiver, damage, source, damage_type).run(Some(self));
+            let lost = self.character_lose_health(receiver, damage, damage_type);
+            actual_effect = Some(AppliedEffect::LostHealth {
+                damage,
+                actual_lost: lost,
+                source,
+                damage_type,
+            });
+            dbg!(actual_effect);
+            lost
+        };
+
         let line = match effect {
             ApplyEffect::LoseActionPoints(n) => {
                 if n > 0 {
@@ -1710,17 +1724,31 @@ impl CoreGame {
                     format!("  |{}| gained no movement", receiver.name_tag())
                 }
             }
+            ApplyEffect::DealDamage(ability_dmg) => match ability_dmg {
+                AbilityDamage::Fixed(damage, damage_type) => {
+                    if damage > 0 {
+                        let lost = do_lose_health(damage, DamageSource::Unknown, damage_type);
+                        format!("  |{}| took |<value>{}| damage", receiver.name_tag(), lost)
+                    } else {
+                        format!("  |{}| took no damage", receiver.name_tag())
+                    }
+                }
+                AbilityDamage::Dynamic(damage_range, damage_type) => {
+                    let damage_factor = rand::rng().random();
+                    let damage = damage_range.resolve(damage_factor);
+                    let _lost = do_lose_health(damage, DamageSource::Unknown, damage_type);
+                    format!(
+                        "  |{}| took |<value>{}| damage |<faded>({}-{})|",
+                        receiver.name_tag(),
+                        damage,
+                        damage_range.min,
+                        damage_range.max()
+                    )
+                }
+            },
             ApplyEffect::LoseHealth(damage, source, damage_type) => {
                 if damage > 0 {
-                    let damage = DamageCalculator::generic(receiver, damage, source, damage_type)
-                        .run(Some(self));
-                    let lost = self.character_lose_health(receiver, damage, damage_type);
-                    actual_effect = Some(AppliedEffect::LostHealth {
-                        damage,
-                        actual_lost: lost,
-                        source,
-                        damage_type,
-                    });
+                    let lost = do_lose_health(damage, source, damage_type);
                     format!("  |{}| lost |<value>{}| health", receiver.name_tag(), lost)
                 } else {
                     format!("  |{}| lost no health", receiver.name_tag())
@@ -2828,21 +2856,23 @@ impl CoreGame {
         }
 
         for effect in spell_target_effect.on_hit.iter().copied() {
-            if let Some(game) = real_game {
-                let log_line = game.do_apply_effect_according_to_hit_type_and_target(
-                    hit_type,
-                    effect,
-                    Some(caster),
-                    area_center,
-                    target,
-                    &mut applied_effects,
-                    false,
-                );
-                if !log_line.is_empty() {
-                    detail_lines.push(log_line);
+            match mode {
+                ActionPerformanceMode::Real(core_game) => {
+                    let log_line = core_game.do_apply_effect_according_to_hit_type_and_target(
+                        hit_type,
+                        effect,
+                        Some(caster),
+                        area_center,
+                        target,
+                        &mut applied_effects,
+                        false,
+                    );
+                    if !log_line.is_empty() {
+                        detail_lines.push(log_line);
+                    }
                 }
-            } else {
-                applied_effects.push(AppliedEffect::from_apply_effect(effect));
+                ActionPerformanceMode::SimulatedRoll { simulated_roll, .. } => applied_effects
+                    .push(AppliedEffect::predict(effect, simulated_roll.damage_factor)),
             }
         }
 
@@ -2857,19 +2887,24 @@ impl CoreGame {
             dbg!(effects);
             for effect in effects.iter().copied() {
                 //dbg!(&effect);
-                if let Some(game) = real_game {
-                    let log_line: String = game.do_apply_effect_according_to_hit_type_and_target(
-                        hit_type,
-                        effect,
-                        Some(caster),
-                        area_center,
-                        target,
-                        &mut applied_effects,
-                        true,
-                    );
-                    detail_lines.push(log_line);
-                } else {
-                    applied_effects.push(AppliedEffect::from_apply_effect(effect));
+                match mode {
+                    ActionPerformanceMode::Real(core_game) => {
+                        let log_line: String = core_game
+                            .do_apply_effect_according_to_hit_type_and_target(
+                                hit_type,
+                                effect,
+                                Some(caster),
+                                area_center,
+                                target,
+                                &mut applied_effects,
+                                true,
+                            );
+                        detail_lines.push(log_line);
+                    }
+                    ActionPerformanceMode::SimulatedRoll { simulated_roll, .. } => {
+                        applied_effects
+                            .push(AppliedEffect::predict(effect, simulated_roll.damage_factor));
+                    }
                 }
             }
         }
@@ -4333,7 +4368,7 @@ fn collect_attack_on_kill_effects(
     }
 }
 
-fn modify_stacks_by_hit_type(stacks: &mut u32, hit_type: HitType, reduced_to_nothing: &mut bool) {
+fn modify_stacks_by_hit_type(stacks: &mut u32, hit_type: HitType) {
     match hit_type {
         HitType::Miss => *stacks = 0,
         HitType::Regular => {}
@@ -4341,23 +4376,22 @@ fn modify_stacks_by_hit_type(stacks: &mut u32, hit_type: HitType, reduced_to_not
             *stacks += (*stacks as f32 * CRIT_BONUS_PERCENTAGE as f32 / 100.0).ceil() as u32;
         }
     }
-
-    if *stacks <= 0 {
-        *reduced_to_nothing = true;
-    }
 }
 
-fn modify_effect_by_hit_type(
-    effect: &mut ApplyEffect,
-    hit_type: HitType,
-    reduced_to_nothing: &mut bool,
-) {
-    let mut modify = |n| modify_stacks_by_hit_type(n, hit_type, reduced_to_nothing);
+fn modify_effect_by_hit_type(effect: &mut ApplyEffect, hit_type: HitType) {
+    let mut modify = |n| modify_stacks_by_hit_type(n, hit_type);
     match effect {
         ApplyEffect::LoseActionPoints(ref mut n) => modify(n),
         ApplyEffect::GainActionPoints(ref mut n) => modify(n),
         ApplyEffect::GainStamina(ref mut n) => modify(n),
         ApplyEffect::GainMana(ref mut n) => modify(n),
+        ApplyEffect::DealDamage(ref mut ability_dmg) => match ability_dmg {
+            AbilityDamage::Fixed(n, damage_type) => modify(n),
+            AbilityDamage::Dynamic(damage_range, damage_type) => {
+                modify(&mut damage_range.min);
+                modify(&mut damage_range.delta);
+            }
+        },
         ApplyEffect::LoseHealth(ref mut n, ..) => modify(n),
         ApplyEffect::GainHealth(ref mut n) => modify(n),
         ApplyEffect::GainMovement(ref mut n) => modify(n),
@@ -4488,8 +4522,7 @@ impl ActionPerformanceMode<'_> {
 }
 
 fn roll_damage_amount(damage: DamageRange, damage_factor: f32) -> (u32, String) {
-    let dmg_bonus = (damage_factor.min(0.999) * (damage.delta + 1) as f32).floor() as u32;
-    let result = damage.min + dmg_bonus;
+    let result = damage.resolve(damage_factor);
     let s = format!("|<value>{}| ({})", result, damage);
     (result, s)
 }
@@ -5498,7 +5531,7 @@ impl AppliedEffect {
         }
     }
 
-    fn from_apply_effect(apply_effect: ApplyEffect) -> Self {
+    fn predict(apply_effect: ApplyEffect, damage_factor: f32) -> Self {
         match apply_effect {
             ApplyEffect::LoseActionPoints(n) => Self::LostActionPoints(n),
             ApplyEffect::GainActionPoints(n) => Self::GainedActionPoints(n),
@@ -5508,6 +5541,20 @@ impl AppliedEffect {
                 source,
                 damage_type: dmg_type,
             },
+            ApplyEffect::DealDamage(ability_dmg) => {
+                let damage = match ability_dmg {
+                    AbilityDamage::Fixed(n, _damage_type) => n,
+                    AbilityDamage::Dynamic(damage_range, _damage_type) => {
+                        damage_range.resolve(damage_factor)
+                    }
+                };
+                Self::LostHealth {
+                    damage,
+                    actual_lost: damage,
+                    source: DamageSource::Unknown,
+                    damage_type: ability_dmg.damage_type(),
+                }
+            }
             ApplyEffect::GainHealth(n) => Self::GainedHealth(n),
             ApplyEffect::GainStamina(n) => Self::GainedStamina(n),
             ApplyEffect::GainMana(n) => Self::GainedMana(n),
@@ -5525,7 +5572,7 @@ impl AppliedEffect {
 pub enum ApplyEffect {
     LoseActionPoints(u32),
     GainActionPoints(u32),
-    // TODO: Add DealAbilityDamage
+    DealDamage(AbilityDamage),
     LoseHealth(u32, DamageSource, DamageType),
     GainHealth(u32),
     GainStamina(u32),
@@ -5551,6 +5598,13 @@ impl ApplyEffect {
                     *stacks *= factor;
                 }
             }
+            ApplyEffect::DealDamage(ability_dmg) => match ability_dmg {
+                AbilityDamage::Fixed(n, damage_type) => *n *= factor,
+                AbilityDamage::Dynamic(damage_range, damage_type) => {
+                    damage_range.min *= factor;
+                    damage_range.delta *= factor;
+                }
+            },
             ApplyEffect::LoseHealth(n, ..) => *n *= factor,
             ApplyEffect::GainHealth(n) => *n *= factor,
             ApplyEffect::GainStamina(n) => *n *= factor,
@@ -6783,7 +6837,7 @@ pub enum WeaponType {
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct SpellTargetEffect {
     pub defense_type: Option<DefenseType>,
-    // TODO remove and handle as on_hit?
+    // TODO remove and handle as on_hit ApplyEffect::DealDamage?
     pub damage: Option<AbilityDamage>,
     pub on_hit: &'static [ApplyEffect],
 }
@@ -6891,6 +6945,13 @@ impl AbilityDamage {
         match self {
             AbilityDamage::Fixed(_, damage_type) => *damage_type,
             AbilityDamage::Dynamic(_, damage_type) => *damage_type,
+        }
+    }
+
+    fn min(&self) -> u32 {
+        match self {
+            AbilityDamage::Fixed(n, _damage_type) => *n,
+            AbilityDamage::Dynamic(damage_range, _damage_type) => damage_range.min,
         }
     }
 }
@@ -10252,6 +10313,16 @@ impl DamageRange {
                 delta: (self.delta as i32 + change).max(0) as u32,
             }
         }
+    }
+
+    fn max(&self) -> u32 {
+        self.min + self.delta
+    }
+
+    fn resolve(&self, factor: f32) -> u32 {
+        assert!(factor >= 0.0 && factor <= 1.0, "{:?}", factor);
+        let dmg_bonus = (factor.min(0.999) * (self.delta + 1) as f32).floor() as u32;
+        self.min + dmg_bonus
     }
 }
 

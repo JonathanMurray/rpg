@@ -2081,6 +2081,7 @@ impl UserInterface {
             }
             AppliedEffect::LostHealth {
                 damage: dmg,
+                actual_lost,
                 source,
                 damage_type: dmg_type,
                 ..
@@ -2098,15 +2099,15 @@ impl UserInterface {
                 DamageSource::Falling => format!("took |<value>{}| falling damage", dmg),
                 DamageSource::Condition(condition) => format!(
                     "lost |<value>{}| health (|<status>{:?}|)",
-                    dmg,
+                    actual_lost,
                     condition.status_id()
                 ),
                 DamageSource::FireSurface => format!(
                     "lost |<value>{}| health (|<status>{:?}|)",
-                    dmg,
+                    actual_lost,
                     StatusId::Burning
                 ),
-                _ => format!("lost |<value>{}| health", dmg),
+                _ => format!("lost |<value>{}| health", actual_lost),
             },
             AppliedEffect::GainedHealth(n) => {
                 format!("was healed for |<value>{}| |<heart>|", n,)
@@ -2256,7 +2257,7 @@ impl UserInterface {
         extra_logs: Vec<String>,
     ) {
         // TODO
-        dbg!(&target_outcome, &area_outcome);
+        //dbg!(&target_outcome, &area_outcome);
 
         if let Some(sound_id) = ability.audio_visuals.initiate_sound {
             self.sound_player.stop(sound_id);
