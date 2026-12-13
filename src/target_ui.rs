@@ -23,8 +23,8 @@ use crate::{
     },
     conditions_ui::ConditionsList,
     core::{
-        ActorRollAttribute, BaseAction, Character, CharacterId, HandType, NumberedResource,
-        RollInstruction,
+        ActorRollAttribute, BaseAction, Character, CharacterId, Goodness, HandType,
+        NumberedResource, RollInstruction,
     },
     game_ui_components::{
         character_defense_section, gui_ap_row, portrait_element, ActionPointsRow, ResourceBar,
@@ -290,15 +290,15 @@ impl TargetUi {
             if !char.player_controlled() {
                 let mut stats_text = String::new();
                 if let Some(s) = char.weapon_damage_str(HandType::MainHand) {
-                    stats_text.push_str(&format!(
-                        "|<sword>| {}   |<red_dice>| {}",
-                        s,
-                        plus_minus(char.attack_modifier(HandType::MainHand)),
-                    ));
+                    let (value, goodness) = char.attack_modifier_stat(HandType::MainHand);
+                    let attack_mod = goodness.tag_text(&value);
+                    stats_text.push_str(&format!("|<sword>| {}   |<red_dice>| {}", s, attack_mod));
                 }
 
                 if bot_using_spells {
-                    stats_text.push_str(&format!("   |<blue_dice>| +{}", char.spell_modifier()));
+                    let (value, goodness) = char.spell_modifier_stat();
+                    let spell_mod = goodness.tag_text(&value);
+                    stats_text.push_str(&format!("   |<blue_dice>| {}", spell_mod));
                 }
 
                 let stats_line = Element::Text(TextLine::new(

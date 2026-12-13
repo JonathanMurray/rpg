@@ -805,7 +805,7 @@ const FLUTE_STAMINA_AMOUNT: u32 = 2;
 pub const FLUTE: Trinket = Trinket {
     name: "Flute of restoration",
     description: formatc!(
-        "When you end your turn, adjacent allies restore \
+        "When you end your turn, adjacent allies gain \
     |<value>{FLUTE_STAMINA_AMOUNT}| |<stamina>|stamina."
     ),
     sprite: None,

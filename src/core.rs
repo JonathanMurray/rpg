@@ -206,8 +206,8 @@ impl CoreGame {
                 }
             } else {
                 // CHARACTER ENDED THEIR TURN
-                let name_tag = self.active_character().name_tag();
-                self.log(format!("|{}| ended their turn", name_tag)).await;
+                //let name_tag = self.active_character().name_tag();
+                //self.log(format!("|{}| ended their turn", name_tag)).await;
 
                 self.perform_end_of_turn_active_character().await;
                 self.active_character().is_part_of_active_group.set(false);
@@ -5887,7 +5887,7 @@ impl Condition {
                 dmg_bonus=NATURES_BLESSING_ATK_DMG_BONUS,
                 cond=Condition::NaturesBlessing
             ),
-            Dazed => "|<value>-5| |<evasion>| Evasion.\n|<value>-5| |<red_dice>| |<stat>Attack|.",
+            Dazed => "|<value>-5| |<evasion>| Evasion.\n|<value>-5| |<mixed_dice>| modifier.",
             Blinded => "The miss chance of attacks and certain abilities is increased by |<value>25%|.\nAutomatically |<keyword>Flanked| when attacked.",
             Raging => "|<keyword>Advantage| on melee attacks (until end of turn).",
             Slowed => "|<value>-2| |<ap>| AP per turn.",
@@ -6010,12 +6010,13 @@ impl Condition {
         }
     }
 
-    const fn spell_modifier(&self, condition_state: &ConditionState) -> Option<u32> {
+    const fn spell_modifier(&self, condition_state: &ConditionState) -> Option<i32> {
         match self {
+            Self::Dazed => Some(-5),
             Self::CriticalCharge => Some(3),
             Self::ThrillOfBattle => Some(3),
             Self::ArcaneSurge => {
-                let stacks = condition_state.stacks.unwrap();
+                let stacks = condition_state.stacks.unwrap() as i32;
                 Some(stacks)
             }
             _ => None,
@@ -8079,7 +8080,7 @@ impl Character {
         } else {
             lose_cond("No longer low health", Condition::BloodRage);
         }
-        if !has_blood_rage_passive && health_ratio < 0.2 {
+        if !has_blood_rage_passive && health_ratio < 0.2 && self.health.current() > 0 {
             gain_cond("Low health", Condition::NearDeath);
         } else {
             lose_cond("No longer low health", Condition::NearDeath);
@@ -9393,15 +9394,15 @@ impl Character {
         }
     }
 
-    pub fn spell_modifier(&self) -> u32 {
-        let mut res = self.base_spell_modifier();
+    pub fn spell_modifier(&self) -> i32 {
+        let mut res = self.base_spell_modifier() as i32;
         res += self.spell_modifier_from_conditions(|_, _| {});
         res
     }
 
     pub fn spell_modifier_stat(&self) -> (String, Goodness) {
         let val = self.spell_modifier();
-        let goodness = Goodness::from_ordering(val.cmp(&self.base_spell_modifier()));
+        let goodness = Goodness::from_ordering(val.cmp(&(self.base_spell_modifier() as i32)));
         (format!("+{}", val), goodness)
     }
 
@@ -9412,11 +9413,11 @@ impl Character {
         res
     }
 
-    fn spell_modifier_from_conditions(&self, mut f: impl FnMut(DynamicText, i32)) -> u32 {
+    fn spell_modifier_from_conditions(&self, mut f: impl FnMut(DynamicText, i32)) -> i32 {
         let mut res = 0;
         for (condition, state) in &self.conditions.borrow().map {
             if let Some(modifier) = condition.spell_modifier(state) {
-                f(condition.name().into(), modifier as i32);
+                f(condition.name().into(), modifier);
                 res += modifier;
             }
         }
@@ -10151,6 +10152,14 @@ impl Goodness {
             Ordering::Less => Self::Bad,
             Ordering::Equal => Self::Neutral,
             Ordering::Greater => Self::Good,
+        }
+    }
+
+    pub fn tag_text<'a>(&self, value: &'a str) -> Cow<'a, str> {
+        match self {
+            Goodness::Good => format!("|<bonus>{}|", value).into(),
+            Goodness::Neutral => value.into(),
+            Goodness::Bad => format!("|<penalty>{}|", value).into(),
         }
     }
 }

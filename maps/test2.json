@@ -373,10 +373,10 @@
       "name": null
     },
     {
-      "type_": "Ogre",
+      "type_": "BlueMage",
       "pos": [
-        4,
-        28
+        7,
+        31
       ],
       "health": null,
       "main_hand": null,
