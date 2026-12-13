@@ -1753,7 +1753,11 @@ impl UserInterface {
                     }
                 }
 
-                self.characters.remove_dead();
+                // We do NOT remove characters from the UI's character list.
+                // If we did, the game would crash as soon you switched the UI
+                // to a dead player-controlled character
+                //self.characters.remove_dead();
+
                 self.target_ui.clear_character_if_dead();
                 self.game_grid.remove_dead();
                 self.top_character_portraits.remove_dead();
@@ -2166,7 +2170,7 @@ impl UserInterface {
                     "resisted".to_string()
                 }
             }
-            AppliedEffect::WasPushed(_) => "was pushed".to_string(),
+            AppliedEffect::WasPushed(_) => format!("was |<status>{:?}| pushed", StatusId::Pushed),
             AppliedEffect::Escaped => todo!(),
         };
 

@@ -364,19 +364,8 @@
     {
       "type_": "Bob",
       "pos": [
-        10,
-        34
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Clara",
-      "pos": [
-        13,
-        25
+        4,
+        31
       ],
       "health": null,
       "main_hand": null,
@@ -388,17 +377,6 @@
       "pos": [
         4,
         28
-      ],
-      "health": null,
-      "main_hand": null,
-      "shield": null,
-      "name": null
-    },
-    {
-      "type_": "Alice",
-      "pos": [
-        16,
-        31
       ],
       "health": null,
       "main_hand": null,

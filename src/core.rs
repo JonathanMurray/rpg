@@ -1815,8 +1815,9 @@ impl CoreGame {
                     receiver.push_vector.set(Some(vector));
                     actual_effect = Some(AppliedEffect::WasPushed(base_push_amount));
                     format!(
-                        "  |{}| was knocked back ({})",
+                        "  |{}| was |<status>{:?}| pushed ({})",
                         receiver.name_tag(),
+                        StatusId::Pushed,
                         push_amount
                     )
                 } else {
@@ -2961,7 +2962,9 @@ impl CoreGame {
         let mut targets = vec![];
         match area {
             AcquisitionArea::Circle(circle) => {
-                for other_char in characters.iter() {
+                // Important that we filter out dead characters. We may be borrowing a character list from the UI
+                // and it keeps around dead characters, for UI purposes.
+                for other_char in characters.iter_alive() {
                     if is_valid_area_target(actor, other_char, acquisition)
                         && target_char_within_range_squared(
                             (f32::from(circle.radius)).powf(2.0),
@@ -5486,6 +5489,10 @@ impl Characters {
 
     pub fn iter(&self) -> impl Iterator<Item = &Rc<Character>> {
         self.0.iter()
+    }
+
+    pub fn iter_alive(&self) -> impl Iterator<Item = &Rc<Character>> {
+        self.0.iter().filter(|ch| !ch.is_dead())
     }
 
     pub fn any_alive_player_chars(&self) -> bool {
@@ -8056,15 +8063,26 @@ impl Character {
         let health_ratio = self.health.ratio();
         let has_blood_rage_passive = self.has_passive(PassiveSkill::BloodRage);
 
+        let gain_cond = |label: &'static str, cond| {
+            if !self.has_condition(&cond) {
+                self.defer_effect(label, apply_condition(cond));
+            }
+        };
+        let lose_cond = |label: &'static str, cond| {
+            if self.has_condition(&cond) {
+                self.defer_effect(label, lose_condition(cond));
+            }
+        };
+
         if has_blood_rage_passive && health_ratio <= 0.5 {
-            self.conditions.borrow_mut().add(Condition::BloodRage);
+            gain_cond("Low health", Condition::BloodRage);
         } else {
-            self.lose_condition(Condition::BloodRage);
+            lose_cond("No longer low health", Condition::BloodRage);
         }
         if !has_blood_rage_passive && health_ratio < 0.2 {
-            self.conditions.borrow_mut().add(Condition::NearDeath);
+            gain_cond("Low health", Condition::NearDeath);
         } else {
-            self.lose_condition(Condition::NearDeath);
+            lose_cond("No longer low health", Condition::NearDeath);
         }
 
         if self.health.current() == 0 {

@@ -546,7 +546,7 @@ pub fn create_character(
         }
         CharacterType::Ogre => {
             let ogre = Character::new(
-                bot(BotBehaviour::Fighter(FighterBehaviour::new(true)), 12.0),
+                bot(BotBehaviour::Fighter(FighterBehaviour::new(false)), 12.0),
                 "Ogre",
                 SoundId::DamageOgre,
                 PortraitId::Ogre,
@@ -555,6 +555,9 @@ pub fn create_character(
                 pos,
             );
             ogre.health.change_max_value_to(70);
+
+            ogre.health.lose(34);
+
             ogre.armor_piece.set(Some(CHAIN_MAIL));
             ogre.set_weapon(HandType::MainHand, OGRE_WAR_HAMMER);
             ogre.learn_ability(&ENEMY_TACKLE);
@@ -733,7 +736,7 @@ pub fn make_test_fighter(party: &Rc<Party>) -> Character {
     test_fighter.learn_ability_enhancement(&DASH_RAM);
     test_fighter.learn_attack_enhancement(*quick_attack());
     test_fighter.learn_ability(&SWEEP_ATTACK);
-    test_fighter.health.lose(10);
+    //test_fighter.health.lose(24);
     test_fighter.try_gain_equipment(EquipmentEntry::Weapon(BOW));
     test_fighter.try_gain_equipment(EquipmentEntry::Consumable(ConsumableStack::single(&SHIV)));
     test_fighter.try_gain_equipment(EquipmentEntry::Consumable(ConsumableStack::new(&SHIV, 4)));
@@ -812,6 +815,7 @@ fn make_test_mage(party: &Rc<Party>) -> Character {
     clara.trinket.set(Some(BATTLEMAGE_SIGIL));
     //clara.learn_ability(MIND_BLAST);
 
+    //clara.health.lose(20);
     clara.stamina.lose(4);
 
     clara
