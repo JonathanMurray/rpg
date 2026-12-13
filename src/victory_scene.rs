@@ -25,7 +25,7 @@ use crate::{
     },
     core::{
         Ability, AbilityEnhancement, AttackEnhancement, BaseAction, ChangedEquipmentSignal,
-        Character, OnAttackedReaction, OnHitReaction, Party, PassiveSkill, WeaponType,
+        Character, EvasiveReaction, OnHitReaction, Party, PassiveSkill, WeaponType,
     },
     data::{
         quick_attack, BRACE, CRIPPLING_SHOT, LUNGE_ATTACK, MIND_BLAST, OLD_FIREBALL, SCREAM,
@@ -40,7 +40,7 @@ use crate::{
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum Learning {
     Ability(&'static Ability),
-    OnAttackedReaction(OnAttackedReaction),
+    OnAttackedReaction(EvasiveReaction),
     OnHitReaction(OnHitReaction),
     AttackEnhancement(AttackEnhancement),
     AbilityEnhancement(&'static AbilityEnhancement),
@@ -677,7 +677,7 @@ fn apply_learning(learning: Learning, character: &Character) {
 fn action_to_reward_choice(btn_action: ButtonAction) -> Learning {
     match btn_action {
         ButtonAction::Action(BaseAction::UseAbility(ability)) => Learning::Ability(ability),
-        ButtonAction::OnAttackedReaction(reaction) => Learning::OnAttackedReaction(reaction),
+        ButtonAction::EvasiveReaction(reaction) => Learning::OnAttackedReaction(reaction),
         ButtonAction::OnHitReaction(reaction) => Learning::OnHitReaction(reaction),
         ButtonAction::AttackEnhancement(enhancement) => Learning::AttackEnhancement(enhancement),
         ButtonAction::AbilityEnhancement(enhancement) => Learning::AbilityEnhancement(enhancement),

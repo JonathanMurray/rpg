@@ -258,9 +258,9 @@ fn weapon_tooltip(weapon: &Weapon) -> Tooltip {
         describe_apply_effect(effect, &mut t);
     }
 
-    if let Some(reaction) = weapon.on_attacked_reaction {
+    if let Some(reaction) = weapon.evasive_reaction {
         t.technical_description.push(reaction_line(reaction.name));
-        t.keywords.push(Keyword::OnAttackedReaction(reaction));
+        t.keywords.push(Keyword::EvasiveReaction(reaction));
     }
 
     if let Some(enhancement) = weapon.attack_enhancement {
@@ -296,9 +296,9 @@ fn shield_tooltip(shield: &Shield) -> Tooltip {
             .push(format!("|<value>+{}| |<shield>| armor", shield.armor));
     }
 
-    if let Some(reaction) = shield.on_attacked_reaction {
+    if let Some(reaction) = shield.evasive_reaction {
         t.technical_description.push(reaction_line(reaction.name));
-        t.keywords.push(Keyword::OnAttackedReaction(reaction));
+        t.keywords.push(Keyword::EvasiveReaction(reaction));
     }
     if let Some(reaction) = shield.on_hit_reaction {
         t.technical_description.push(reaction_line(reaction.name));

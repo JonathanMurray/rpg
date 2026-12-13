@@ -6,10 +6,14 @@ use macroquad::{
 };
 use rand::Rng;
 
-use crate::core::{sq_distance_between, Position, Range, CENTER_MELEE_RANGE_SQUARED};
+use crate::core::{sq_distance_between, Character, Position, Range, CENTER_MELEE_RANGE_SQUARED};
 
 pub fn are_entities_within_melee(a: Position, b: Position) -> bool {
     sq_distance_between(a, b) <= CENTER_MELEE_RANGE_SQUARED
+}
+
+pub fn are_allies(a: &Character, b: &Character) -> bool {
+    a.player_controlled() == b.player_controlled()
 }
 
 pub fn screen_size() -> (f32, f32) {

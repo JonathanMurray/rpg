@@ -444,7 +444,8 @@ pub fn create_character(
             ghoul
         }
         CharacterType::BlueMage => {
-            let ability = &ENEMY_FROST_BEAM;
+            // TODO
+            let ability = &ICE_BOLT;
             let ghoul = Character::new(
                 bot(
                     BotBehaviour::Mage(MageBehaviour::new(vec![

@@ -13,9 +13,9 @@ use rand::{random_bool, random_range, Rng};
 use crate::{
     core::{
         distance_between, sq_distance_between, Ability, AbilityId, AbilityTarget, Action,
-        ActionReach, ActionTarget, Character, CharacterId, Condition, CoreGame, HandType,
-        OnAttackedReaction, OnAttackedReactionTarget, OnHitReaction, Position, Range,
-        TargetAcquisition, TargetPoint, UseAbility, CENTER_MELEE_RANGE_SQUARED,
+        ActionReach, ActionTarget, Character, CharacterId, Condition, CoreGame, EvasiveReaction,
+        EvasiveReactionKind, HandType, OnHitReaction, Position, Range, TargetAcquisition,
+        TargetPoint, UseAbility, CENTER_MELEE_RANGE_SQUARED,
     },
     data::{DRAUG_CLAW, ENEMY_ESCAPE, HULDRA_BLOOD_MAGIC, HULDRA_INFECT},
     grid::{ControlPoint, PointTargetKind},
@@ -939,7 +939,7 @@ pub fn bot_choose_attack_reaction(
     game: &CoreGame,
     reactor_id: CharacterId,
     is_within_melee: bool,
-) -> Option<OnAttackedReaction> {
+) -> Option<EvasiveReaction> {
     // TODO: it needs to be more intuitive/clear for player how/when/why bot reacts
     None
 }

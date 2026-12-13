@@ -33,10 +33,10 @@ use crate::{
         AbilityTargetEffect, ActorRollAttribute, ApplyEffect, AreaEffect, AreaShape,
         AttackEnhancement, AttackEnhancementEffect, AttackEnhancementOnHitEffect, AttackHitEffect,
         BaseAction, Character, CircleEffect, Condition, Cost, DamageType, DefenseType,
-        EnvironmentEffect, EquipEffect, EquippedInHands, HandType, OnAttackedReaction,
-        OnHitReaction, OnHitReactionEffect, PassiveSkill, Range, RollInstruction, Shield,
-        SpellTargetEffect, TargetAcquisition, Weapon, WeaponRange, WeaponType,
-        MOVE_DISTANCE_PER_RESOURCE, OPPORTUNITY_ATTACK_COST,
+        EnvironmentEffect, EquipEffect, EquippedInHands, EvasiveReaction, HandType, OnHitReaction,
+        OnHitReactionEffect, PassiveSkill, Range, RollInstruction, Shield, SpellTargetEffect,
+        TargetAcquisition, Weapon, WeaponRange, WeaponType, MOVE_DISTANCE_PER_RESOURCE,
+        OPPORTUNITY_ATTACK_COST,
     },
     drawing::{draw_dashed_rectangle_lines, draw_rounded_rectangle_lines},
     game_ui::draw_rectangle_lines2,
@@ -134,7 +134,7 @@ pub fn button_action_tooltip(action: &ButtonAction, character: Option<&Character
         ButtonAction::AttackEnhancement(enhancement) => attack_enhancement_tooltip(enhancement),
         ButtonAction::AbilityEnhancement(enhancement) => ability_enhancement_tooltip(enhancement),
         ButtonAction::SubAbility(ability) => ability_tooltip(ability, character),
-        ButtonAction::OnAttackedReaction(reaction) => on_attacked_reaction_tooltip(reaction),
+        ButtonAction::EvasiveReaction(reaction) => evasive_reaction_tooltip(reaction),
         ButtonAction::OnHitReaction(reaction) => on_hit_reaction_tooltip(reaction),
         ButtonAction::Proceed => Tooltip {
             header: "Proceed".to_string(),
@@ -179,15 +179,9 @@ pub fn passive_skill_tooltip(skill: &PassiveSkill) -> Tooltip {
     }
 }
 
-fn on_attacked_reaction_tooltip(reaction: &OnAttackedReaction) -> Tooltip {
+fn evasive_reaction_tooltip(reaction: &EvasiveReaction) -> Tooltip {
     let mut technical_description = vec![];
 
-    if reaction.effect.bonus_armor > 0 {
-        technical_description.push(format!(
-            "|<value>+{}| |<shield>| armor",
-            reaction.effect.bonus_armor
-        ));
-    }
     if reaction.effect.damage_prevention > 0 {
         technical_description.push(format!(
             "-|<value>{}| |<sword>|",
@@ -1646,7 +1640,7 @@ fn hotkey_string(keycode: &KeyCode) -> &str {
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum ButtonAction {
     Action(BaseAction),
-    OnAttackedReaction(OnAttackedReaction),
+    EvasiveReaction(EvasiveReaction),
     OnHitReaction(OnHitReaction),
     AttackEnhancement(AttackEnhancement),
     AbilityEnhancement(&'static AbilityEnhancement),
@@ -1666,7 +1660,7 @@ impl ButtonAction {
                 BaseAction::ChangeEquipment => "Change equipment",
                 BaseAction::UseConsumable => "Use consumable",
             },
-            ButtonAction::OnAttackedReaction(reaction) => reaction.name,
+            ButtonAction::EvasiveReaction(reaction) => reaction.name,
             ButtonAction::OnHitReaction(reaction) => reaction.name,
             ButtonAction::AttackEnhancement(enhancement) => enhancement.name,
             ButtonAction::AbilityEnhancement(enhancement) => enhancement.name,
@@ -1695,7 +1689,7 @@ impl ButtonAction {
             ButtonAction::AttackEnhancement(enhancement) => enhancement.icon,
             ButtonAction::AbilityEnhancement(enhancement) => enhancement.icon,
             ButtonAction::SubAbility(ability) => ability.icon,
-            ButtonAction::OnAttackedReaction(reaction) => reaction.icon,
+            ButtonAction::EvasiveReaction(reaction) => reaction.icon,
             ButtonAction::OnHitReaction(reaction) => reaction.icon,
             ButtonAction::Proceed => IconId::Go,
             ButtonAction::OpportunityAttack => IconId::MeleeAttack,
@@ -1732,7 +1726,7 @@ impl ButtonAction {
     pub fn cost(&self) -> Cost {
         match self {
             ButtonAction::Action(base_action) => base_action.cost(),
-            ButtonAction::OnAttackedReaction(reaction) => reaction.cost,
+            ButtonAction::EvasiveReaction(reaction) => reaction.cost,
             ButtonAction::OnHitReaction(reaction) => reaction.cost,
             ButtonAction::AttackEnhancement(enhancement) => enhancement.cost,
             ButtonAction::AbilityEnhancement(enhancement) => enhancement.cost,
@@ -1772,9 +1766,9 @@ impl ButtonAction {
         }
     }
 
-    pub fn unwrap_on_attacked_reaction(&self) -> OnAttackedReaction {
+    pub fn unwrap_evasive_reaction(&self) -> EvasiveReaction {
         match self {
-            ButtonAction::OnAttackedReaction(reaction) => *reaction,
+            ButtonAction::EvasiveReaction(reaction) => *reaction,
             unexpected => panic!("{:?}", unexpected),
         }
     }
@@ -1789,7 +1783,7 @@ impl ButtonAction {
     pub fn is_reaction(&self) -> bool {
         matches!(
             self,
-            ButtonAction::OnAttackedReaction(..)
+            ButtonAction::EvasiveReaction(..)
                 | ButtonAction::OnHitReaction(..)
                 | ButtonAction::OpportunityAttack
         )

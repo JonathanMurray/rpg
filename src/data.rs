@@ -22,8 +22,8 @@ use crate::{
         AttackAttribute, AttackEnhancement, AttackEnhancementEffect, AttackEnhancementOnHitEffect,
         AttackHitEffect, AudioVisuals, CircleEffect, Circumstance, Condition, Consumable, Cost,
         DamageRange, DamageSource, DamageType, DashMoveThroughOthers, DefenseType, EquipEffect,
-        EquipmentRequirement, FlipbookWithDuration, Fraction, HandType, OnAttackedReaction,
-        OnAttackedReactionEffect, OnAttackedReactionId, OnAttackedReactionTarget, OnHitReaction,
+        EquipmentRequirement, EvasiveReaction, EvasiveReactionEffect, EvasiveReactionId,
+        EvasiveReactionKind, FlipbookWithDuration, Fraction, HandType, OnHitReaction,
         OnHitReactionEffect, Range, RollInstruction, Shield, SpellEnhancementEffect,
         SpellTargetEffect, SpellTravelAnimation, Stance, TargetAcquisition, Trinket, Weapon,
         WeaponGrip, WeaponRange, WeaponType,
@@ -1034,7 +1034,7 @@ pub const BAD_SMALL_SHIELD: Shield = Shield {
     evasion: 2,
     armor: 0,
     on_hit_reaction: None,
-    on_attacked_reaction: None,
+    evasive_reaction: None,
     weight: 2,
 };
 
@@ -1351,7 +1351,7 @@ pub const SMALL_SHIELD: Shield = Shield {
     evasion: 3,
     armor: 0,
     on_hit_reaction: None,
-    on_attacked_reaction: Some(BLOCK),
+    evasive_reaction: Some(BLOCK),
     weight: 2,
 };
 
@@ -1362,7 +1362,7 @@ pub const SPIKE_SHIELD: Shield = Shield {
     evasion: 3,
     armor: 0,
     on_hit_reaction: None,
-    on_attacked_reaction: Some(BLOCK_2_WITH_THORNS),
+    evasive_reaction: Some(BLOCK_2_WITH_THORNS),
     weight: 2,
 };
 
@@ -1373,7 +1373,7 @@ pub const MEDIUM_SHIELD: Shield = Shield {
     evasion: 3,
     armor: 1,
     on_hit_reaction: None,
-    on_attacked_reaction: Some(BLOCK),
+    evasive_reaction: Some(BLOCK),
     weight: 3,
 };
 
@@ -1515,8 +1515,8 @@ pub const CRIPPLING_SHOT: AttackEnhancement = AttackEnhancement {
     ..AttackEnhancement::default()
 };
 
-pub const PARRY_2: OnAttackedReaction = OnAttackedReaction {
-    id: OnAttackedReactionId::Parry,
+pub const PARRY_2: EvasiveReaction = EvasiveReaction {
+    id: EvasiveReactionId::Parry,
     name: "Parry 2",
     granted_from: None,
     description: "Protect yourself |<faded>(1 melee attack per round)|.",
@@ -1526,48 +1526,45 @@ pub const PARRY_2: OnAttackedReaction = OnAttackedReaction {
         stamina: 2,
         mana: 0,
     },
-    effect: OnAttackedReactionEffect {
-        bonus_armor: 0,
+    effect: EvasiveReactionEffect {
         damage_prevention: 2,
         thorns: 0,
     },
     required_attack_type: Some(WeaponType::Melee),
     used_hand: Some(HandType::MainHand),
-    target: OnAttackedReactionTarget::OnlySelf,
+    kind: EvasiveReactionKind::OnlySelf,
 };
 
-pub const BLOCK: OnAttackedReaction = OnAttackedReaction {
-    id: OnAttackedReactionId::Block,
+pub const BLOCK: EvasiveReaction = EvasiveReaction {
+    id: EvasiveReactionId::Block,
     name: "Block",
     granted_from: None,
     description: "Protect yourself or adjacent ally, preventing |<value>2| attack damage |<faded>(once per round)|.",
     icon: IconId::Block,
     cost: Cost { ap: 0, stamina: 2, mana: 0 },
-    effect: OnAttackedReactionEffect {
-        bonus_armor: 0,
+    effect: EvasiveReactionEffect {
         damage_prevention: 2,
         thorns: 0,
     },
     required_attack_type: None,
     used_hand: Some(HandType::OffHand),
-    target: OnAttackedReactionTarget::SelfOrAdjacentAlly,
+    kind: EvasiveReactionKind::SelfOrAdjacentAlly,
 };
 
-pub const BLOCK_2_WITH_THORNS: OnAttackedReaction = OnAttackedReaction {
-    id: OnAttackedReactionId::Block,
+pub const BLOCK_2_WITH_THORNS: EvasiveReaction = EvasiveReaction {
+    id: EvasiveReactionId::Block,
     name: "Spike block",
     granted_from: None,
     description: "Protect yourself, preventing |<value>2| damage and dealing |<value>3| damage back to the attacker |<faded>(once per round)|.",
     icon: IconId::Block,
     cost: Cost { ap: 0, stamina: 2, mana: 0 },
-    effect: OnAttackedReactionEffect {
-        bonus_armor: 0,
+    effect: EvasiveReactionEffect {
         damage_prevention: 2,
         thorns: 3,
     },
     required_attack_type: None,
     used_hand: Some(HandType::OffHand),
-    target: OnAttackedReactionTarget::OnlySelf,
+    kind: EvasiveReactionKind::OnlySelf,
 };
 
 pub const SWEEP_ATTACK_PRECISE: AbilityEnhancement = AbilityEnhancement {
@@ -3069,7 +3066,7 @@ pub const ICE_BOLT: Ability = Ability {
     target: AbilityTarget::Projectile {
         range: Range::f32(12.5),
         impact_effect: AbilityTargetEffect::Spell(SpellTargetEffect {
-            defense_type: Some(DefenseType::Toughness),
+            defense_type: Some(DefenseType::Evasion),
             // TODO ice damage
             damage: Some(AbilityDamage::Dynamic(
                 DamageRange::new(2, 4),

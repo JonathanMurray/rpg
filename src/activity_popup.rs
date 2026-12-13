@@ -439,7 +439,7 @@ impl ActivityPopup {
                         UiState::ReactingToOngoingAttack { selected, .. } => {
                             *selected = selected_button_actions
                                 .first()
-                                .map(|action| action.unwrap_on_attacked_reaction());
+                                .map(|action| action.unwrap_evasive_reaction());
                             changed_reaction = true;
                         }
                         UiState::ReactingToHit { selected, .. } => {
@@ -744,13 +744,13 @@ impl ActivityPopup {
 
                 let reactor = self.characters.get_rc(*reactor_id);
 
-                for reaction in reactor.usable_on_attacked_reactions(
+                for reaction in reactor.usable_evasive_reactions(
                     attacker.has_equipped_melee_weapon(),
                     defender_id == reactor_id,
                 ) {
-                    let btn_action = ButtonAction::OnAttackedReaction(reaction);
+                    let btn_action = ButtonAction::EvasiveReaction(reaction);
                     let btn = self.new_btn(btn_action, Rc::clone(reactor));
-                    btn.set_override_cost(Some(reactor.on_attacked_reaction_cost(&reaction)));
+                    btn.set_override_cost(Some(reactor.on_evasive_reaction_cost(&reaction)));
                     popup_buttons.push(btn);
                 }
             }

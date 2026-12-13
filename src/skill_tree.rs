@@ -235,7 +235,7 @@ pub async fn run_editor() {
     let attacked_reactions = vec![];
     let atk_reaction_buttons = attacked_reactions
         .into_iter()
-        .map(|r| create_action_btn(ButtonAction::OnAttackedReaction(r)))
+        .map(|r| create_action_btn(ButtonAction::EvasiveReaction(r)))
         .collect();
     rows.push(create_ui_row(atk_reaction_buttons));
 
@@ -874,7 +874,7 @@ fn skills_mapping() -> Vec<(Skill, ButtonAction)> {
         let ability = |a| ButtonAction::Action(BaseAction::UseAbility(a));
         let atk_enhancement = |e| ButtonAction::AttackEnhancement(e);
         let passive = |p| ButtonAction::Passive(p);
-        let atk_react = |r| ButtonAction::OnAttackedReaction(r);
+        let atk_react = |r| ButtonAction::EvasiveReaction(r);
         let atk_hit = |r| ButtonAction::OnHitReaction(r);
         use PassiveSkill::*;
         [

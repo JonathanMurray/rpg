@@ -232,8 +232,8 @@ impl NonCombatCharacterUi {
         }
 
         let mut reaction_buttons = vec![];
-        for reaction in character.known_on_attacked_reactions() {
-            let btn_action = ButtonAction::OnAttackedReaction(reaction);
+        for reaction in character.known_evasive_reactions() {
+            let btn_action = ButtonAction::EvasiveReaction(reaction);
             let btn = Rc::new(new_button(btn_action, None, false));
             hoverable_buttons.push(Rc::clone(&btn));
             reaction_buttons.push(btn);

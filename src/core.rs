@@ -38,7 +38,7 @@ use crate::resources::{
 };
 use crate::sounds::SoundId;
 use crate::tooltip::Keyword;
-use crate::util::{are_entities_within_melee, line_visitor, plus_minus, CustomShuffle};
+use crate::util::{are_allies, are_entities_within_melee, line_visitor, plus_minus, CustomShuffle};
 
 pub type Position = (i32, i32);
 
@@ -860,7 +860,7 @@ impl CoreGame {
                     if !will_miss {
                         // TODO: Should not be able to react when flanked?
                         let defender_can_react_to_attack = !defender
-                            .usable_on_attacked_reactions(is_within_melee, true)
+                            .usable_evasive_reactions(is_within_melee, true)
                             .is_empty();
 
                         if defender_can_react_to_attack {
@@ -879,12 +879,10 @@ impl CoreGame {
                             }
                         } else {
                             for ch in self.characters.iter() {
-                                let is_ally =
-                                    ch.player_controlled() == defender.player_controlled();
-                                if is_ally
+                                if are_allies(ch, defender)
                                     && are_entities_within_melee(defender.pos(), ch.pos())
                                     && !ch
-                                        .usable_on_attacked_reactions(is_within_melee, false)
+                                        .usable_evasive_reactions(is_within_melee, false)
                                         .is_empty()
                                 {
                                     let r = self
@@ -916,10 +914,10 @@ impl CoreGame {
                             })
                             .await;
 
-                            let cost = reactor.on_attacked_reaction_cost(&reaction);
+                            let cost = reactor.on_evasive_reaction_cost(&reaction);
                             self.perform_spend_ap(reactor, cost.ap).await;
                             reactor.spend_stamina(cost.stamina);
-                            reactor.on_used_on_attacked_reaction(reaction);
+                            reactor.on_used_evasive_reaction(reaction);
                         }
                     }
 
@@ -2646,6 +2644,7 @@ impl CoreGame {
     ) -> Box<AbilityTargetOutcome> {
         let outcome = match target_effect {
             AbilityTargetEffect::Spell(spell_target_effect) => {
+                // TODO let defender pick EvasiveReaction, if the effect targets evasion
                 let hit_target = Self::perform_spell_target_effect(
                     caster,
                     effect_source,
@@ -2744,7 +2743,7 @@ impl CoreGame {
                     None,
                     mode.pathfind_grid(),
                 );
-                let (calculation_line, diff) = calc.flat_amount();
+                let (calculation_line, _diff) = calc.flat_amount();
                 detail_lines.push(calculation_line);
                 let (adv_reasons, adv) = calc.advantage();
                 let result = mode
@@ -3071,7 +3070,7 @@ impl CoreGame {
         enhancements: &[NamedAttackEffect<'_>],
         defender: &Rc<Character>,
         attack_index: u32,
-        maybe_reaction: Option<(CharacterId, OnAttackedReaction)>,
+        maybe_reaction: Option<(CharacterId, EvasiveReaction)>,
         prepared_roll: &PreparedAttackRoll,
         mode: ActionPerformanceMode<'_>,
         ability_attack_effect: Option<&AbilityAttackEffect>,
@@ -3103,20 +3102,6 @@ impl CoreGame {
                     reactor.name_tag(),
                     reaction.name
                 ));
-            }
-
-            let bonus_armor = reaction.effect.bonus_armor;
-            if bonus_armor > 0 {
-                if game.is_some() {
-                    detail_lines.push(format!(
-                        "  |<shield>| Armor: {} +{} |<faded>({})| = {}",
-                        armor_value,
-                        bonus_armor,
-                        reaction.name,
-                        armor_value + bonus_armor
-                    ));
-                }
-                armor_value += bonus_armor;
             }
 
             if reaction.effect.damage_prevention > 0 {
@@ -4787,7 +4772,7 @@ pub fn predict_attack(
     hand_type: HandType,
     enhancements: &[NamedAttackEffect],
     defender: &Rc<Character>,
-    reaction: Option<(CharacterId, OnAttackedReaction)>,
+    reaction: Option<(CharacterId, EvasiveReaction)>,
     force_regular_hit: bool,
     roll_input: &SimulationInput,
 ) -> AttackPrediction {
@@ -5698,35 +5683,34 @@ impl ApplyEffect {
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub struct OnAttackedReaction {
-    pub id: OnAttackedReactionId,
+pub struct EvasiveReaction {
+    pub id: EvasiveReactionId,
     pub name: &'static str,
     pub granted_from: Option<&'static str>,
     pub description: &'static str,
     pub icon: IconId,
     pub cost: Cost,
-    pub effect: OnAttackedReactionEffect,
+    pub effect: EvasiveReactionEffect,
     pub required_attack_type: Option<WeaponType>,
     pub used_hand: Option<HandType>,
-    pub target: OnAttackedReactionTarget,
+    pub kind: EvasiveReactionKind,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum OnAttackedReactionId {
+pub enum EvasiveReactionId {
     Parry,
     SideStep,
     Block,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub struct OnAttackedReactionEffect {
-    pub bonus_armor: u32,
+pub struct EvasiveReactionEffect {
     pub damage_prevention: u32,
     pub thorns: u32,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum OnAttackedReactionTarget {
+pub enum EvasiveReactionKind {
     OnlySelf,
     SelfOrAdjacentAlly,
 }
@@ -7778,7 +7762,7 @@ pub struct Character {
     pub stamina: NumberedResource,
     pub known_attack_enhancements: RefCell<Vec<AttackEnhancement>>,
     pub known_actions: RefCell<Vec<BaseAction>>,
-    pub known_attacked_reactions: RefCell<Vec<OnAttackedReaction>>,
+    pub known_attacked_reactions: RefCell<Vec<EvasiveReaction>>,
     pub known_on_hit_reactions: RefCell<Vec<OnHitReaction>>,
     known_ability_enhancements: RefCell<Vec<&'static AbilityEnhancement>>,
     pub known_passive_skills: RefCell<Vec<PassiveSkill>>,
@@ -8022,7 +8006,7 @@ impl Character {
             .push(enhancement);
     }
 
-    pub fn learn_attacked_reaction(&self, reaction: OnAttackedReaction) {
+    pub fn learn_attacked_reaction(&self, reaction: EvasiveReaction) {
         self.known_attacked_reactions.borrow_mut().push(reaction);
     }
 
@@ -9007,7 +8991,7 @@ impl Character {
     pub fn button_action_cost(&self, btn_action: &ButtonAction) -> Cost {
         match btn_action {
             ButtonAction::Action(BaseAction::UseAbility(ability)) => self.ability_cost(ability),
-            ButtonAction::OnAttackedReaction(reaction) => self.on_attacked_reaction_cost(reaction),
+            ButtonAction::EvasiveReaction(reaction) => self.on_evasive_reaction_cost(reaction),
             _ => btn_action.cost(),
         }
     }
@@ -9171,7 +9155,7 @@ impl Character {
         self.can_afford_cost(cost).is_ok()
     }
 
-    pub fn inherently_known_on_attacked_reactions(&self) -> Vec<OnAttackedReaction> {
+    pub fn inherently_known_evasive_reactions(&self) -> Vec<EvasiveReaction> {
         let mut known = vec![];
         for reaction in self.known_attacked_reactions.borrow().iter() {
             known.push(*reaction);
@@ -9179,19 +9163,19 @@ impl Character {
         known
     }
 
-    pub fn known_on_attacked_reactions(&self) -> Vec<OnAttackedReaction> {
+    pub fn known_evasive_reactions(&self) -> Vec<EvasiveReaction> {
         let mut known = vec![];
         for reaction in self.known_attacked_reactions.borrow().iter() {
             known.push(*reaction);
         }
         if let Some(weapon) = &self.weapon(HandType::MainHand) {
-            if let Some(mut reaction) = weapon.on_attacked_reaction {
+            if let Some(mut reaction) = weapon.evasive_reaction {
                 reaction.granted_from = Some(weapon.name);
                 known.push(reaction);
             }
         }
         if let Some(shield) = &self.shield() {
-            if let Some(mut reaction) = shield.on_attacked_reaction {
+            if let Some(mut reaction) = shield.evasive_reaction {
                 reaction.granted_from = Some(shield.name);
                 known.push(reaction);
             }
@@ -9199,21 +9183,21 @@ impl Character {
         known
     }
 
-    pub fn usable_on_attacked_reactions(
+    pub fn usable_evasive_reactions(
         &self,
         is_within_melee: bool,
         self_defense: bool,
-    ) -> Vec<OnAttackedReaction> {
-        let mut usable = self.known_on_attacked_reactions();
+    ) -> Vec<EvasiveReaction> {
+        let mut usable = self.known_evasive_reactions();
         usable.retain(|reaction| {
-            self.can_use_on_attacked_reaction(reaction, is_within_melee, self_defense)
+            self.can_use_evasive_reaction(reaction, is_within_melee, self_defense)
         });
         usable
     }
 
-    fn can_use_on_attacked_reaction(
+    fn can_use_evasive_reaction(
         &self,
-        reaction: &OnAttackedReaction,
+        reaction: &EvasiveReaction,
         is_within_melee: bool,
         self_defense: bool,
     ) -> bool {
@@ -9238,30 +9222,30 @@ impl Character {
             }
         }
 
-        if !self_defense && reaction.target == OnAttackedReactionTarget::OnlySelf {
+        if !self_defense && reaction.kind == EvasiveReactionKind::OnlySelf {
             return false;
         }
 
-        let cost = self.on_attacked_reaction_cost(reaction);
+        let cost = self.on_evasive_reaction_cost(reaction);
         self.action_points.current() >= cost.ap && self.stamina.current() >= cost.stamina
     }
 
-    pub fn on_attacked_reaction_cost(&self, reaction: &OnAttackedReaction) -> Cost {
-        if reaction.id == OnAttackedReactionId::Block && self.can_block_for_free() {
+    pub fn on_evasive_reaction_cost(&self, reaction: &EvasiveReaction) -> Cost {
+        if reaction.id == EvasiveReactionId::Block && self.can_block_for_free() {
             Cost::default()
         } else {
             reaction.cost
         }
     }
 
-    fn on_used_on_attacked_reaction(&self, reaction: OnAttackedReaction) {
+    fn on_used_evasive_reaction(&self, reaction: EvasiveReaction) {
         match reaction.used_hand {
             Some(HandType::MainHand) => self.has_used_main_hand_reaction_this_round.set(true),
             Some(HandType::OffHand) => self.has_used_off_hand_reaction_this_round.set(true),
             None => {}
         }
 
-        if reaction.id == OnAttackedReactionId::Block {
+        if reaction.id == EvasiveReactionId::Block {
             self.defer_effect("", lose_condition(Condition::OneFreeBlock));
         }
     }
@@ -10380,7 +10364,7 @@ pub struct Weapon {
     pub grip: WeaponGrip,
     pub attack_attribute: AttackAttribute,
     pub attack_enhancement: Option<AttackEnhancement>,
-    pub on_attacked_reaction: Option<OnAttackedReaction>,
+    pub evasive_reaction: Option<EvasiveReaction>,
     pub can_opportunity_attack_target_that_enters_range: bool,
 
     pub equip: EquipEffect,
@@ -10469,7 +10453,7 @@ impl Weapon {
             grip: WeaponGrip::MainHand,
             attack_attribute: AttackAttribute::Strength,
             attack_enhancement: None,
-            on_attacked_reaction: None,
+            evasive_reaction: None,
             can_opportunity_attack_target_that_enters_range: false,
             equip: EquipEffect::default(),
             on_damage: None,
@@ -10523,7 +10507,7 @@ pub struct Shield {
     pub evasion: u32,
     pub armor: u32,
     pub on_hit_reaction: Option<OnHitReaction>,
-    pub on_attacked_reaction: Option<OnAttackedReaction>,
+    pub evasive_reaction: Option<EvasiveReaction>,
     pub weight: u32,
 }
 

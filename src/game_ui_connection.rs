@@ -20,7 +20,7 @@ use crate::shaders::SHADERS;
 
 use super::bot::bot_choose_action;
 use super::bot::{bot_choose_attack_reaction, bot_choose_hit_reaction};
-use super::core::{Action, CharacterId, CoreGame, HandType, OnAttackedReaction, OnHitReaction};
+use super::core::{Action, CharacterId, CoreGame, EvasiveReaction, HandType, OnHitReaction};
 
 use super::game_ui::{PlayerChose, UiState, UserInterface};
 
@@ -32,7 +32,7 @@ pub static QUIT_WITH_ESCAPE: AtomicBool = AtomicBool::new(false);
 enum UiOutcome {
     ChoseAction(Option<Box<Action>>),
     ChoseOnHitReaction(Option<OnHitReaction>),
-    ChoseOnAttackedReaction(Option<OnAttackedReaction>),
+    ChoseOnAttackedReaction(Option<EvasiveReaction>),
     ChoseOpportunityAttack(bool),
     SwitchedTo(CharacterId),
     None,
@@ -125,7 +125,7 @@ impl GameUserInterfaceConnection {
         defender: CharacterId,
         reactor: CharacterId,
         prepared_roll: PreparedAttackRoll,
-    ) -> Result<Option<OnAttackedReaction>, DebugEvent> {
+    ) -> Result<Option<EvasiveReaction>, DebugEvent> {
         match self
             .run_ui(
                 game,

@@ -18,7 +18,7 @@ use crate::{
     base_ui::{draw_text_with_font_tags, measure_text_with_font_tags},
     core::{
         base_crit_percentage, cond_description_with_populated_stacks, AttackEnhancement, Condition,
-        ConditionInfo, Cost, Goodness, OnAttackedReaction, CRIT_BONUS_PERCENTAGE,
+        ConditionInfo, Cost, EvasiveReaction, Goodness, CRIT_BONUS_PERCENTAGE,
         OPPORTUNITY_ATTACK_COST, RESISTANT_DMG_PENALTY_PERC, VULNERABLE_DMG_BONUS_PERC,
     },
     drawing::draw_rounded_rectangle_lines,
@@ -31,7 +31,7 @@ pub enum Keyword {
     Cond(Condition, Option<u32>),
     SpikesSurface,
     AttackEnhancement(AttackEnhancement),
-    OnAttackedReaction(OnAttackedReaction),
+    EvasiveReaction(EvasiveReaction),
     OpportunityAttack { special: bool },
     Advantage,
     Pushed,
@@ -50,7 +50,7 @@ impl Keyword {
             Keyword::AttackEnhancement(enhancement) => {
                 format!("{}{}", enhancement.name, keyword_cost_str(enhancement.cost)).into()
             }
-            Keyword::OnAttackedReaction(reaction) => {
+            Keyword::EvasiveReaction(reaction) => {
                 format!("{}{}", reaction.name, keyword_cost_str(reaction.cost)).into()
             }
             Keyword::OpportunityAttack { .. } => format!(
@@ -82,7 +82,7 @@ impl Keyword {
             Keyword::AttackEnhancement(enhancement) => format!(
                 "|<enhancement>| |<keyword>Enhancement| |<faded>(attack)|\n\n{}",
                 enhancement.description).into(),
-            Keyword::OnAttackedReaction(reaction) => format!(
+            Keyword::EvasiveReaction(reaction) => format!(
                 "|<reaction>| |<keyword>Reaction| |<faded>(incoming attack)|\n\n{}",
                 reaction.description).into(),
             Keyword::OpportunityAttack{special} => {
@@ -126,7 +126,7 @@ impl Keyword {
     fn icon(&self) -> Option<IconId> {
         let icon = match self {
             Keyword::AttackEnhancement(attack_enhancement) => attack_enhancement.icon,
-            Keyword::OnAttackedReaction(on_attacked_reaction) => on_attacked_reaction.icon,
+            Keyword::EvasiveReaction(evasive_reaction) => evasive_reaction.icon,
             Keyword::OpportunityAttack { .. } => IconId::MeleeAttack,
             _ => return None,
         };
@@ -143,7 +143,7 @@ impl Keyword {
                 }
             }
             Keyword::AttackEnhancement(..) => Goodness::Neutral,
-            Keyword::OnAttackedReaction(..) => Goodness::Neutral,
+            Keyword::EvasiveReaction(..) => Goodness::Neutral,
             Keyword::OpportunityAttack { .. } => Goodness::Neutral,
             Keyword::Advantage => Goodness::Neutral,
             Keyword::Pushed => Goodness::Bad,
@@ -463,7 +463,7 @@ pub fn draw_tooltip(
         None
         | Some(
             Keyword::AttackEnhancement(..)
-            | Keyword::OnAttackedReaction(..)
+            | Keyword::EvasiveReaction(..)
             | Keyword::OpportunityAttack { .. },
         ) => COL_TEXT_HEADER,
         _ => COL_KEYWORD,

@@ -34,8 +34,8 @@ use crate::{
         AttackEnhancement, AttackEnhancementEffect, AttackOutcome, AttackedEvent, BaseAction,
         Character, CharacterFacing, CharacterId, Characters, CircleEffect, ConcreteCircle,
         Condition, CoreGame, DamageInterval, DamageSource, DamageType, DecoratedTargetOutcome,
-        GameEvent, GameOverType, HandType, HitType, IncludeCircleEffects, MovedEvent, MovementType,
-        NamedAttackEffect, OnAttackedReaction, OnHitReaction, Position, PreparedAttackRoll,
+        EvasiveReaction, GameEvent, GameOverType, HandType, HitType, IncludeCircleEffects,
+        MovedEvent, MovementType, NamedAttackEffect, OnHitReaction, Position, PreparedAttackRoll,
         RollInstruction, RollResult, SimulationInput, TargetAcquisition, TargetPoint,
         TargetPrediction, UseAbility, WeaponType, MOVE_COST_FACTOR_IN_LIQUID,
     },
@@ -87,7 +87,7 @@ pub enum UiState {
         defender: CharacterId,
         reactor: CharacterId,
         prepared_roll: PreparedAttackRoll,
-        selected: Option<OnAttackedReaction>,
+        selected: Option<EvasiveReaction>,
     },
     ReactingToHit {
         attacker: CharacterId,
@@ -3155,8 +3155,8 @@ fn build_character_ui(
     }
 
     let mut reaction_buttons_for_character_sheet = vec![];
-    for reaction in character.inherently_known_on_attacked_reactions() {
-        let btn_action = ButtonAction::OnAttackedReaction(reaction);
+    for reaction in character.inherently_known_evasive_reactions() {
+        let btn_action = ButtonAction::EvasiveReaction(reaction);
         let btn = Rc::new(new_button(btn_action, None, true));
         hoverable_buttons.push(Rc::clone(&btn));
         reaction_buttons_for_character_sheet.push(btn);
@@ -3394,7 +3394,7 @@ fn buttons_row(buttons: Vec<Element>) -> Element {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlayerChose {
-    AttackedReaction(Option<OnAttackedReaction>),
+    AttackedReaction(Option<EvasiveReaction>),
     HitReaction(Option<OnHitReaction>),
     OpportunityAttack(bool),
     Action(Option<Box<Action>>),
