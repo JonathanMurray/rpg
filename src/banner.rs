@@ -68,7 +68,7 @@ impl Banner {
             let end_fade_duration = 0.2;
             if remaining < end_fade_duration {
                 bg_alpha = (remaining / end_fade_duration) * 0.4;
-                text_color.3 = remaining / end_fade_duration;
+                text_color.a = remaining / end_fade_duration;
             } else {
                 bg_alpha = 0.4;
             }

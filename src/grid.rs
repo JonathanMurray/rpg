@@ -459,10 +459,10 @@ impl Particle {
                 radius_change,
                 ..
             } => {
-                color.0 += *luma_change * elapsed;
-                color.1 += *luma_change * elapsed;
-                color.2 += *luma_change * elapsed;
-                color.3 += *alpha_change * elapsed;
+                color.r += *luma_change * elapsed;
+                color.g += *luma_change * elapsed;
+                color.b += *luma_change * elapsed;
+                color.a += *alpha_change * elapsed;
                 *radius = (*radius + *radius_change * elapsed).max(0.0);
             }
             ParticleKind::FlipBook { .. } => {}
@@ -478,7 +478,7 @@ impl Particle {
                 ..
             } => match shape {
                 ParticleShape::Circle => {
-                    let line_color = Color::new(0.8, 0.8, 0.8, 0.3 + color.3);
+                    let line_color = Color::new(0.8, 0.8, 0.8, 0.3 + color.a);
                     draw_circle(screen_pos.0, screen_pos.1, *radius, *color);
                     draw_circle_lines(screen_pos.0, screen_pos.1, *radius, 1.0, line_color);
                 }
@@ -3104,7 +3104,7 @@ impl GameGrid {
     pub fn draw_debug_cells(&self) {
         let weak_color = Color::new(0.5, 1.0, 0.5, 0.2);
         let mut strong_color = weak_color;
-        strong_color.3 = 0.7;
+        strong_color.a = 0.7;
         for col in 0..self.grid_dimensions.0 as i32 + 1 {
             let x = self.grid_x_to_screen(col);
             let y1 = self.grid_y_to_screen(0);
@@ -5178,7 +5178,7 @@ impl GameGrid {
                     ENEMYS_TARGET_CROSSHAIR_COLOR
                 };
                 if channeled_ability {
-                    color.3 = 0.3;
+                    color.a = 0.3;
                 }
                 self.draw_target_crosshair(
                     char.pos(),
@@ -5504,7 +5504,7 @@ impl GameGrid {
                         let w = cell_w * 0.3;
                         let h = cell_w * 0.3;
                         let mut color = *color;
-                        color.3 = 1.2 - 2.0 * (1.0 - remaining_ratio) + 0.02 * i as f32;
+                        color.a = 1.2 - 2.0 * (1.0 - remaining_ratio) + 0.02 * i as f32;
                         draw_rectangle(
                             pos.0 + p.0 * cell_w - w / 2.0,
                             pos.1 + p.1 * cell_w - h / 2.0,
@@ -6391,7 +6391,7 @@ impl GameGrid {
         }
 
         let mut healthbar_bg = BLACK;
-        healthbar_bg.3 = 0.5;
+        healthbar_bg.a = 0.5;
 
         draw_rectangle(health_x, health_y, health_w, health_h, healthbar_bg);
 
@@ -6455,7 +6455,7 @@ impl GameGrid {
             let potential_damage_w =
                 (health_w) * (effective_max - effective_min) as f32 / character.health.max() as f32;
             let mut potential_color = ORANGE;
-            potential_color.3 = oscillate(1.3, 0.5, 1.0);
+            potential_color.a = oscillate(1.3, 0.5, 1.0);
             draw_rectangle(
                 health_x + current_health_w - guaranteed_damage_w - potential_damage_w,
                 health_y - extra_h / 2.0,
@@ -6718,7 +6718,7 @@ impl GameGrid {
                 draw_regular = 0.0;
             } else {
                 let alpha_factor = 1.0 - (animation_t - expand_duration) / end_duration;
-                initial_color.3 *= alpha_factor;
+                initial_color.a *= alpha_factor;
                 draw_regular = (animation_t - expand_duration) / end_duration;
             }
 
@@ -6728,7 +6728,7 @@ impl GameGrid {
         if draw_regular > 0.0 {
             let r = self.cell_w() * oscillate_plateau(0.2, 0.0, 0.1, 0.5, 0.6);
             let alpha_factor = draw_regular * oscillate(1.0, 0.5, 1.0);
-            color.3 *= alpha_factor;
+            color.a *= alpha_factor;
 
             draw_circle_lines(x, y, r, thickness, color);
         }
@@ -7553,7 +7553,7 @@ impl GameGrid {
                         }
                         if channeled_ability {
                             let alpha = oscillate(2.0, 0.3, 0.7);
-                            color.3 = alpha;
+                            color.a = alpha;
                         }
                     }
 
@@ -7681,7 +7681,7 @@ impl GameGrid {
 
                 if let Some(mut color) = fill {
                     if t > expand && *fade {
-                        color.3 *= 1.0 - (t - expand) / (1.0 - expand);
+                        color.a *= 1.0 - (t - expand) / (1.0 - expand);
                     }
                     draw_circle(x, y, r, color);
                 }
@@ -8174,12 +8174,12 @@ fn draw_text_graphics(
     let flash_duration = 0.3;
     if alive_age < flash_duration {
         let flash_amount = (flash_duration - alive_age) / flash_duration;
-        text_params.color.0 += flash_amount;
-        text_params.color.1 += flash_amount;
-        text_params.color.2 += flash_amount;
+        text_params.color.r += flash_amount;
+        text_params.color.g += flash_amount;
+        text_params.color.b += flash_amount;
     }
 
-    text_params.color.3 = alpha;
+    text_params.color.a = alpha;
     draw_text_with_font_tags(text, x0, y0, text_params, true);
 }
 
