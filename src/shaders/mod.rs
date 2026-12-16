@@ -11,7 +11,9 @@ use macroquad::{
     window::{screen_height, screen_width},
 };
 
-pub struct Shaders {
+pub struct Shaders(Option<_Shaders>);
+
+pub struct _Shaders {
     blank_texture: Texture2D,
     torchlight_material: Material,
     wobbly_material: Material,
@@ -24,8 +26,8 @@ const GLOBAL_WOBBLE_FRAGMENT: &'static str = include_str!("global_wobble.frag");
 
 const DEFAULT_VERTEX: &'static str = include_str!("default.vert");
 
-impl Shaders {
-    pub fn new() -> Self {
+impl _Shaders {
+    fn new() -> Result<Self, macroquad::Error> {
         let blank_texture = render_target(500, 500).texture;
 
         let uniforms = vec![
@@ -52,8 +54,7 @@ impl Shaders {
                 pipeline_params,
                 ..Default::default()
             },
-        )
-        .unwrap();
+        )?;
 
         let wobbly_material = load_material(
             ShaderSource::Glsl {
@@ -65,8 +66,7 @@ impl Shaders {
                 pipeline_params,
                 ..Default::default()
             },
-        )
-        .unwrap();
+        )?;
 
         let global_wobble_material = load_material(
             ShaderSource::Glsl {
@@ -78,31 +78,14 @@ impl Shaders {
                 pipeline_params,
                 ..Default::default()
             },
-        )
-        .unwrap();
+        )?;
 
-        Self {
+        Ok(Self {
             torchlight_material,
             wobbly_material,
             global_wobble_material,
             blank_texture,
-        }
-    }
-
-    pub fn draw_torchlight(&self, center_pos: (f32, f32), canvas_size: f32) {
-        self.draw_material(
-            center_pos,
-            (canvas_size, canvas_size),
-            &self.torchlight_material,
-        );
-    }
-
-    pub fn draw_earthquake(&self, center_pos: (f32, f32), canvas_size: f32) {
-        self.draw_material(
-            center_pos,
-            (canvas_size, canvas_size),
-            &self.wobbly_material,
-        );
+        })
     }
 
     fn draw_material(&self, center_pos: (f32, f32), canvas_size: (f32, f32), material: &Material) {
@@ -126,6 +109,38 @@ impl Shaders {
         );
         gl_use_default_material();
     }
+}
+
+impl Shaders {
+    pub fn new() -> Self {
+        match _Shaders::new() {
+            Ok(shaders) => Self(Some(shaders)),
+            Err(e) => {
+                println!("WARN: Couldn't load shaders: {:?}", e);
+                Self(None)
+            }
+        }
+    }
+
+    pub fn draw_torchlight(&self, center_pos: (f32, f32), canvas_size: f32) {
+        if let Some(shaders) = &self.0 {
+            shaders.draw_material(
+                center_pos,
+                (canvas_size, canvas_size),
+                &shaders.torchlight_material,
+            );
+        }
+    }
+
+    pub fn draw_earthquake(&self, center_pos: (f32, f32), canvas_size: f32) {
+        if let Some(shaders) = &self.0 {
+            shaders.draw_material(
+                center_pos,
+                (canvas_size, canvas_size),
+                &shaders.wobbly_material,
+            );
+        }
+    }
 
     pub fn draw_wobbling_texture(
         &self,
@@ -133,27 +148,31 @@ impl Shaders {
         pos: (f32, f32),
         params: DrawTextureParams,
     ) {
-        let material = &self.wobbly_material;
-        let canvas_size: (f32, f32) = params.dest_size.unwrap().into();
-        let source_rect = params.source.unwrap();
-        let source_rect = (source_rect.x, source_rect.y, source_rect.w, source_rect.h);
-        gl_use_material(material);
+        if let Some(shaders) = &self.0 {
+            let material = &shaders.wobbly_material;
+            let canvas_size: (f32, f32) = params.dest_size.unwrap().into();
+            let source_rect = params.source.unwrap();
+            let source_rect = (source_rect.x, source_rect.y, source_rect.w, source_rect.h);
+            gl_use_material(material);
 
-        material.set_uniform("screenSize", (screen_width(), screen_height()));
-        material.set_uniform("sourceRect", source_rect);
-        material.set_uniform("canvasSize", canvas_size);
-        material.set_uniform("canvasPos", pos);
+            material.set_uniform("screenSize", (screen_width(), screen_height()));
+            material.set_uniform("sourceRect", source_rect);
+            material.set_uniform("canvasSize", canvas_size);
+            material.set_uniform("canvasPos", pos);
 
-        draw_texture_ex(texture, pos.0, pos.1, WHITE, params);
-        gl_use_default_material();
+            draw_texture_ex(texture, pos.0, pos.1, WHITE, params);
+            gl_use_default_material();
+        }
     }
 
     pub fn wobble_circle(&self, pos: (f32, f32), radius: f32) {
-        self.draw_material(
-            pos,
-            (radius * 2.0, radius * 2.0),
-            &self.global_wobble_material,
-        );
+        if let Some(shaders) = &self.0 {
+            shaders.draw_material(
+                pos,
+                (radius * 2.0, radius * 2.0),
+                &shaders.global_wobble_material,
+            );
+        }
     }
 }
 
